@@ -1,0 +1,18 @@
+spring:
+  # Local secrets such as the SMTP password live in this git-ignored file; see deploy/.env.example.
+  config:
+    import: optional:file:deploy/.env[.properties]
+  docker:
+    compose:
+      file: deploy/compose.local.yaml
+      lifecycle-management: start-only
+
+springdoc:
+  api-docs:
+    enabled: true
+  swagger-ui:
+    enabled: true
+
+app:
+  web:
+    cookie-secure: false

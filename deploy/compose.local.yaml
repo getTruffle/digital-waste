@@ -1,0 +1,29 @@
+name: truffle-local
+
+services:
+  postgres:
+    image: 'postgres:18-alpine'
+    environment:
+      - 'POSTGRES_DB=truffle'
+      - 'POSTGRES_USER=truffle'
+      - 'POSTGRES_PASSWORD=truffle'
+      - 'TZ=UTC'
+    ports:
+      - '5432'
+    volumes:
+      - 'postgres-data:/var/lib/postgresql'
+    healthcheck:
+      test: ['CMD-SHELL', 'pg_isready -U truffle -d truffle']
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  # Catches all outgoing mail locally so nothing reaches real inboxes: SMTP on 1025, inbox at http://localhost:8025.
+  mailpit:
+    image: 'axllent/mailpit:v1.21'
+    ports:
+      - '1025:1025'
+      - '8025:8025'
+
+volumes:
+  postgres-data:
