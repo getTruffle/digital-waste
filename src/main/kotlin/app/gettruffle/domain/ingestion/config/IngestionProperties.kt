@@ -15,6 +15,7 @@ data class IngestionProperties(
 ) {
     data class Sources(
         val kStartup: SourceSettings,
+        val bizinfo: SourceSettings,
     )
 
     data class SourceSettings(

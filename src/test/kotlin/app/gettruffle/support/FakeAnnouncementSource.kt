@@ -3,6 +3,8 @@ package app.gettruffle.support
 import app.gettruffle.domain.announcement.dto.AnnouncementDraft
 import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.ingestion.client.AnnouncementSource
+import app.gettruffle.domain.ingestion.client.BizinfoNormalizer
+import app.gettruffle.domain.ingestion.client.BizinfoResponse
 import app.gettruffle.domain.ingestion.client.KStartupNormalizer
 import app.gettruffle.domain.ingestion.client.KStartupResponse
 import app.gettruffle.domain.ingestion.client.SourceBatch
@@ -30,7 +32,8 @@ class FakeIngestionConfiguration {
 
 // Plays K-Startup in integration tests: returns the batch it is given, or fails once on request.
 class FakeAnnouncementSource : AnnouncementSource {
-    override val source = Source.K_STARTUP
+    @Volatile
+    override var source = Source.K_STARTUP
 
     override val enabled = true
 
@@ -59,6 +62,7 @@ class FakeAnnouncementSource : AnnouncementSource {
     }
 
     fun reset() {
+        source = Source.K_STARTUP
         configured = true
         next = SourceBatch(emptyList(), emptyList(), 1)
         failNext = null
@@ -83,6 +87,22 @@ fun kStartupBatch(
         runCatching { KStartupNormalizer.normalize(node, TEST_JSON) }
             .onSuccess { drafts += it }
             .onFailure { rejected += node.path("pbanc_sn").asString("?") }
+    }
+    return SourceBatch(drafts, rejected, apiCalls)
+}
+
+// Same for a stored Bizinfo page.
+fun bizinfoBatch(
+    path: String,
+    apiCalls: Int = 1,
+): SourceBatch {
+    val page = BizinfoResponse.parse(TEST_JSON, 200, fixture(path))
+    val drafts = mutableListOf<AnnouncementDraft>()
+    val rejected = mutableListOf<String>()
+    page.items.forEach { node ->
+        runCatching { BizinfoNormalizer.normalize(node, TEST_JSON) }
+            .onSuccess { drafts += it }
+            .onFailure { rejected += node.path("pblancId").asString("?") }
     }
     return SourceBatch(drafts, rejected, apiCalls)
 }

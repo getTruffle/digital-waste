@@ -11,3 +11,5 @@ app:
     sources:
       k-startup:
         enabled: false
+      bizinfo:
+        enabled: false

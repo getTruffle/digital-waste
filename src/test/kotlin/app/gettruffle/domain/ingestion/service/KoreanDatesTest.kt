@@ -44,7 +44,12 @@ class KoreanDatesTest {
     }
 
     @ParameterizedTest
-    @ValueSource(strings = ["상시", "상시모집", "예산 소진 시", "예산소진시까지", "추후 공지", "별도공지"])
+    @ValueSource(
+        strings = [
+            "상시", "상시모집", "예산 소진 시", "예산소진시까지", "추후 공지", "별도공지",
+            "수시 접수", "선착순 접수", "모집 완료시", "모집 마감시까지", "모집규모 충족시",
+        ],
+    )
     fun `상시모집 표현을 알아본다`(raw: String) {
         assertTrue(KoreanDates.isRolling(raw))
     }
@@ -54,5 +59,11 @@ class KoreanDatesTest {
         assertFalse(KoreanDates.isRolling("20271231"))
         assertFalse(KoreanDates.isRolling(""))
         assertFalse(KoreanDates.isRolling(null))
+    }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["모집 마감", "모집마감", "모집완료", "매월 10일 18:00까지", "세부사업별 상이"])
+    fun `이미 끝났다는 뜻이거나 정기 마감인 문구는 상시모집이 아니다`(raw: String) {
+        assertFalse(KoreanDates.isRolling(raw))
     }
 }

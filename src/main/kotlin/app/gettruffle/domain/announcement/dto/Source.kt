@@ -17,6 +17,12 @@ enum class Source(
         detailUrlPrefix = "https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?schM=view&pbancSn=",
         officialHosts = setOf("www.k-startup.go.kr"),
     ),
+    BIZINFO(
+        sourceName = "기업마당(중소벤처기업부)",
+        licenseNotice = "공공데이터포털 Open API (공공누리 제3유형: 출처표시, 변경금지)",
+        detailUrlPrefix = "https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=",
+        officialHosts = setOf("www.bizinfo.go.kr"),
+    ),
     ;
 
     fun originalUrl(externalId: String): String =

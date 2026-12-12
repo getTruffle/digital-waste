@@ -19,6 +19,12 @@ class IngestionClients(
         return KStartupSource(publicApi(settings.baseUrl), settings, retryTemplate(properties), json)
     }
 
+    @Bean
+    fun bizinfoSource(json: JsonMapper): BizinfoSource {
+        val settings = properties.sources.bizinfo
+        return BizinfoSource(publicApi(settings.baseUrl), settings, retryTemplate(properties), json)
+    }
+
     private fun publicApi(baseUrl: String): RestClient {
         val requestFactory =
             SimpleClientHttpRequestFactory().apply {
