@@ -18,7 +18,7 @@ class KStartupCaptureTest {
 
     @Test
     fun `K-Startup 공고 응답을 fixture로 저장한다`() {
-        val key = LocalSecrets.require("KSTARTUP_API_KEY")
+        val key = LocalSecrets.require("DATA_GO_KR_API_KEY")
 
         capture("announcements-open", key, "json", OPEN, "page" to "1", "perPage" to "20")
         capture("announcements-open-all", key, "json", OPEN, "page" to "1", "perPage" to "500")

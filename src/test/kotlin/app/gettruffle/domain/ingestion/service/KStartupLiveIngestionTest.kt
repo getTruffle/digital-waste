@@ -40,7 +40,7 @@ class KStartupLiveIngestionTest : IntegrationTest() {
         val settings =
             properties.sources.kStartup.copy(
                 enabled = true,
-                apiKey = LocalSecrets.require("KSTARTUP_API_KEY"),
+                apiKey = LocalSecrets.require("DATA_GO_KR_API_KEY"),
             )
         val live = properties.copy(sources = IngestionProperties.Sources(settings))
         val source = IngestionClients(live).kStartupSource(mapper)

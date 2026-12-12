@@ -104,5 +104,5 @@ app:
       k-startup:
         enabled: true
         base-url: https://apis.data.go.kr/B552735/kisedKstartupService02
-        # Without a key the source is skipped; local runs read it from deploy/.env.
-        api-key: ${KSTARTUP_API_KEY:}
+        # One data.go.kr account key serves every portal API. Without it the source is skipped; local runs read deploy/.env.
+        api-key: ${DATA_GO_KR_API_KEY:}
