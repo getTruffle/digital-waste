@@ -1,6 +1,7 @@
 package app.gettruffle.domain.ingestion.config
 
 import org.springframework.boot.context.properties.ConfigurationProperties
+import java.time.DayOfWeek
 import java.time.Duration
 
 @ConfigurationProperties("app.ingestion")
@@ -16,6 +17,7 @@ data class IngestionProperties(
     data class Sources(
         val kStartup: SourceSettings,
         val bizinfo: SourceSettings,
+        val scholarship: SourceSettings,
     )
 
     data class SourceSettings(
@@ -24,6 +26,7 @@ data class IngestionProperties(
         val apiKey: String,
         val pageSize: Int = 500,
         val maxPages: Int = 20,
+        val runOn: Set<DayOfWeek> = DayOfWeek.entries.toSet(),
     ) {
         // A source without a key is skipped instead of failing every run.
         val configured: Boolean get() = enabled && apiKey.isNotBlank()
@@ -31,6 +34,7 @@ data class IngestionProperties(
         init {
             require(baseUrl.startsWith("https://")) { "app.ingestion.sources.*.base-url must use https" }
             require(pageSize in 1..1000 && maxPages > 0) { "app.ingestion.sources.* paging limits are out of range" }
+            require(runOn.isNotEmpty()) { "app.ingestion.sources.*.run-on needs at least one day" }
         }
 
         override fun toString() =

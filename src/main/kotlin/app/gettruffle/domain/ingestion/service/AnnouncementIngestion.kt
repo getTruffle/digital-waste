@@ -9,6 +9,7 @@ import app.gettruffle.domain.ingestion.client.SourceFetchException
 import app.gettruffle.domain.ingestion.config.IngestionProperties
 import app.gettruffle.domain.ingestion.dto.IngestionCounts
 import app.gettruffle.domain.ingestion.dto.IngestionStart
+import app.gettruffle.global.common.time.todayInSeoul
 import app.gettruffle.global.mail.AdminMail
 import org.slf4j.LoggerFactory
 import org.springframework.core.task.TaskExecutor
@@ -33,8 +34,9 @@ class AnnouncementIngestion(
     private val running: MutableSet<Source> = ConcurrentHashMap.newKeySet()
 
     fun runAll() {
-        sources.filter { it.enabled && !it.configured }.forEach { missingKey(it.source) }
-        configured().forEach { source ->
+        val today = clock.todayInSeoul().dayOfWeek
+        sources.filter { it.enabled && !it.configured && today in it.runOn }.forEach { missingKey(it.source) }
+        configured().filter { today in it.runOn }.forEach { source ->
             if (!running.add(source.source)) {
                 log.info("Ingestion skipped, already running: source={}", source.source)
                 return@forEach

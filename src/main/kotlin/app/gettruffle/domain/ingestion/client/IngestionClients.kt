@@ -25,6 +25,12 @@ class IngestionClients(
         return BizinfoSource(publicApi(settings.baseUrl), settings, retryTemplate(properties), json)
     }
 
+    @Bean
+    fun scholarshipSource(json: JsonMapper): ScholarshipSource {
+        val settings = properties.sources.scholarship
+        return ScholarshipSource(publicApi(settings.baseUrl), settings, retryTemplate(properties), json)
+    }
+
     private fun publicApi(baseUrl: String): RestClient {
         val requestFactory =
             SimpleClientHttpRequestFactory().apply {

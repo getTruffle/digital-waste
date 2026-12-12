@@ -45,12 +45,17 @@ class LiveIngestionTest : IntegrationTest() {
                     IngestionProperties.Sources(
                         kStartup = sources.kStartup.copy(enabled = true, apiKey = key),
                         bizinfo = sources.bizinfo.copy(enabled = true, apiKey = key),
+                        scholarship = sources.scholarship.copy(enabled = true, apiKey = key),
                     ),
             )
         val clients = IngestionClients(live)
         val ingestion =
             AnnouncementIngestion(
-                listOf(clients.kStartupSource(mapper), clients.bizinfoSource(mapper)),
+                listOf(
+                    clients.kStartupSource(mapper),
+                    clients.bizinfoSource(mapper),
+                    clients.scholarshipSource(mapper),
+                ),
                 runs,
                 upserts,
                 adminMail,
@@ -60,7 +65,8 @@ class LiveIngestionTest : IntegrationTest() {
             )
 
         ingestion.runAll()
-        clock.advance(Duration.ofDays(1))
+        // The test clock starts on a Monday; a week later every source, weekly ones included, runs again.
+        clock.advance(Duration.ofDays(7))
         ingestion.runAll()
 
         val results =
@@ -93,8 +99,8 @@ class LiveIngestionTest : IntegrationTest() {
             distinct,
             duplicates,
         )
-        assertEquals(List(4) { "SUCCEEDED" }, results.map { it["status"] })
+        assertEquals(List(6) { "SUCCEEDED" }, results.map { it["status"] })
         assertEquals(total, distinct)
-        assertEquals(listOf(0, 0), results.drop(2).map { it["created"] })
+        assertEquals(listOf(0, 0, 0), results.drop(3).map { it["created"] })
     }
 }
