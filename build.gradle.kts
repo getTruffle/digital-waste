@@ -18,7 +18,7 @@ java {
     }
 }
 
-val springdocVersion = "3.2.0"
+val springdocVersion = "3.2.1"
 
 repositories {
     mavenCentral()
