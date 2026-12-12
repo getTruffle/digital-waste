@@ -4,7 +4,24 @@ import java.time.DateTimeException
 import java.time.LocalDate
 
 object KoreanDates {
-    private val ROLLING_WORDS = listOf("상시", "예산 소진", "예산소진", "추후 공지", "추후공지", "별도 공지", "별도공지")
+    // Open-until-filled or undated phrasing seen in K-Startup and Bizinfo periods (2026-12 fixtures).
+    private val ROLLING_WORDS =
+        listOf(
+            "상시",
+            "수시",
+            "선착순",
+            "소진",
+            "추후 공지",
+            "추후공지",
+            "별도 공지",
+            "별도공지",
+            "모집 완료",
+            "모집완료",
+            "모집 마감",
+            "모집마감",
+            "충족",
+            "매월",
+        )
     private val FORMATS =
         listOf(
             Regex("""^(\d{4})(\d{2})(\d{2})$"""),

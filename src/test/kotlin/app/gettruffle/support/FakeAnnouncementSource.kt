@@ -3,6 +3,8 @@ package app.gettruffle.support
 import app.gettruffle.domain.announcement.dto.AnnouncementDraft
 import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.ingestion.client.AnnouncementSource
+import app.gettruffle.domain.ingestion.client.BizinfoNormalizer
+import app.gettruffle.domain.ingestion.client.BizinfoResponse
 import app.gettruffle.domain.ingestion.client.KStartupNormalizer
 import app.gettruffle.domain.ingestion.client.KStartupResponse
 import app.gettruffle.domain.ingestion.client.SourceBatch
@@ -83,6 +85,22 @@ fun kStartupBatch(
         runCatching { KStartupNormalizer.normalize(node, TEST_JSON) }
             .onSuccess { drafts += it }
             .onFailure { rejected += node.path("pbanc_sn").asString("?") }
+    }
+    return SourceBatch(drafts, rejected, apiCalls)
+}
+
+// Same for a stored Bizinfo page.
+fun bizinfoBatch(
+    path: String,
+    apiCalls: Int = 1,
+): SourceBatch {
+    val page = BizinfoResponse.parse(TEST_JSON, 200, fixture(path))
+    val drafts = mutableListOf<AnnouncementDraft>()
+    val rejected = mutableListOf<String>()
+    page.items.forEach { node ->
+        runCatching { BizinfoNormalizer.normalize(node, TEST_JSON) }
+            .onSuccess { drafts += it }
+            .onFailure { rejected += node.path("pblancId").asString("?") }
     }
     return SourceBatch(drafts, rejected, apiCalls)
 }

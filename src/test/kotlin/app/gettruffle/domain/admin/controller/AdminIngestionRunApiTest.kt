@@ -68,7 +68,7 @@ class AdminIngestionRunApiTest : IntegrationTest() {
             .post("/api/v1/admin/ingestion-runs") {
                 with(asAdmin(adminId))
                 contentType = MediaType.APPLICATION_JSON
-                content = """{"source":"bizinfo"}"""
+                content = """{"source":"unknown_portal"}"""
             }.andExpect {
                 status { isBadRequest() }
                 jsonPath("$.code") { value("INVALID_INPUT") }

@@ -1,0 +1,94 @@
+package app.gettruffle.domain.ingestion.client
+
+import app.gettruffle.domain.announcement.dto.AnnouncementDraft
+import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.ingestion.config.IngestionProperties
+import org.slf4j.LoggerFactory
+import org.springframework.core.retry.RetryException
+import org.springframework.core.retry.RetryTemplate
+import org.springframework.web.client.RestClient
+import org.springframework.web.client.RestClientException
+import tools.jackson.databind.json.JsonMapper
+
+class BizinfoSource(
+    private val rest: RestClient,
+    private val settings: IngestionProperties.SourceSettings,
+    private val retry: RetryTemplate,
+    private val json: JsonMapper,
+) : AnnouncementSource {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    override val source = Source.BIZINFO
+
+    override val enabled: Boolean get() = settings.enabled
+
+    override val configured: Boolean get() = settings.configured
+
+    // The feed only carries announcements that have not closed, so no filter is needed.
+    override fun fetch(): SourceBatch {
+        var calls = 0
+        val drafts = mutableListOf<AnnouncementDraft>()
+        val rejected = mutableListOf<String>()
+        try {
+            var page = 1
+            while (true) {
+                val result =
+                    withRetry {
+                        calls++
+                        fetchPage(page)
+                    }
+                result.items.forEach { node ->
+                    try {
+                        drafts += BizinfoNormalizer.normalize(node, json)
+                    } catch (e: RuntimeException) {
+                        val externalId = node.path("pblancId").asString("?")
+                        rejected += externalId
+                        log.warn("Bizinfo item rejected: externalId={} reason={}", externalId, e.javaClass.simpleName)
+                    }
+                }
+                if (result.items.size < settings.pageSize || page * settings.pageSize >= result.totalCount) break
+                page++
+                if (page > settings.maxPages) throw SourceFetchException("Bizinfo has too many pages")
+            }
+        } catch (e: SourceFetchException) {
+            throw e.afterCalls(calls)
+        }
+        return SourceBatch(drafts, rejected, calls)
+    }
+
+    private fun fetchPage(page: Int): BizinfoPage {
+        val (status, body) =
+            try {
+                rest
+                    .get()
+                    .uri { builder ->
+                        builder
+                            .path(OPERATION)
+                            .queryParam("serviceKey", "{serviceKey}")
+                            .queryParam("dataType", "json")
+                            .queryParam("pageNo", page)
+                            .queryParam("numOfRows", settings.pageSize)
+                            .build(mapOf("serviceKey" to settings.apiKey))
+                    }.exchange { _, response ->
+                        response.statusCode.value() to
+                            response.bodyTo(String::class.java).orEmpty()
+                    }
+            } catch (e: RestClientException) {
+                throw SourceFetchException("Bizinfo request failed: ${e.javaClass.simpleName}", retryable = true)
+            }
+        return BizinfoResponse.parse(json, status, body)
+    }
+
+    private fun <T : Any> withRetry(call: () -> T): T =
+        try {
+            retry.execute { call() }
+        } catch (e: RetryException) {
+            val last = e.cause as? SourceFetchException ?: throw SourceFetchException("Bizinfo retry failed")
+            log.warn("Bizinfo call failed: {} (retryable={})", last.message, last.retryable)
+            throw last
+        }
+
+    companion object {
+        const val OPERATION = "/pblancBsnsService"
+    }
+}

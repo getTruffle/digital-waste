@@ -106,3 +106,8 @@ app:
         base-url: https://apis.data.go.kr/B552735/kisedKstartupService02
         # One data.go.kr account key serves every portal API. Without it the source is skipped; local runs read deploy/.env.
         api-key: ${DATA_GO_KR_API_KEY:}
+      bizinfo:
+        enabled: true
+        base-url: https://apis.data.go.kr/1421000/bizinfo
+        api-key: ${DATA_GO_KR_API_KEY:}
+        page-size: 1000

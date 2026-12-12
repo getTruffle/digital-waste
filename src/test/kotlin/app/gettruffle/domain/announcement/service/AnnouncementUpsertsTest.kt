@@ -1,5 +1,6 @@
 package app.gettruffle.domain.announcement.service
 
+import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.announcement.dto.UpsertOutcome
 import app.gettruffle.support.IntegrationTest
 import app.gettruffle.support.draft
@@ -7,6 +8,7 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertNotEquals
 
@@ -72,6 +74,42 @@ class AnnouncementUpsertsTest : IntegrationTest() {
             )
         assertEquals(0, marked)
         assertEquals(2, count())
+    }
+
+    @Test
+    fun `다른 출처에 제목, 기관, 마감일이 같은 공고가 있으면 먼저 본 공고를 중복 후보로 가리킨다`() {
+        upserts.upsert(draft(externalId = "179986", source = Source.K_STARTUP, title = "2027년 창업중심대학 모집 공고"))
+        clock.advance(Duration.ofHours(1))
+
+        val outcome =
+            upserts.upsert(
+                draft(externalId = "PBLN_000000000128359", source = Source.BIZINFO, title = "[2027년] 창업중심대학 모집공고"),
+            )
+
+        assertEquals(UpsertOutcome.CREATED, outcome)
+        val pointer =
+            jdbc.queryForMap(
+                """
+                select dup.external_id as duplicate, orig.external_id as original
+                from announcement dup join announcement orig on orig.id = dup.duplicate_of_id
+                """.trimIndent(),
+            )
+        assertEquals("PBLN_000000000128359", pointer["duplicate"])
+        assertEquals("179986", pointer["original"])
+    }
+
+    @Test
+    fun `마감일이나 기관이 다르면 중복 후보가 아니다`() {
+        upserts.upsert(draft(externalId = "1", source = Source.K_STARTUP))
+        upserts.upsert(
+            draft(externalId = "PBLN_1", source = Source.BIZINFO, applyEndDate = LocalDate.parse("2027-01-31")),
+        )
+        upserts.upsert(draft(externalId = "PBLN_2", source = Source.BIZINFO, organization = "중소벤처기업진흥공단"))
+
+        assertEquals(
+            0,
+            jdbc.queryForObject("select count(*) from announcement where duplicate_of_id is not null", Int::class.java),
+        )
     }
 
     private fun count(): Int = jdbc.queryForObject("select count(*) from announcement", Int::class.java) ?: 0

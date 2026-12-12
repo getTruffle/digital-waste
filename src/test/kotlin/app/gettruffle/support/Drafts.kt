@@ -6,6 +6,7 @@ import java.time.LocalDate
 
 fun draft(
     externalId: String = "179986",
+    source: Source = Source.K_STARTUP,
     title: String = "2027년 예비창업패키지 예비창업자 모집",
     organization: String? = "창업진흥원",
     category: String? = "사업화",
@@ -14,9 +15,9 @@ fun draft(
     rolling: Boolean = false,
     bodyText: String = "[공고 내용]\n예비창업자를 모집합니다.",
     sourceHints: Map<String, Any?> = mapOf("schemaVersion" to 1, "supt_regin" to "전국"),
-    rawPayload: String = """{"pbanc_sn":$externalId}""",
+    rawPayload: String = """{"id":"$externalId"}""",
 ) = AnnouncementDraft(
-    source = Source.K_STARTUP,
+    source = source,
     externalId = externalId,
     title = title,
     organization = organization,
@@ -24,7 +25,7 @@ fun draft(
     applyStartDate = applyStartDate,
     applyEndDate = applyEndDate,
     rolling = rolling,
-    originalUrl = Source.K_STARTUP.originalUrl(externalId),
+    originalUrl = source.originalUrl(externalId),
     bodyText = bodyText,
     sourceHints = sourceHints,
     rawPayload = rawPayload,
