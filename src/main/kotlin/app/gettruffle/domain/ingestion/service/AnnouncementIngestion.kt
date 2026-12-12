@@ -1,0 +1,197 @@
+package app.gettruffle.domain.ingestion.service
+
+import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.announcement.dto.UpsertOutcome
+import app.gettruffle.domain.announcement.service.AnnouncementUpserts
+import app.gettruffle.domain.ingestion.client.AnnouncementSource
+import app.gettruffle.domain.ingestion.client.SourceBatch
+import app.gettruffle.domain.ingestion.client.SourceFetchException
+import app.gettruffle.domain.ingestion.config.IngestionProperties
+import app.gettruffle.domain.ingestion.dto.IngestionCounts
+import app.gettruffle.domain.ingestion.dto.IngestionStart
+import app.gettruffle.global.mail.AdminMail
+import org.slf4j.LoggerFactory
+import org.springframework.core.task.TaskExecutor
+import org.springframework.stereotype.Service
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.util.UUID
+import java.util.concurrent.ConcurrentHashMap
+
+@Service
+class AnnouncementIngestion(
+    private val sources: List<AnnouncementSource>,
+    private val runs: IngestionRuns,
+    private val upserts: AnnouncementUpserts,
+    private val adminMail: AdminMail,
+    private val properties: IngestionProperties,
+    private val ingestionExecutor: TaskExecutor,
+    private val clock: Clock,
+) {
+    private val log = LoggerFactory.getLogger(javaClass)
+    private val running: MutableSet<Source> = ConcurrentHashMap.newKeySet()
+
+    fun runAll() {
+        sources.filter { it.enabled && !it.configured }.forEach { missingKey(it.source) }
+        configured().forEach { source ->
+            if (!running.add(source.source)) {
+                log.info("Ingestion skipped, already running: source={}", source.source)
+                return@forEach
+            }
+            try {
+                execute(source, runs.start(source.source).id)
+            } finally {
+                running.remove(source.source)
+            }
+        }
+    }
+
+    fun start(source: Source): IngestionStart {
+        val target = configured().firstOrNull { it.source == source } ?: return IngestionStart.Unavailable
+        if (!running.add(source)) return IngestionStart.AlreadyRunning
+        try {
+            val run = runs.start(source)
+            ingestionExecutor.execute {
+                try {
+                    execute(target, run.id)
+                } finally {
+                    running.remove(source)
+                }
+            }
+            return IngestionStart.Started(run)
+        } catch (e: RuntimeException) {
+            running.remove(source)
+            throw e
+        }
+    }
+
+    private fun configured(): List<AnnouncementSource> {
+        val active = sources.filter { it.configured }
+        check(active.map { it.source }.toSet().size == active.size) { "Two configured sources share one Source value" }
+        return active
+    }
+
+    private fun execute(
+        source: AnnouncementSource,
+        runId: UUID,
+    ) {
+        val started = clock.instant()
+        try {
+            val batch = source.fetch()
+            val reason =
+                IngestionGuard.suspicion(
+                    batch.drafts.size,
+                    runs.lastValidCount(source.source),
+                    properties.dropThreshold,
+                )
+            if (reason == null) {
+                apply(source.source, runId, batch, started)
+            } else {
+                runs.suspect(
+                    runId,
+                    IngestionCounts(batch.fetched, 0, 0, batch.rejectedIds.size),
+                    batch.apiCalls,
+                    reason,
+                )
+                log.warn("Ingestion suspicious, nothing applied: source={} reason={}", source.source, reason)
+                alert(source.source, "이상치 감지 (아무것도 반영하지 않음)", reason, batch.fetched, batch.apiCalls)
+            }
+        } catch (e: SourceFetchException) {
+            val reason = e.message.orEmpty()
+            runs.fail(runId, e.apiCalls, reason)
+            log.warn("Ingestion failed: source={} reason={}", source.source, reason)
+            alert(source.source, "수집 실패", reason, 0, e.apiCalls)
+        } catch (e: RuntimeException) {
+            runs.fail(runId, 0, "unexpected ${e.javaClass.simpleName}")
+            log.error("Ingestion failed unexpectedly: source={}", source.source, e)
+            alert(source.source, "수집 실패", "unexpected ${e.javaClass.simpleName}", 0, 0)
+        }
+    }
+
+    // Each announcement commits on its own, so one bad row never rolls back the rest of the run.
+    private fun apply(
+        source: Source,
+        runId: UUID,
+        batch: SourceBatch,
+        started: Instant,
+    ) {
+        var created = 0
+        var updated = 0
+        val failedIds = batch.rejectedIds.toMutableList()
+        batch.drafts.forEach { draft ->
+            try {
+                when (upserts.upsert(draft)) {
+                    UpsertOutcome.CREATED -> created++
+                    UpsertOutcome.UPDATED -> updated++
+                    UpsertOutcome.UNCHANGED -> Unit
+                }
+            } catch (e: RuntimeException) {
+                failedIds += draft.externalId
+                log.warn(
+                    "Announcement upsert failed: source={} externalId={} error={}",
+                    source,
+                    draft.externalId,
+                    e.javaClass.simpleName,
+                )
+            }
+        }
+        val counts = IngestionCounts(batch.fetched, created, updated, failedIds.size)
+        runs.succeed(runId, counts, batch.apiCalls, failureNote(failedIds))
+        log.info(
+            "Ingestion finished: source={} fetched={} created={} updated={} failed={} apiCalls={} tookMs={}",
+            source,
+            counts.fetched,
+            counts.created,
+            counts.updated,
+            counts.failed,
+            batch.apiCalls,
+            Duration.between(started, clock.instant()).toMillis(),
+        )
+    }
+
+    // An enabled source without a key would otherwise stop collecting without anyone noticing.
+    private fun missingKey(source: Source) {
+        log.warn("Ingestion skipped, source has no API key: source={}", source)
+        adminMail.send(
+            "수집 건너뜀 (API 키 없음): ${source.sourceName}",
+            """
+            단계: 수집
+            출처: ${source.name}
+            결과: 건너뜀
+            사유: 출처가 켜져 있지만 API 키가 설정되지 않았습니다
+            시각: ${clock.instant()}
+            """.trimIndent(),
+        )
+    }
+
+    private fun failureNote(failedIds: List<String>): String? {
+        if (failedIds.isEmpty()) return null
+        val shown = failedIds.take(FAILURE_SAMPLE)
+        val more = if (failedIds.size > shown.size) " (+${failedIds.size - shown.size} more)" else ""
+        return "failed external ids: ${shown.joinToString()}$more"
+    }
+
+    private fun alert(
+        source: Source,
+        title: String,
+        reason: String,
+        fetched: Int,
+        apiCalls: Int,
+    ) = adminMail.send(
+        "$title: ${source.sourceName}",
+        """
+        단계: 수집
+        출처: ${source.name}
+        결과: $title
+        사유: $reason
+        가져온 항목: $fetched
+        API 호출: $apiCalls
+        시각: ${clock.instant()}
+        """.trimIndent(),
+    )
+
+    private companion object {
+        const val FAILURE_SAMPLE = 20
+    }
+}

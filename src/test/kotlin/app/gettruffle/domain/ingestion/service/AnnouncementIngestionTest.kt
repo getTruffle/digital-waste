@@ -1,0 +1,192 @@
+package app.gettruffle.domain.ingestion.service
+
+import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.ingestion.client.SourceBatch
+import app.gettruffle.domain.ingestion.client.SourceFetchException
+import app.gettruffle.domain.ingestion.dto.IngestionStart
+import app.gettruffle.support.IntegrationTest
+import app.gettruffle.support.draft
+import app.gettruffle.support.kStartupBatch
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import java.time.Duration
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class AnnouncementIngestionTest : IntegrationTest() {
+    @Autowired
+    private lateinit var ingestion: AnnouncementIngestion
+
+    @Test
+    fun `같은 응답을 두 번 수집해도 공고는 중복되지 않고 두 번째는 바뀐 것이 없다`() {
+        fakeSource.next = kStartupBatch("kstartup/announcements-open-all.json")
+
+        ingestion.runAll()
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
+
+        assertEquals(132, count("select count(*) from announcement"))
+        assertEquals(132, count("select count(distinct (source, external_id)) from announcement"))
+        val runs = runs()
+        assertEquals(listOf("SUCCEEDED", "SUCCEEDED"), runs.map { it.status })
+        assertEquals(Counts(132, 132, 0, 0, 1), runs[0].counts)
+        assertEquals(Counts(132, 0, 0, 0, 1), runs[1].counts)
+        assertTrue(mailer.all().isEmpty())
+    }
+
+    @Test
+    fun `내용이 바뀐 공고만 갱신으로 센다`() {
+        fakeSource.next = SourceBatch(listOf(draft(externalId = "1"), draft(externalId = "2")), emptyList(), 1)
+        ingestion.runAll()
+
+        fakeSource.next =
+            SourceBatch(listOf(draft(externalId = "1"), draft(externalId = "2", bodyText = "모집 인원 변경")), emptyList(), 1)
+        ingestion.runAll()
+
+        assertEquals(Counts(2, 0, 1, 0, 1), runs()[1].counts)
+    }
+
+    @Test
+    fun `직전 성공보다 절반 넘게 줄면 아무것도 바꾸지 않고 관리자에게 알린다`() {
+        fakeSource.next = kStartupBatch("kstartup/announcements-open-all.json")
+        ingestion.runAll()
+        val before = snapshot()
+
+        fakeSource.next =
+            SourceBatch(
+                kStartupBatch("kstartup/announcements-open.json").drafts.map { it.copy(bodyText = "바뀐 본문") },
+                emptyList(),
+                1,
+            )
+        ingestion.runAll()
+
+        val run = runs()[1]
+        assertEquals("SUSPICIOUS", run.status)
+        assertEquals("valid announcements dropped from 132 to 20", run.errorMessage)
+        assertEquals(Counts(20, 0, 0, 0, 1), run.counts)
+        assertEquals(before, snapshot())
+        val alert = mailer.sentTo("ops@gettruffle.app").single()
+        assertTrue(alert.subject.contains("이상치"))
+        assertTrue(alert.text.contains("valid announcements dropped from 132 to 20"))
+    }
+
+    @Test
+    fun `가져온 공고가 하나도 없으면 의심으로 남기고 알린다`() {
+        fakeSource.next = SourceBatch(emptyList(), emptyList(), 1)
+
+        ingestion.runAll()
+
+        assertEquals("SUSPICIOUS", runs().single().status)
+        assertEquals(1, mailer.sentTo("ops@gettruffle.app").size)
+    }
+
+    @Test
+    fun `호출이 실패하면 실패로 기록하고 관리자에게 알린다`() {
+        fakeSource.failNext = SourceFetchException("K-Startup gateway error 22 LIMITED_NUMBER", apiCalls = 1)
+
+        ingestion.runAll()
+
+        val run = runs().single()
+        assertEquals("FAILED", run.status)
+        assertEquals("K-Startup gateway error 22 LIMITED_NUMBER", run.errorMessage)
+        assertEquals(1, run.counts.apiCalls)
+        val alert = mailer.sentTo("ops@gettruffle.app").single()
+        assertTrue(alert.subject.contains("수집 실패"))
+        assertTrue(alert.text.contains("K-Startup gateway error 22 LIMITED_NUMBER"))
+    }
+
+    @Test
+    fun `정규화에 실패한 항목은 실패 수와 외부 id 샘플로 남기고 나머지는 반영한다`() {
+        fakeSource.next = SourceBatch(listOf(draft(externalId = "1")), listOf("179999", "?"), 1)
+
+        ingestion.runAll()
+
+        val run = runs().single()
+        assertEquals("SUCCEEDED", run.status)
+        assertEquals(Counts(3, 1, 0, 2, 1), run.counts)
+        assertEquals("failed external ids: 179999, ?", run.errorMessage)
+        assertEquals(1, count("select count(*) from announcement"))
+    }
+
+    @Test
+    fun `죽은 프로세스가 남긴 실행 중 기록은 다음 실행이 실패로 닫는다`() {
+        jdbc.update(
+            """
+            insert into ingestion_run (id, source, started_at, status, fetched, created, updated, failed, api_calls, created_at, updated_at)
+            values (gen_random_uuid(), 'K_STARTUP', now(), 'RUNNING', 0, 0, 0, 0, 3, now(), now())
+            """.trimIndent(),
+        )
+        fakeSource.next = SourceBatch(listOf(draft()), emptyList(), 1)
+
+        ingestion.runAll()
+
+        val statuses = jdbc.queryForList("select status, error_message from ingestion_run order by started_at")
+        assertEquals(1, statuses.count { it["status"] == "SUCCEEDED" })
+        assertEquals("interrupted before finishing", statuses.single { it["status"] == "FAILED" }["error_message"])
+    }
+
+    @Test
+    fun `같은 출처가 수집 중이면 새로 시작하지 않는다`() {
+        var nested: IngestionStart? = null
+        fakeSource.next = SourceBatch(listOf(draft()), emptyList(), 1)
+        fakeSource.onFetch = { nested = ingestion.start(Source.K_STARTUP) }
+
+        val outer = ingestion.start(Source.K_STARTUP)
+
+        assertTrue(outer is IngestionStart.Started)
+        assertEquals(IngestionStart.AlreadyRunning, nested)
+        assertEquals(1, fakeSource.calls.get())
+    }
+
+    @Test
+    fun `키가 없는 출처는 시작할 수 없고 전체 실행에서는 건너뛰며 관리자에게 알린다`() {
+        fakeSource.configured = false
+
+        val result = ingestion.start(Source.K_STARTUP)
+        ingestion.runAll()
+
+        assertEquals(IngestionStart.Unavailable, result)
+        assertEquals(0, fakeSource.calls.get())
+        assertNull(jdbc.queryForList("select id from ingestion_run").firstOrNull())
+        val alert = mailer.sentTo("ops@gettruffle.app").single()
+        assertTrue(alert.subject.contains("API 키 없음"))
+    }
+
+    private fun count(sql: String): Int = jdbc.queryForObject(sql, Int::class.java) ?: 0
+
+    private fun snapshot(): List<Map<String, Any?>> =
+        jdbc.queryForList(
+            "select external_id, content_hash, body_text, updated_at, last_seen_at from announcement order by external_id",
+        )
+
+    private fun runs(): List<Run> =
+        jdbc.query("select * from ingestion_run order by started_at, created_at") { rs, _ ->
+            Run(
+                status = rs.getString("status"),
+                errorMessage = rs.getString("error_message"),
+                counts =
+                    Counts(
+                        rs.getInt("fetched"),
+                        rs.getInt("created"),
+                        rs.getInt("updated"),
+                        rs.getInt("failed"),
+                        rs.getInt("api_calls"),
+                    ),
+            )
+        }
+
+    private data class Run(
+        val status: String,
+        val errorMessage: String?,
+        val counts: Counts,
+    )
+
+    private data class Counts(
+        val fetched: Int,
+        val created: Int,
+        val updated: Int,
+        val failed: Int,
+        val apiCalls: Int,
+    )
+}

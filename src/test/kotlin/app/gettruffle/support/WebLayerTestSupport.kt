@@ -1,9 +1,12 @@
 package app.gettruffle.support
 
+import app.gettruffle.global.config.AdminProperties
 import app.gettruffle.global.config.WebProperties
 import app.gettruffle.global.error.BusinessException
+import app.gettruffle.global.error.ErrorAlerts
 import app.gettruffle.global.error.ErrorCode
 import app.gettruffle.global.error.GlobalExceptionHandler
+import app.gettruffle.global.mail.AdminMail
 import app.gettruffle.global.ratelimit.AuthRateLimiter
 import app.gettruffle.global.security.ProblemDetailSecurityHandler
 import app.gettruffle.global.security.SecurityConfig
@@ -50,6 +53,9 @@ const val ADMIN_TOKEN = "ts_probe-admin-token"
 class WebLayerTestConfig {
     @Bean
     fun clock(): Clock = Clock.fixed(FIXED_INSTANT, ZoneOffset.UTC)
+
+    @Bean
+    fun errorAlerts(clock: Clock) = ErrorAlerts(AdminMail(FakeMailer(), AdminProperties()), clock)
 
     @Bean
     fun authRateLimiter(

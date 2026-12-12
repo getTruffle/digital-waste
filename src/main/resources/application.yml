@@ -96,3 +96,13 @@ app:
     cookie-secure: true
   mail:
     from: ${MAIL_FROM:Truffle <no-reply@gettruffle.app>}
+  admin:
+    emails: ${APP_ADMIN_EMAILS:}
+  ingestion:
+    enabled: true
+    sources:
+      k-startup:
+        enabled: true
+        base-url: https://apis.data.go.kr/B552735/kisedKstartupService02
+        # Without a key the source is skipped; local runs read it from deploy/.env.
+        api-key: ${KSTARTUP_API_KEY:}
