@@ -20,6 +20,8 @@ class KStartupSource(
 
     override val source = Source.K_STARTUP
 
+    override val enabled: Boolean get() = settings.enabled
+
     override val configured: Boolean get() = settings.configured
 
     // Only announcements still recruiting are requested; closing is decided by date, never by absence.

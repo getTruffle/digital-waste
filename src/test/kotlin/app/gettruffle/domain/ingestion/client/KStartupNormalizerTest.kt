@@ -5,6 +5,8 @@ import app.gettruffle.support.TEST_JSON
 import app.gettruffle.support.fixture
 import app.gettruffle.support.kStartupBatch
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.ValueSource
 import tools.jackson.databind.node.ObjectNode
 import java.time.LocalDate
 import kotlin.test.assertEquals
@@ -84,12 +86,29 @@ class KStartupNormalizerTest {
         assertNull(draft.applyEndDate)
     }
 
-    @Test
-    fun `공식 사이트가 아닌 상세 링크는 버리고 출처 규칙으로 만든다`() {
-        val draft =
-            KStartupNormalizer.normalize(item("179986") { put("detl_pg_url", "https://evil.example/phish") }, TEST_JSON)
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "https://evil.example/phish",
+            "https://www.k-startup.go.kr@evil.example/",
+            "http://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?schM=view&pbancSn=179986",
+            "https://www.k-startup.go.kr:8443/web/contents/bizpbanc-ongoing.do?schM=view&pbancSn=179986",
+            "",
+        ],
+    )
+    fun `공식 사이트의 평범한 https 주소가 아닌 상세 링크는 버리고 출처 규칙으로 만든다`(detailUrl: String) {
+        val draft = KStartupNormalizer.normalize(item("179986") { put("detl_pg_url", detailUrl) }, TEST_JSON)
 
         assertEquals(Source.K_STARTUP.originalUrl("179986"), draft.originalUrl)
+    }
+
+    @Test
+    fun `원본 페이로드에는 담당자 연락처 필드를 남기지 않는다`() {
+        val raw = TEST_JSON.readTree(byId("179933").rawPayload)
+
+        assertFalse(raw.has("prch_cnpl_no"))
+        assertFalse(raw.has("aply_mthd_eml_rcpt_istc"))
+        assertTrue(raw.has("biz_pbanc_nm"))
     }
 
     @Test

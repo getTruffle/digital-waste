@@ -32,6 +32,8 @@ class FakeIngestionConfiguration {
 class FakeAnnouncementSource : AnnouncementSource {
     override val source = Source.K_STARTUP
 
+    override val enabled = true
+
     @Volatile
     override var configured = true
 

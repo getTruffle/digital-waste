@@ -5,6 +5,9 @@ import app.gettruffle.domain.announcement.dto.Source
 
 interface AnnouncementSource {
     val source: Source
+    val enabled: Boolean
+
+    // Enabled and holding whatever credentials it needs.
     val configured: Boolean
 
     fun fetch(): SourceBatch

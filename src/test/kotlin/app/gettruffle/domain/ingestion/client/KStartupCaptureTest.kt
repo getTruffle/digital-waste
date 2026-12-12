@@ -9,7 +9,8 @@ import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.assertFalse
 
-// Run with ./gradlew liveTest only. Existing fixtures are kept: a changed format gets a new file, not an overwrite.
+// Run with ./gradlew liveTest only, after the owner approves. Existing fixtures are kept: a changed format gets a new
+// file, not an overwrite. Email local parts are masked because announcements sometimes list private accounts.
 @Tag("live")
 class KStartupCaptureTest {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -58,7 +59,7 @@ class KStartupCaptureTest {
         }
 
         Files.createDirectories(FIXTURES)
-        Files.writeString(file, captured.body)
+        Files.writeString(file, EMAIL_LOCAL_PART.replace(captured.body, "masked@"))
         log.info("{} -> status={} bytes={}", file.fileName, captured.status, captured.body.length)
     }
 
@@ -72,5 +73,6 @@ class KStartupCaptureTest {
         const val OPERATION = "/getAnnouncementInformation02"
         val OPEN = "cond[rcrt_prgs_yn::EQ]" to "Y"
         val FIXTURES: Path = Path.of("src/test/resources/fixtures/kstartup")
+        val EMAIL_LOCAL_PART = Regex("""[A-Za-z0-9._%+-]+@(?=[A-Za-z0-9.-]+\.[A-Za-z]{2,})""")
     }
 }

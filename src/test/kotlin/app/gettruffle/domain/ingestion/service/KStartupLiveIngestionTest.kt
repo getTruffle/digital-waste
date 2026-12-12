@@ -15,7 +15,7 @@ import tools.jackson.databind.json.JsonMapper
 import java.time.Duration
 import kotlin.test.assertEquals
 
-// Run with ./gradlew liveTest only: two real K-Startup runs into the test database (two API calls in total).
+// Run with ./gradlew liveTest only, after the owner approves: two real K-Startup runs into the test database (two API calls in total).
 @Tag("live")
 class KStartupLiveIngestionTest : IntegrationTest() {
     private val log = LoggerFactory.getLogger(javaClass)

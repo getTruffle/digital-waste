@@ -140,7 +140,7 @@ class AnnouncementIngestionTest : IntegrationTest() {
     }
 
     @Test
-    fun `키가 없는 출처는 시작할 수 없고 전체 실행에서도 건너뛴다`() {
+    fun `키가 없는 출처는 시작할 수 없고 전체 실행에서는 건너뛰며 관리자에게 알린다`() {
         fakeSource.configured = false
 
         val result = ingestion.start(Source.K_STARTUP)
@@ -149,6 +149,8 @@ class AnnouncementIngestionTest : IntegrationTest() {
         assertEquals(IngestionStart.Unavailable, result)
         assertEquals(0, fakeSource.calls.get())
         assertNull(jdbc.queryForList("select id from ingestion_run").firstOrNull())
+        val alert = mailer.sentTo("ops@gettruffle.app").single()
+        assertTrue(alert.subject.contains("API 키 없음"))
     }
 
     private fun count(sql: String): Int = jdbc.queryForObject(sql, Int::class.java) ?: 0

@@ -33,6 +33,7 @@ class AnnouncementIngestion(
     private val running: MutableSet<Source> = ConcurrentHashMap.newKeySet()
 
     fun runAll() {
+        sources.filter { it.enabled && !it.configured }.forEach { missingKey(it.source) }
         configured().forEach { source ->
             if (!running.add(source.source)) {
                 log.info("Ingestion skipped, already running: source={}", source.source)
@@ -146,6 +147,21 @@ class AnnouncementIngestion(
             counts.failed,
             batch.apiCalls,
             Duration.between(started, clock.instant()).toMillis(),
+        )
+    }
+
+    // An enabled source without a key would otherwise stop collecting without anyone noticing.
+    private fun missingKey(source: Source) {
+        log.warn("Ingestion skipped, source has no API key: source={}", source)
+        adminMail.send(
+            "수집 건너뜀 (API 키 없음): ${source.sourceName}",
+            """
+            단계: 수집
+            출처: ${source.name}
+            결과: 건너뜀
+            사유: 출처가 켜져 있지만 API 키가 설정되지 않았습니다
+            시각: ${clock.instant()}
+            """.trimIndent(),
         )
     }
 

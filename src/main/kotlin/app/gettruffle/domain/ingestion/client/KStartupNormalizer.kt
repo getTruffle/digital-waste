@@ -6,12 +6,14 @@ import app.gettruffle.domain.ingestion.service.KoreanDates
 import app.gettruffle.domain.ingestion.service.PlainText
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
-import java.net.URI
+import tools.jackson.databind.node.ObjectNode
 import java.time.LocalDate
 
 object KStartupNormalizer {
     private const val HINTS_SCHEMA_VERSION = 1
-    private const val TRUSTED_HOST = "www.k-startup.go.kr"
+
+    // Contact lines are unused and may name a person (private mail accounts appear), so they are not stored.
+    private val CONTACT_FIELDS = listOf("prch_cnpl_no", "aply_mthd_eml_rcpt_istc")
 
     // Throws IllegalArgumentException when the item cannot become a valid announcement; the run counts it as failed.
     fun normalize(
@@ -34,7 +36,7 @@ object KStartupNormalizer {
             originalUrl = originalUrl(item.detlPgUrl, externalId),
             bodyText = body(item),
             sourceHints = hints(item),
-            rawPayload = node.toString(),
+            rawPayload = withoutContacts(node).toString(),
         )
     }
 
@@ -46,16 +48,17 @@ object KStartupNormalizer {
         return requireNotNull(KoreanDates.parse(raw)) { "$field is not a date" }
     }
 
-    // Click tracking redirects to this URL, so only the official host is accepted from the feed.
     private fun originalUrl(
         detailUrl: String?,
         externalId: String,
     ): String {
         val candidate = detailUrl?.trim().orEmpty()
-        val uri = runCatching { URI(candidate) }.getOrNull()
-        val trusted =
-            uri?.scheme == "https" && uri.host == TRUSTED_HOST && candidate.length <= AnnouncementDraft.MAX_URL
-        return if (trusted) candidate else Source.K_STARTUP.originalUrl(externalId)
+        return if (Source.K_STARTUP.isOfficialUrl(candidate)) candidate else Source.K_STARTUP.originalUrl(externalId)
+    }
+
+    private fun withoutContacts(node: JsonNode): JsonNode {
+        val item = requireNotNull(node as? ObjectNode) { "item is not an object" }
+        return item.deepCopy().apply { CONTACT_FIELDS.forEach { remove(it) } }
     }
 
     private fun body(item: KStartupItem): String =
