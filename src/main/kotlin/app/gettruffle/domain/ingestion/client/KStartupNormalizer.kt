@@ -1,0 +1,82 @@
+package app.gettruffle.domain.ingestion.client
+
+import app.gettruffle.domain.announcement.dto.AnnouncementDraft
+import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.ingestion.service.KoreanDates
+import app.gettruffle.domain.ingestion.service.PlainText
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import java.net.URI
+import java.time.LocalDate
+
+object KStartupNormalizer {
+    private const val HINTS_SCHEMA_VERSION = 1
+    private const val TRUSTED_HOST = "www.k-startup.go.kr"
+
+    // Throws IllegalArgumentException when the item cannot become a valid announcement; the run counts it as failed.
+    fun normalize(
+        node: JsonNode,
+        json: JsonMapper,
+    ): AnnouncementDraft {
+        val item = json.treeToValue(node, KStartupItem::class.java)
+        val externalId = item.pbancSn?.trim().orEmpty()
+        require(externalId.isNotEmpty()) { "pbanc_sn is missing" }
+        val rolling = KoreanDates.isRolling(item.pbancRcptEndDt)
+        return AnnouncementDraft(
+            source = Source.K_STARTUP,
+            externalId = externalId,
+            title = PlainText.of(item.bizPbancNm),
+            organization = PlainText.orNull(item.pbancNtrpNm),
+            category = PlainText.orNull(item.suptBizClsfc),
+            applyStartDate = date(item.pbancRcptBgngDt, "pbanc_rcpt_bgng_dt"),
+            applyEndDate = if (rolling) null else date(item.pbancRcptEndDt, "pbanc_rcpt_end_dt"),
+            rolling = rolling,
+            originalUrl = originalUrl(item.detlPgUrl, externalId),
+            bodyText = body(item),
+            sourceHints = hints(item),
+            rawPayload = node.toString(),
+        )
+    }
+
+    private fun date(
+        raw: String?,
+        field: String,
+    ): LocalDate? {
+        if (raw.isNullOrBlank()) return null
+        return requireNotNull(KoreanDates.parse(raw)) { "$field is not a date" }
+    }
+
+    // Click tracking redirects to this URL, so only the official host is accepted from the feed.
+    private fun originalUrl(
+        detailUrl: String?,
+        externalId: String,
+    ): String {
+        val candidate = detailUrl?.trim().orEmpty()
+        val uri = runCatching { URI(candidate) }.getOrNull()
+        val trusted =
+            uri?.scheme == "https" && uri.host == TRUSTED_HOST && candidate.length <= AnnouncementDraft.MAX_URL
+        return if (trusted) candidate else Source.K_STARTUP.originalUrl(externalId)
+    }
+
+    private fun body(item: KStartupItem): String =
+        listOf(
+            "공고 내용" to item.pbancCtnt,
+            "신청 대상" to item.aplyTrgtCtnt,
+            "신청 제외 대상" to item.aplyExclTrgtCtnt,
+            "지원 내용" to item.supportCtnt,
+            "우대 사항" to item.prfnMatr,
+            "선정 절차" to item.evalMethod,
+        ).mapNotNull { (label, raw) -> PlainText.orNull(raw)?.let { "[$label]\n$it" } }
+            .joinToString("\n\n")
+
+    // Structured conditions are kept verbatim; analysis treats them as stronger signals than the LLM.
+    private fun hints(item: KStartupItem): Map<String, Any?> =
+        linkedMapOf(
+            "schemaVersion" to HINTS_SCHEMA_VERSION,
+            "biz_trgt_age" to item.bizTrgtAge,
+            "supt_regin" to item.suptRegin,
+            "biz_enyy" to item.bizEnyy,
+            "aply_trgt" to item.aplyTrgt,
+            "supt_biz_clsfc" to item.suptBizClsfc,
+        )
+}

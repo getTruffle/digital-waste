@@ -24,6 +24,7 @@ import java.time.Clock
 @RestControllerAdvice
 class GlobalExceptionHandler(
     private val clock: Clock,
+    private val errorAlerts: ErrorAlerts,
 ) : ResponseEntityExceptionHandler() {
     private val log = LoggerFactory.getLogger(javaClass)
 
@@ -84,6 +85,7 @@ class GlobalExceptionHandler(
     @ExceptionHandler(Exception::class)
     fun handleUnexpected(ex: Exception): ResponseEntity<ProblemDetail> {
         log.error("Unhandled exception", ex)
+        errorAlerts.report("HTTP 500", ex)
         return respond(ProblemDetails.of(CommonErrorCode.INTERNAL_ERROR, clock))
     }
 

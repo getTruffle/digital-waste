@@ -1,3 +1,13 @@
 springdoc:
   api-docs:
     enabled: true
+
+app:
+  admin:
+    emails: ops@gettruffle.app
+  ingestion:
+    enabled: false
+    retry-delay: 1ms
+    sources:
+      k-startup:
+        enabled: false

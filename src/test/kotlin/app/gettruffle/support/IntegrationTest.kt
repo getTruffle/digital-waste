@@ -23,6 +23,7 @@ import java.util.UUID
     TestcontainersConfiguration::class,
     MutableClockConfiguration::class,
     FakeMailConfiguration::class,
+    FakeIngestionConfiguration::class,
 )
 abstract class IntegrationTest {
     @Autowired
@@ -41,6 +42,9 @@ abstract class IntegrationTest {
     protected lateinit var clock: MutableClock
 
     @Autowired
+    protected lateinit var fakeSource: FakeAnnouncementSource
+
+    @Autowired
     private lateinit var authRateLimiter: AuthRateLimiter
 
     @BeforeEach
@@ -55,6 +59,7 @@ abstract class IntegrationTest {
             )
         if (tables.isNotEmpty()) jdbc.execute("truncate table ${tables.joinToString()} cascade")
         mailer.clear()
+        fakeSource.reset()
         authRateLimiter.reset()
         clock.set(DEFAULT_NOW)
     }

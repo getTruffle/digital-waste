@@ -85,8 +85,23 @@ tasks.jar {
 
 tasks.test {
     useJUnitPlatform {
-        excludeTags("eval")
+        excludeTags("eval", "live")
     }
+}
+
+tasks.register<Test>("liveTest") {
+    description = "Calls the real public APIs: stores missing fixtures and checks a live ingestion. Never run in CI."
+    group = "verification"
+    val testSourceSet = sourceSets.test.get()
+    testClassesDirs = testSourceSet.output.classesDirs
+    classpath = testSourceSet.runtimeClasspath
+    useJUnitPlatform {
+        includeTags("live")
+    }
+    testLogging {
+        showStandardStreams = true
+    }
+    outputs.upToDateWhen { false }
 }
 
 tasks.register<Test>("evalTest") {
