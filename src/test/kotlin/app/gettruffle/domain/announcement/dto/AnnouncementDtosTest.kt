@@ -4,9 +4,12 @@ import app.gettruffle.support.draft
 import org.junit.jupiter.api.Test
 import org.junit.jupiter.params.ParameterizedTest
 import org.junit.jupiter.params.provider.CsvSource
+import org.junit.jupiter.params.provider.ValueSource
 import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class AnnouncementDtosTest {
     @ParameterizedTest
@@ -43,6 +46,29 @@ class AnnouncementDtosTest {
             )
 
         invalid.forEach { assertFailsWith<IllegalArgumentException> { it() } }
+    }
+
+    @ParameterizedTest
+    @ValueSource(
+        strings = [
+            "http://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?pbancSn=1",
+            "https://www.k-startup.go.kr@evil.example/",
+            "https://user@www.k-startup.go.kr/",
+            "https://www.k-startup.go.kr:8443/",
+            "https://k-startup.go.kr.evil.example/",
+            "https://evil.example/?u=https://www.k-startup.go.kr/",
+            "//www.k-startup.go.kr/",
+            "not a url",
+        ],
+    )
+    fun `원문 링크는 출처 공식 호스트의 평범한 https 주소만 받는다`(url: String) {
+        assertFalse(Source.K_STARTUP.isOfficialUrl(url))
+        assertFailsWith<IllegalArgumentException> { draft().copy(originalUrl = url) }
+    }
+
+    @Test
+    fun `공식 상세 링크는 받는다`() {
+        assertTrue(Source.K_STARTUP.isOfficialUrl(Source.K_STARTUP.originalUrl("179986")))
     }
 
     @Test

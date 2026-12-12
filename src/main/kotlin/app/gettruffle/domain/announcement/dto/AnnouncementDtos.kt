@@ -90,12 +90,15 @@ data class AnnouncementDraft(
         require(title.isNotBlank() && title.length <= MAX_TITLE) { "title is blank or too long" }
         require((organization?.length ?: 0) <= MAX_ORGANIZATION) { "organization is too long" }
         require((category?.length ?: 0) <= MAX_CATEGORY) { "category is too long" }
-        require(originalUrl.startsWith("https://") && originalUrl.length <= MAX_URL) { "originalUrl is invalid" }
+        require(source.isOfficialUrl(originalUrl)) { "originalUrl is not on the official host of $source" }
         require(applyStartDate == null || applyEndDate == null || applyStartDate <= applyEndDate) {
             "apply period ends before it starts"
         }
         require(!rolling || applyEndDate == null) { "a rolling announcement has no end date" }
     }
+
+    // Keeps announcement text out of logs and assertion messages.
+    override fun toString() = "AnnouncementDraft(source=$source, externalId=$externalId)"
 
     companion object {
         const val MAX_EXTERNAL_ID = 100
