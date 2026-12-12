@@ -4,7 +4,7 @@ Backend for [Truffle](https://gettruffle.app). It collects public startup-suppor
 
 ## Stack
 
-Kotlin 2.3 · Spring Boot 4.1 · Java 25 · PostgreSQL 18 · Flyway · Gradle 9
+Kotlin 2.4 · Spring Boot 4.2 · Java 25 · PostgreSQL 18 · Flyway · Gradle 9
 
 ## Run locally
 
