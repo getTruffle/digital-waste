@@ -32,7 +32,8 @@ class FakeIngestionConfiguration {
 
 // Plays K-Startup in integration tests: returns the batch it is given, or fails once on request.
 class FakeAnnouncementSource : AnnouncementSource {
-    override val source = Source.K_STARTUP
+    @Volatile
+    override var source = Source.K_STARTUP
 
     override val enabled = true
 
@@ -61,6 +62,7 @@ class FakeAnnouncementSource : AnnouncementSource {
     }
 
     fun reset() {
+        source = Source.K_STARTUP
         configured = true
         next = SourceBatch(emptyList(), emptyList(), 1)
         failNext = null

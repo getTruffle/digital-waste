@@ -98,7 +98,6 @@ class BizinfoNormalizerTest {
     @ValueSource(
         strings = [
             "예산 소진시까지", "상시 접수", "모집 완료시", "선착순 접수", "수시 모집", "모집규모 충족시", "추후 공지",
-            "매월 10일 18:00까지",
         ],
     )
     fun `상시성 문구는 날짜 없이 상시로 둔다`(period: String) {
@@ -108,8 +107,25 @@ class BizinfoNormalizerTest {
         assertNull(draft.applyEndDate)
     }
 
+    @Test
+    fun `범위에 날짜가 있으면 뒤에 붙은 문구보다 날짜가 먼저다`() {
+        val draft = normalize { put("reqstBeginEndDe", "2026-12-01 ~ 2026-12-31 (선착순 마감)") }
+
+        assertEquals(LocalDate.parse("2026-12-31"), draft.applyEndDate)
+        assertFalse(draft.rolling)
+    }
+
+    @Test
+    fun `시작일만 날짜이고 끝이 상시성 문구면 시작일을 두고 상시로 둔다`() {
+        val draft = normalize { put("reqstBeginEndDe", "2026-12-01 ~ 예산 소진 시까지") }
+
+        assertEquals(LocalDate.parse("2026-12-01"), draft.applyStartDate)
+        assertNull(draft.applyEndDate)
+        assertTrue(draft.rolling)
+    }
+
     @ParameterizedTest
-    @ValueSource(strings = ["세부사업별 상이", "선순 마감", "공고문 참조", ""])
+    @ValueSource(strings = ["세부사업별 상이", "선순 마감", "공고문 참조", "매월 10일 18:00까지", "모집 마감", ""])
     fun `날짜 범위도 상시성 문구도 아니면 버리지 않고 날짜 없이 둔다`(period: String) {
         val draft = normalize { put("reqstBeginEndDe", period) }
 

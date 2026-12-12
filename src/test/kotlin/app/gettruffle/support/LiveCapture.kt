@@ -2,6 +2,7 @@ package app.gettruffle.support
 
 import org.slf4j.LoggerFactory
 import org.springframework.web.client.RestClient
+import java.nio.charset.StandardCharsets.UTF_8
 import java.nio.file.Files
 import java.nio.file.Path
 import kotlin.test.assertFalse
@@ -34,12 +35,7 @@ class LiveCapture(
                     serviceKey?.let { builder.queryParam("serviceKey", "{serviceKey}") }
                     params.forEach { (key, value) -> builder.queryParam(key, value) }
                     builder.build(mapOf("serviceKey" to serviceKey))
-                }.exchange {
-                    _,
-                    response,
-                    ->
-                    response.statusCode.value() to response.bodyTo(String::class.java).orEmpty()
-                }
+                }.exchange { _, response -> response.statusCode.value() to String(response.body.readAllBytes(), UTF_8) }
         serviceKey?.let { assertFalse(body.contains(it), "$name echoes the service key; refusing to store it") }
 
         Files.createDirectories(directory)
@@ -49,7 +45,9 @@ class LiveCapture(
 
     companion object {
         private val EMAIL_LOCAL_PART = Regex("""[A-Za-z0-9._%+-]+@(?=[A-Za-z0-9.-]+\.[A-Za-z]{2,})""")
-        private val MOBILE_NUMBER = Regex("""01[016789][- .]?\d{3,4}[- .]?\d{4}""")
+
+        // Bounded on both sides so digits inside URLs and ids are left alone.
+        private val MOBILE_NUMBER = Regex("""(?<![\dA-Za-z])(?:\+82[- .]?|0)1[016789][- .]?\d{3,4}[- .]?\d{4}(?!\d)""")
 
         fun mask(body: String): String =
             MOBILE_NUMBER.replace(EMAIL_LOCAL_PART.replace(body, "masked@"), "010-0000-0000")

@@ -5,6 +5,7 @@ import app.gettruffle.domain.ingestion.client.SourceBatch
 import app.gettruffle.domain.ingestion.client.SourceFetchException
 import app.gettruffle.domain.ingestion.dto.IngestionStart
 import app.gettruffle.support.IntegrationTest
+import app.gettruffle.support.bizinfoBatch
 import app.gettruffle.support.draft
 import app.gettruffle.support.kStartupBatch
 import org.junit.jupiter.api.Test
@@ -33,6 +34,22 @@ class AnnouncementIngestionTest : IntegrationTest() {
         assertEquals(Counts(132, 132, 0, 0, 1), runs[0].counts)
         assertEquals(Counts(132, 0, 0, 0, 1), runs[1].counts)
         assertTrue(mailer.all().isEmpty())
+    }
+
+    @Test
+    fun `기업마당 응답도 두 번 수집해 중복이 없다`() {
+        fakeSource.source = Source.BIZINFO
+        val pages =
+            listOf(bizinfoBatch("bizinfo/announcements-all.json"), bizinfoBatch("bizinfo/announcements-all-page2.json"))
+        fakeSource.next = SourceBatch(pages.flatMap { it.drafts }, emptyList(), 2)
+
+        ingestion.runAll()
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
+
+        assertEquals(1056, count("select count(*) from announcement where source = 'BIZINFO'"))
+        assertEquals(1056, count("select count(distinct external_id) from announcement"))
+        assertEquals(listOf(Counts(1056, 1056, 0, 0, 2), Counts(1056, 0, 0, 0, 2)), runs().map { it.counts })
     }
 
     @Test

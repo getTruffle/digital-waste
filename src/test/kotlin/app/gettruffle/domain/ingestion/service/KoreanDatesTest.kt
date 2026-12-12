@@ -60,4 +60,10 @@ class KoreanDatesTest {
         assertFalse(KoreanDates.isRolling(""))
         assertFalse(KoreanDates.isRolling(null))
     }
+
+    @ParameterizedTest
+    @ValueSource(strings = ["모집 마감", "모집마감", "모집완료", "매월 10일 18:00까지", "세부사업별 상이"])
+    fun `이미 끝났다는 뜻이거나 정기 마감인 문구는 상시모집이 아니다`(raw: String) {
+        assertFalse(KoreanDates.isRolling(raw))
+    }
 }

@@ -4,7 +4,8 @@ import java.time.DateTimeException
 import java.time.LocalDate
 
 object KoreanDates {
-    // Open-until-filled or undated phrasing seen in K-Startup and Bizinfo periods (2026-12 fixtures).
+    // Open-until-filled phrasing from K-Startup and Bizinfo (2026-12). "Until closed/filled" phrases keep their
+    // trailing time suffix so a bare "closed" status is never read as open.
     private val ROLLING_WORDS =
         listOf(
             "상시",
@@ -15,12 +16,12 @@ object KoreanDates {
             "추후공지",
             "별도 공지",
             "별도공지",
-            "모집 완료",
-            "모집완료",
-            "모집 마감",
-            "모집마감",
-            "충족",
-            "매월",
+            "완료시",
+            "완료 시",
+            "마감시",
+            "마감 시",
+            "충족시",
+            "충족 시",
         )
     private val FORMATS =
         listOf(

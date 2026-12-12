@@ -11,7 +11,6 @@ import java.time.LocalDate
 
 object BizinfoNormalizer {
     private const val HINTS_SCHEMA_VERSION = 1
-    private const val VARIES_BY_PROGRAM = "상이"
     private const val RANGE = "~"
 
     // Contact and application lines are unused and often carry personal mail addresses; attachment paths embed
@@ -50,20 +49,24 @@ object BizinfoNormalizer {
         val rolling: Boolean,
     )
 
-    // A "start ~ end" range or an open-until-filled phrase. The feed only lists open announcements, so any other
-    // wording (per-program dates, typos) is kept undated rather than dropped; the raw text stays in the hints.
+    // Dates win over phrases, so "2026-12-01 ~ 2026-12-31 (first come)" keeps its deadline. The feed only lists open
+    // announcements, so other wording (per-program dates, typos) is kept undated rather than dropped; hints keep the text.
     private fun period(raw: String?): Period {
         val text = raw?.trim().orEmpty()
+        if (RANGE in text) return range(text)
         if (KoreanDates.isRolling(text)) return Period(null, null, rolling = true)
-        if (text.isEmpty() || VARIES_BY_PROGRAM in text || RANGE !in text) return Period(null, null, rolling = false)
-        val parts = text.split(RANGE).map { it.trim() }
-        require(parts.size == 2) { "reqstBeginEndDe is not a period" }
-        return Period(date(parts[0]), date(parts[1]), rolling = false)
+        return Period(null, null, rolling = false)
     }
 
-    private fun date(raw: String): LocalDate? {
-        if (raw.isEmpty()) return null
-        return requireNotNull(KoreanDates.parse(raw)) { "reqstBeginEndDe holds a non-date" }
+    private fun range(text: String): Period {
+        val parts = text.split(RANGE).map { it.trim() }
+        require(parts.size == 2) { "reqstBeginEndDe is not a period" }
+        val start = KoreanDates.parse(parts[0])
+        require(parts[0].isEmpty() || start != null) { "reqstBeginEndDe start is not a date" }
+        val end = KoreanDates.parse(parts[1])
+        if (end != null || parts[1].isEmpty()) return Period(start, end, rolling = false)
+        require(KoreanDates.isRolling(parts[1])) { "reqstBeginEndDe end is not a date" }
+        return Period(start, null, rolling = true)
     }
 
     private fun originalUrl(

@@ -71,7 +71,7 @@ class BizinfoSource(
                             .build(mapOf("serviceKey" to settings.apiKey))
                     }.exchange { _, response ->
                         response.statusCode.value() to
-                            response.bodyTo(String::class.java).orEmpty()
+                            utf8Body(response)
                     }
             } catch (e: RestClientException) {
                 throw SourceFetchException("Bizinfo request failed: ${e.javaClass.simpleName}", retryable = true)

@@ -75,7 +75,7 @@ class KStartupSource(
                             .build(mapOf("serviceKey" to settings.apiKey))
                     }.exchange { _, response ->
                         response.statusCode.value() to
-                            response.bodyTo(String::class.java).orEmpty()
+                            utf8Body(response)
                     }
             } catch (e: RestClientException) {
                 throw SourceFetchException("K-Startup request failed: ${e.javaClass.simpleName}", retryable = true)

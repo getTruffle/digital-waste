@@ -36,6 +36,9 @@ object BizinfoResponse {
     private val ERROR_NAME = Regex(""""errMsg"\s*:\s*"([A-Z_]+)"|<errMsg>\s*([A-Z_]+)\s*</errMsg>""")
     private val NOT_A_NAME = Regex("[^A-Z_]")
 
+    // Feed values reach run records and operator mail, so only the expected shape passes through.
+    private val RESULT_CODE = Regex("""\d{1,3}""")
+
     fun parse(
         json: JsonMapper,
         status: Int,
@@ -51,7 +54,12 @@ object BizinfoResponse {
             } catch (_: JacksonException) {
                 throw SourceFetchException("Bizinfo response is not JSON")
             }
-        val code = root.path("header").path("resultCode").asString("")
+        val code =
+            root
+                .path("header")
+                .path("resultCode")
+                .asString("")
+                .takeIf { RESULT_CODE.matches(it) } ?: "unknown"
         if (code == NO_DATA) return BizinfoPage(0, emptyList())
         if (code != NORMAL) {
             val name =
