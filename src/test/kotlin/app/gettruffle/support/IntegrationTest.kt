@@ -11,6 +11,10 @@ import org.springframework.jdbc.core.JdbcTemplate
 import org.springframework.test.context.ActiveProfiles
 import org.springframework.test.web.servlet.MockMvc
 import tools.jackson.databind.json.JsonMapper
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.UUID
 
 @SpringBootTest
 @AutoConfigureMockMvc
@@ -53,5 +57,40 @@ abstract class IntegrationTest {
         mailer.clear()
         authRateLimiter.reset()
         clock.set(DEFAULT_NOW)
+    }
+
+    protected fun createAnnouncement(
+        title: String = "2027년 예비창업패키지 예비창업자 모집",
+        externalId: String = UUID.randomUUID().toString(),
+        applyStartDate: LocalDate? = LocalDate.parse("2026-12-01"),
+        applyEndDate: LocalDate? = LocalDate.parse("2026-12-31"),
+        rolling: Boolean = false,
+        firstSeenAt: Instant = DEFAULT_NOW,
+    ): UUID {
+        val id = UUID.randomUUID()
+        jdbc.update(
+            """
+            insert into announcement (
+                id, source, external_id, title, organization, category, apply_start_date, apply_end_date, rolling,
+                original_url, body_text, source_hints, raw_payload, content_hash, first_seen_at, last_seen_at,
+                created_at, updated_at
+            )
+            values (?, 'K_STARTUP', ?, ?, '창업진흥원', '사업화', ?, ?, ?, ?, '공고 본문', '{"schemaVersion":1}'::jsonb,
+                '{}'::jsonb, ?, ?, ?, ?, ?)
+            """.trimIndent(),
+            id,
+            externalId,
+            title,
+            applyStartDate,
+            applyEndDate,
+            rolling,
+            "https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?schM=view&pbancSn=$externalId",
+            "0".repeat(64),
+            firstSeenAt.atOffset(ZoneOffset.UTC),
+            firstSeenAt.atOffset(ZoneOffset.UTC),
+            firstSeenAt.atOffset(ZoneOffset.UTC),
+            firstSeenAt.atOffset(ZoneOffset.UTC),
+        )
+        return id
     }
 }

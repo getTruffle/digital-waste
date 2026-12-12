@@ -26,8 +26,7 @@ class TruffleApplicationTests : IntegrationTest() {
     @Test
     fun `공개 공고 경로는 로그인 없이 보안을 통과한다`() {
         mockMvc.get("/api/v1/announcements").andExpect {
-            status { isNotFound() }
-            jsonPath("$.code") { value("RESOURCE_NOT_FOUND") }
+            status { isOk() }
         }
     }
 

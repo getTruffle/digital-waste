@@ -1,0 +1,68 @@
+package app.gettruffle.domain.announcement.service
+
+import app.gettruffle.domain.announcement.dto.AnnouncementDraft
+import app.gettruffle.domain.announcement.dto.UpsertOutcome
+import app.gettruffle.domain.announcement.repository.AnnouncementRepository
+import org.hibernate.id.uuid.UuidVersion7Strategy
+import org.springframework.stereotype.Service
+import org.springframework.transaction.annotation.Transactional
+import tools.jackson.databind.json.JsonMapper
+import java.time.Clock
+import java.util.UUID
+
+@Service
+class AnnouncementUpserts(
+    private val announcements: AnnouncementRepository,
+    private val json: JsonMapper,
+    private val clock: Clock,
+) {
+    @Transactional
+    fun upsert(draft: AnnouncementDraft): UpsertOutcome {
+        val id = UuidVersion7Strategy.INSTANCE.generateUuid(null)
+        val hash = ContentHash.of(draft)
+        val previousHash =
+            announcements.upsert(
+                id = id,
+                source = draft.source.name,
+                externalId = draft.externalId,
+                title = draft.title,
+                organization = draft.organization,
+                category = draft.category,
+                applyStartDate = draft.applyStartDate,
+                applyEndDate = draft.applyEndDate,
+                rolling = draft.rolling,
+                originalUrl = draft.originalUrl,
+                bodyText = draft.bodyText,
+                sourceHints = json.writeValueAsString(draft.sourceHints),
+                rawPayload = draft.rawPayload,
+                contentHash = hash,
+                now = clock.instant(),
+            )
+        return when (previousHash) {
+            null -> UpsertOutcome.CREATED.also { markDuplicate(id, draft) }
+            hash -> UpsertOutcome.UNCHANGED
+            else -> UpsertOutcome.UPDATED
+        }
+    }
+
+    // Cross-source duplicates are only flagged; both rows stay visible until someone reviews them.
+    private fun markDuplicate(
+        id: UUID,
+        draft: AnnouncementDraft,
+    ) {
+        val organization = draft.organization ?: return
+        val applyEndDate = draft.applyEndDate ?: return
+        val key = DuplicateKey.title(draft.title)
+        val original =
+            announcements
+                .findDuplicateCandidates(draft.source, organization, applyEndDate)
+                .firstOrNull { DuplicateKey.title(it.title) == key } ?: return
+        announcements.markDuplicate(id, original.id)
+    }
+}
+
+object DuplicateKey {
+    private val IGNORED = Regex("[^\\p{L}\\p{N}]")
+
+    fun title(title: String): String = IGNORED.replace(title.lowercase(), "")
+}
