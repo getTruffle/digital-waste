@@ -1,0 +1,140 @@
+package app.gettruffle.domain.announcement.repository
+
+import app.gettruffle.domain.announcement.dto.SitemapEntry
+import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.announcement.entity.Announcement
+import org.springframework.data.domain.Page
+import org.springframework.data.domain.Pageable
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
+import org.springframework.data.jpa.repository.Query
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+interface AnnouncementRepository : JpaRepository<Announcement, UUID> {
+    @Query("select a from Announcement a order by a.firstSeenAt desc, a.id desc")
+    fun findLatest(pageable: Pageable): Page<Announcement>
+
+    @Query(
+        """
+        select a from Announcement a
+        where a.applyStartDate > :today
+        order by a.applyStartDate asc, a.id desc
+        """,
+    )
+    fun findUpcoming(
+        today: LocalDate,
+        pageable: Pageable,
+    ): Page<Announcement>
+
+    @Query(
+        """
+        select a from Announcement a
+        where (a.applyStartDate is null or a.applyStartDate <= :today)
+          and (a.applyEndDate is null or a.applyEndDate >= :today)
+        order by a.applyEndDate asc nulls last, a.id desc
+        """,
+    )
+    fun findOpen(
+        today: LocalDate,
+        pageable: Pageable,
+    ): Page<Announcement>
+
+    @Query(
+        """
+        select a from Announcement a
+        where a.applyEndDate < :today
+        order by a.applyEndDate desc, a.id desc
+        """,
+    )
+    fun findClosed(
+        today: LocalDate,
+        pageable: Pageable,
+    ): Page<Announcement>
+
+    @Query(
+        """
+        select new app.gettruffle.domain.announcement.dto.SitemapEntry(a.id, a.updatedAt)
+        from Announcement a
+        order by a.updatedAt desc, a.id desc
+        """,
+    )
+    fun findSitemap(pageable: Pageable): List<SitemapEntry>
+
+    @Query(
+        """
+        select a from Announcement a
+        where a.source <> :source and a.organization = :organization and a.applyEndDate = :applyEndDate
+          and a.duplicateOfId is null
+        order by a.firstSeenAt asc, a.id asc
+        """,
+    )
+    fun findDuplicateCandidates(
+        source: Source,
+        organization: String,
+        applyEndDate: LocalDate,
+    ): List<Announcement>
+
+    @Modifying
+    @Query("update Announcement a set a.duplicateOfId = :originalId where a.id = :id and a.duplicateOfId is null")
+    fun markDuplicate(
+        id: UUID,
+        originalId: UUID,
+    ): Int
+
+    // Returns the hash stored before this call: null for a new row. updated_at moves only when the content does.
+    @Query(
+        value = """
+            with previous as (
+                select content_hash from announcement where source = :source and external_id = :externalId
+            )
+            insert into announcement (
+                id, source, external_id, title, organization, category, apply_start_date, apply_end_date, rolling,
+                original_url, body_text, source_hints, raw_payload, content_hash, first_seen_at, last_seen_at,
+                created_at, updated_at
+            )
+            values (
+                :id, :source, :externalId, :title, :organization, :category, :applyStartDate, :applyEndDate, :rolling,
+                :originalUrl, :bodyText, cast(:sourceHints as jsonb), cast(:rawPayload as jsonb), :contentHash, :now, :now,
+                :now, :now
+            )
+            on conflict (source, external_id) do update set
+                title = excluded.title,
+                organization = excluded.organization,
+                category = excluded.category,
+                apply_start_date = excluded.apply_start_date,
+                apply_end_date = excluded.apply_end_date,
+                rolling = excluded.rolling,
+                original_url = excluded.original_url,
+                body_text = excluded.body_text,
+                source_hints = excluded.source_hints,
+                raw_payload = excluded.raw_payload,
+                content_hash = excluded.content_hash,
+                last_seen_at = excluded.last_seen_at,
+                updated_at = case
+                    when announcement.content_hash = excluded.content_hash then announcement.updated_at
+                    else excluded.updated_at
+                end
+            returning (select content_hash from previous)
+        """,
+        nativeQuery = true,
+    )
+    fun upsert(
+        id: UUID,
+        source: String,
+        externalId: String,
+        title: String,
+        organization: String?,
+        category: String?,
+        applyStartDate: LocalDate?,
+        applyEndDate: LocalDate?,
+        rolling: Boolean,
+        originalUrl: String,
+        bodyText: String,
+        sourceHints: String,
+        rawPayload: String,
+        contentHash: String,
+        now: Instant,
+    ): String?
+}

@@ -1,0 +1,113 @@
+package app.gettruffle.domain.announcement.dto
+
+import app.gettruffle.global.legal.Notices
+import com.fasterxml.jackson.annotation.JsonValue
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+enum class AnnouncementStatus {
+    UPCOMING,
+    OPEN,
+    CLOSED,
+    ;
+
+    @JsonValue
+    fun json(): String = name.lowercase()
+
+    companion object {
+        // Rolling or undated periods stay open; the end date is inclusive.
+        fun of(
+            applyStartDate: LocalDate?,
+            applyEndDate: LocalDate?,
+            today: LocalDate,
+        ): AnnouncementStatus =
+            when {
+                applyStartDate != null && today < applyStartDate -> UPCOMING
+                applyEndDate != null && today > applyEndDate -> CLOSED
+                else -> OPEN
+            }
+    }
+}
+
+data class Attribution(
+    val sourceName: String,
+    val licenseNotice: String,
+    val originalUrl: String,
+)
+
+data class AnnouncementSummaryResponse(
+    val id: UUID,
+    val source: Source,
+    val title: String,
+    val organization: String?,
+    val category: String?,
+    val applyStartDate: LocalDate?,
+    val applyEndDate: LocalDate?,
+    val rolling: Boolean,
+    val status: AnnouncementStatus,
+    val attribution: Attribution,
+    val notices: Notices,
+)
+
+data class AnnouncementDetailResponse(
+    val id: UUID,
+    val source: Source,
+    val title: String,
+    val organization: String?,
+    val category: String?,
+    val applyStartDate: LocalDate?,
+    val applyEndDate: LocalDate?,
+    val rolling: Boolean,
+    val status: AnnouncementStatus,
+    val updatedAt: Instant,
+    val attribution: Attribution,
+    val notices: Notices,
+)
+
+data class SitemapEntry(
+    val id: UUID,
+    val updatedAt: Instant,
+)
+
+// A normalized announcement handed over by ingestion; the hash and timestamps are added on upsert.
+data class AnnouncementDraft(
+    val source: Source,
+    val externalId: String,
+    val title: String,
+    val organization: String?,
+    val category: String?,
+    val applyStartDate: LocalDate?,
+    val applyEndDate: LocalDate?,
+    val rolling: Boolean,
+    val originalUrl: String,
+    val bodyText: String,
+    val sourceHints: Map<String, Any?>,
+    val rawPayload: String,
+) {
+    init {
+        require(externalId.isNotBlank() && externalId.length <= MAX_EXTERNAL_ID) { "externalId is blank or too long" }
+        require(title.isNotBlank() && title.length <= MAX_TITLE) { "title is blank or too long" }
+        require((organization?.length ?: 0) <= MAX_ORGANIZATION) { "organization is too long" }
+        require((category?.length ?: 0) <= MAX_CATEGORY) { "category is too long" }
+        require(originalUrl.startsWith("https://") && originalUrl.length <= MAX_URL) { "originalUrl is invalid" }
+        require(applyStartDate == null || applyEndDate == null || applyStartDate <= applyEndDate) {
+            "apply period ends before it starts"
+        }
+        require(!rolling || applyEndDate == null) { "a rolling announcement has no end date" }
+    }
+
+    companion object {
+        const val MAX_EXTERNAL_ID = 100
+        const val MAX_TITLE = 500
+        const val MAX_ORGANIZATION = 200
+        const val MAX_CATEGORY = 50
+        const val MAX_URL = 2000
+    }
+}
+
+enum class UpsertOutcome {
+    CREATED,
+    UPDATED,
+    UNCHANGED,
+}
