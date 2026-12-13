@@ -2,13 +2,18 @@ package app.gettruffle.domain.eligibility.dto
 
 import com.fasterxml.jackson.annotation.JsonValue
 
-enum class AgeBand {
-    AGE_14_19,
-    AGE_20_24,
-    AGE_25_29,
-    AGE_30_34,
-    AGE_35_39,
-    AGE_40_PLUS,
+// Five-year bands with the common cut-offs (24, 29, 34, 39) as edges; the last band has no upper bound.
+enum class AgeBand(
+    val minAge: Int,
+    val maxAge: Int?,
+    val label: String,
+) {
+    AGE_14_19(14, 19, "14~19세"),
+    AGE_20_24(20, 24, "20~24세"),
+    AGE_25_29(25, 29, "25~29세"),
+    AGE_30_34(30, 34, "30~34세"),
+    AGE_35_39(35, 39, "35~39세"),
+    AGE_40_PLUS(40, null, "40세 이상"),
     ;
 
     @JsonValue
@@ -43,6 +48,9 @@ enum class Region(
     @JsonValue
     fun json(): String = name.lowercase()
 
+    // The short name shown in reasons; the merged province keeps both former names.
+    val label: String get() = if (this == JEONNAM_GWANGJU) "전남광주" else names.last()
+
     // Whether the text names this province. The bare city name is skipped when the word for "city" follows it:
     // Gyeonggi has a city by that name too.
     fun mentionedIn(text: String): Boolean =
@@ -72,12 +80,14 @@ enum class Region(
     }
 }
 
-enum class StartupStage {
-    PRE_FOUNDING,
-    UNDER_1_YEAR,
-    YEARS_1_TO_3,
-    YEARS_3_TO_7,
-    OVER_7_YEARS,
+enum class StartupStage(
+    val label: String,
+) {
+    PRE_FOUNDING("예비창업자"),
+    UNDER_1_YEAR("창업 1년 미만"),
+    YEARS_1_TO_3("창업 1년 이상 3년 미만"),
+    YEARS_3_TO_7("창업 3년 이상 7년 미만"),
+    OVER_7_YEARS("창업 7년 이상"),
     ;
 
     @JsonValue
@@ -178,4 +188,70 @@ data class ExtractedConditions(
     companion object {
         const val SCHEMA_VERSION = 1
     }
+}
+
+enum class ConditionResult {
+    MATCH,
+    MISMATCH,
+    UNKNOWN,
+    ;
+
+    @JsonValue
+    fun json(): String = name.lowercase()
+}
+
+enum class Verdict {
+    ELIGIBLE,
+    NEEDS_CHECK,
+    INELIGIBLE,
+    ;
+
+    @JsonValue
+    fun json(): String = name.lowercase()
+}
+
+enum class ConditionKey {
+    AGE,
+    REGION,
+    STAGE,
+    APPLICANT,
+    STUDENT,
+    ;
+
+    @JsonValue
+    fun json(): String = name.lowercase()
+}
+
+// What the member told us; the region is where they live. Missing values leave a condition UNKNOWN, never MISMATCH.
+data class ApplicantProfile(
+    val ageBand: AgeBand? = null,
+    val region: Region? = null,
+    val stage: StartupStage? = null,
+)
+
+// textIncomplete: the body was cut or is only an overview (details in attachments), so neither "not mentioned" nor
+// a conflict is conclusive. textOutdated: the text conditions come from an earlier version of the announcement.
+// organizationOnly: businesses or bodies file the application. studentOnly: a scholarship, whose school conditions
+// the profile cannot check yet. Each of these keeps a member at NEEDS_CHECK at best, never adds a MISMATCH.
+data class EvaluationFlags(
+    val textIncomplete: Boolean = false,
+    val textOutdated: Boolean = false,
+    val organizationOnly: Boolean = false,
+    val studentOnly: Boolean = false,
+)
+
+data class ConditionReason(
+    val condition: ConditionKey,
+    val result: ConditionResult,
+    val message: String,
+    val evidence: String?,
+)
+
+data class EligibilityResult(
+    val verdict: Verdict,
+    val reasons: List<ConditionReason>,
+    val additionalChecks: List<OtherCondition>,
+    val engineVersion: Int,
+) {
+    val additionalCheckCount: Int get() = additionalChecks.size
 }

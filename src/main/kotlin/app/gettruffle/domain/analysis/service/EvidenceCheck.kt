@@ -23,6 +23,8 @@ object EvidenceCheck {
     private val PREFERENCE = Regex("우대|가점|가산|우선|조건부")
     private const val TRAILING_CHARS = 30
     private const val PRE_FOUNDING_WORD = "예비"
+    private const val UNDER = "미만"
+    private const val OVER = "초과"
 
     // Business-age bounds per stage. A closed range ("within 3 years") is pinned by the upper bound of its highest
     // stage; an open one ("1 year or more", reaching the last stage) by the lower bound of its lowest founded stage.
@@ -62,7 +64,8 @@ object EvidenceCheck {
         val age =
             conditions.age?.let {
                 val evidence = it.evidence.orEmpty()
-                val backed = limit(it.evidence) && listOfNotNull(it.minAge, it.maxAge).all { n -> number(evidence, n) }
+                val backed =
+                    limit(it.evidence) && listOfNotNull(it.minAge, it.maxAge).all { n -> ageNumber(evidence, n) }
                 if (it.status != ConditionStatus.SPECIFIED || backed) {
                     it
                 } else {
@@ -126,6 +129,14 @@ object EvidenceCheck {
             failures,
         )
     }
+
+    // "Under 40" is written as maxAge 39 and "over 18" as minAge 19, so the neighbouring number counts with that word.
+    private fun ageNumber(
+        evidence: String,
+        value: Int,
+    ) = number(evidence, value) ||
+        (UNDER in evidence && number(evidence, value + 1)) ||
+        (OVER in evidence && number(evidence, value - 1))
 
     private fun number(
         evidence: String,
