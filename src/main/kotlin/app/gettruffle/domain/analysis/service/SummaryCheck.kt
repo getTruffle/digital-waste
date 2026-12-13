@@ -112,7 +112,9 @@ object SummaryCheck {
         source: String,
         date: LocalDate,
     ): Boolean =
-        Regex("(?<!\\d)0?${date.monthValue}\\s*(?:\\.|월|/|-)\\s*0?${date.dayOfMonth}(?!\\d)").containsMatchIn(source)
+        Regex(
+            "(?<!\\d)0?${date.monthValue}\\s*(?:\\.|월|/|-)\\s*0?${date.dayOfMonth}(?![\\d억만천원%])",
+        ).containsMatchIn(source)
 
     // A contact person, phone number or address; such text is not shown even when it is quoted word for word.
     fun mentionsContact(line: String): Boolean = CONTACT.containsMatchIn(compact(line))

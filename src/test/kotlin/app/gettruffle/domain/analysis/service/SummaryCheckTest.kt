@@ -48,6 +48,16 @@ class SummaryCheckTest {
         val dropped = SummaryCheck.apply(fromPeriodField, newLoan = false, body)
         assertEquals(null, dropped.summary.deadline)
         assertEquals(listOf("deadline"), dropped.failures)
+        val compact = "$ANALYSIS_BODY\n\n접수: 2026.12.18.까지"
+        assertEquals(
+            LocalDate.parse("2026-12-18"),
+            SummaryCheck.apply(stated, newLoan = false, compact).summary.deadline,
+        )
+        val amount = summary.copy(deadline = LocalDate.parse("2027-01-05"))
+        assertEquals(
+            null,
+            SummaryCheck.apply(amount, newLoan = false, "$ANALYSIS_BODY\n\n최대 1.5억원 지원").summary.deadline,
+        )
     }
 
     @Test

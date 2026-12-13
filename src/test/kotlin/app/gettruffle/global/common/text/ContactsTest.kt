@@ -1,4 +1,4 @@
-package app.gettruffle.domain.ingestion.service
+package app.gettruffle.global.common.text
 
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals

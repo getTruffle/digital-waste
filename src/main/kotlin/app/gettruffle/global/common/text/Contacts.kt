@@ -1,7 +1,8 @@
-package app.gettruffle.domain.ingestion.service
+package app.gettruffle.global.common.text
 
 // Officers' mail addresses and mobile numbers sometimes sit inside public notice text. Extraction never needs them,
-// so they are replaced before the text is stored or handed to analysis.
+// so some collectors replace them before storing, and analysis replaces them again before any text leaves for the
+// language model, whatever the source.
 object Contacts {
     const val EMAIL_PLACEHOLDER = "[이메일]"
     const val MOBILE_PLACEHOLDER = "[휴대전화]"

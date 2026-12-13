@@ -2,7 +2,7 @@ package app.gettruffle.domain.ingestion.client
 
 import app.gettruffle.domain.announcement.dto.AnnouncementDraft
 import app.gettruffle.domain.announcement.dto.Source
-import app.gettruffle.domain.ingestion.service.Contacts
+import app.gettruffle.global.common.text.Contacts
 import app.gettruffle.support.TEST_JSON
 import app.gettruffle.support.fixture
 import org.junit.jupiter.api.Test

@@ -68,7 +68,8 @@ data class AnalysisProperties(
         val model: String = "claude-haiku-5-5",
         val effort: String? = null,
         val timeout: Duration = Duration.ofSeconds(90),
-        val maxRetries: Int = 2,
+        // The worker retries with backoff and counts every call against the daily caps; SDK retries would not be counted.
+        val maxRetries: Int = 0,
     ) {
         init {
             require(model.isNotBlank()) { "app.analysis.model.anthropic.model must not be blank" }

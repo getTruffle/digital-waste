@@ -2,9 +2,9 @@ package app.gettruffle.domain.ingestion.client
 
 import app.gettruffle.domain.announcement.dto.AnnouncementDraft
 import app.gettruffle.domain.announcement.dto.Source
-import app.gettruffle.domain.ingestion.service.Contacts
 import app.gettruffle.domain.ingestion.service.KoreanDates
 import app.gettruffle.domain.ingestion.service.PlainText
+import app.gettruffle.global.common.text.Contacts
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.databind.node.ObjectNode

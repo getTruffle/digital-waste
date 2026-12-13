@@ -4,6 +4,7 @@ import app.gettruffle.domain.analysis.config.AnalysisProperties
 import com.anthropic.client.AnthropicClient
 import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.core.JsonValue
+import com.anthropic.core.LogLevel
 import com.anthropic.errors.AnthropicException
 import com.anthropic.errors.AnthropicServiceException
 import com.anthropic.models.messages.CacheControlEphemeral
@@ -133,12 +134,15 @@ class ClaudeLanguageModel(
                 "pattern",
             )
 
+        // Logging off regardless of ANTHROPIC_LOG: its debug level writes request and response bodies, and model input
+        // and output never go to the log.
         fun client(settings: AnalysisProperties.Anthropic): AnthropicClient =
             AnthropicOkHttpClient
                 .builder()
                 .apiKey(settings.apiKey)
                 .timeout(settings.timeout)
                 .maxRetries(settings.maxRetries)
+                .logLevel(LogLevel.OFF)
                 .build()
     }
 }
