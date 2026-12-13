@@ -1,6 +1,7 @@
 package app.gettruffle.support
 
 import app.gettruffle.TestcontainersConfiguration
+import app.gettruffle.domain.eligibility.dto.ExtractedConditions
 import app.gettruffle.global.ratelimit.AuthRateLimiter
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
@@ -101,6 +102,36 @@ abstract class IntegrationTest {
             announcementId,
             at,
             at,
+        )
+    }
+
+    // A finished analysis written the way AnalysisQueue.succeed stores a real result, for the announcement's current text.
+    protected fun createAnalysis(
+        announcementId: UUID,
+        conditions: ExtractedConditions,
+        model: String = "test-model",
+        promptVersion: String = "v2",
+    ) {
+        val at = DEFAULT_NOW.atOffset(ZoneOffset.UTC)
+        jdbc.update(
+            """
+            insert into announcement_analysis (
+                id, announcement_id, content_hash, prompt_version, status, attempts, summary, conditions, flags, model,
+                completed_at, created_at, updated_at
+            )
+            select ?, a.id, a.content_hash, ?, 'SUCCEEDED', 1, cast(? as jsonb), cast(? as jsonb),
+                '{"truncated":false}'::jsonb, ?, ?, ?, ?
+            from announcement a where a.id = ?
+            """.trimIndent(),
+            UUID.randomUUID(),
+            promptVersion,
+            """{"target":"청년","benefit":"지원","documents":[],"newLoan":false,"applicantType":"individual"}""",
+            json.writeValueAsString(conditions),
+            model,
+            at,
+            at,
+            at,
+            announcementId,
         )
     }
 

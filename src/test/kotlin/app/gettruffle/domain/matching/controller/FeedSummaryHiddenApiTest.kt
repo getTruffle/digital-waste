@@ -60,24 +60,6 @@ class FeedSummaryHiddenApiTest : IntegrationTest() {
                 stage = StageCondition(ConditionStatus.NOT_MENTIONED, provenance = Provenance.LLM),
                 others = listOf(OtherCondition("소득", "중위소득 150% 이하", "중위소득 150% 이하인 자")),
             )
-        val at = DEFAULT_NOW.atOffset(ZoneOffset.UTC)
-        jdbc.update(
-            """
-            insert into announcement_analysis (
-                id, announcement_id, content_hash, prompt_version, status, attempts, summary, conditions, flags, model,
-                completed_at, created_at, updated_at
-            )
-            select ?, a.id, a.content_hash, 'v2', 'SUCCEEDED', 1, cast(? as jsonb), cast(? as jsonb),
-                '{"truncated":false}'::jsonb, 'test-model', ?, ?, ?
-            from announcement a where a.id = ?
-            """.trimIndent(),
-            UUID.randomUUID(),
-            """{"target":"청년","benefit":"지원","documents":[],"newLoan":false,"applicantType":"individual"}""",
-            json.writeValueAsString(conditions),
-            at,
-            at,
-            at,
-            announcementId,
-        )
+        createAnalysis(announcementId, conditions)
     }
 }
