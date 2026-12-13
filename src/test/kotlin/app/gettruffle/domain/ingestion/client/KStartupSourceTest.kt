@@ -192,7 +192,15 @@ class KStartupSourceTest {
             IngestionProperties(
                 enabled = false,
                 retryDelay = Duration.ofMillis(1),
-                sources = IngestionProperties.Sources(settings(), settings(), settings(), settings(), settings()),
+                sources =
+                    IngestionProperties.Sources(
+                        settings(),
+                        settings(),
+                        settings(),
+                        settings(),
+                        settings(),
+                        settings(),
+                    ),
             ),
         )
 

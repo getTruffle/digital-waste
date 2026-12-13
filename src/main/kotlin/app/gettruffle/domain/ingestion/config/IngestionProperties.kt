@@ -20,6 +20,7 @@ data class IngestionProperties(
         val scholarship: SourceSettings,
         val gov24: SourceSettings,
         val bizinfoEvent: SourceSettings,
+        val socialEnterprise: SourceSettings,
     )
 
     data class SourceSettings(

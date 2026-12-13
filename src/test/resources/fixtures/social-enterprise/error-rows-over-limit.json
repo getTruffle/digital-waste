@@ -1,0 +1,1 @@
+{"response":{"header":{"resultCode":"10","resultMsg":"pageNo는 1 이상, numOfRows는 1~100의 정수여야 합니다."},"body":""}}

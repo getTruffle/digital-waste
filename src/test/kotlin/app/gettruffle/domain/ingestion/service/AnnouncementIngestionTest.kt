@@ -10,6 +10,7 @@ import app.gettruffle.support.bizinfoEventBatch
 import app.gettruffle.support.draft
 import app.gettruffle.support.gov24Batch
 import app.gettruffle.support.kStartupBatch
+import app.gettruffle.support.socialEnterpriseBatch
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.DayOfWeek
@@ -66,6 +67,19 @@ class AnnouncementIngestionTest : IntegrationTest() {
 
         assertEquals(73, count("select count(*) from announcement where source = 'BIZINFO_EVENT'"))
         assertEquals(listOf(Counts(73, 73, 0, 0, 1), Counts(73, 0, 0, 0, 1)), runs().map { it.counts })
+    }
+
+    @Test
+    fun `사회적기업진흥원 공고도 두 번 수집해 중복이 없다`() {
+        fakeSource.source = Source.SOCIAL_ENTERPRISE
+        fakeSource.next = socialEnterpriseBatch("social-enterprise/announcements-page1.json")
+
+        ingestion.runAll()
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
+
+        assertEquals(60, count("select count(*) from announcement where source = 'SOCIAL_ENTERPRISE'"))
+        assertEquals(listOf(Counts(60, 60, 0, 0, 1), Counts(60, 0, 0, 0, 1)), runs().map { it.counts })
     }
 
     @Test

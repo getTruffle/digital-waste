@@ -1,6 +1,7 @@
 package app.gettruffle.domain.ingestion.client
 
 import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.ingestion.service.Contacts
 import app.gettruffle.support.TEST_JSON
 import app.gettruffle.support.fixture
 import app.gettruffle.support.scholarshipBatch
@@ -66,7 +67,7 @@ class ScholarshipNormalizerTest {
     @Test
     fun `저장한 응답에 이메일·휴대전화 번호가 없다`() {
         val email = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
-        val mobile = Regex("""(?<![0-9A-Za-z_])01[016789]([-. ]?)[0-9]{3,4}\1[0-9]{4}(?![0-9])""")
+        val mobile = Contacts.MOBILE
 
         listOf(
             "scholarship/university-page1.json",

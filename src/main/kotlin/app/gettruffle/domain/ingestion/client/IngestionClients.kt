@@ -43,6 +43,12 @@ class IngestionClients(
         return BizinfoEventSource(publicApi(settings.baseUrl), settings, retryTemplate(properties), json)
     }
 
+    @Bean
+    fun socialEnterpriseSource(json: JsonMapper): SocialEnterpriseSource {
+        val settings = properties.sources.socialEnterprise
+        return SocialEnterpriseSource(publicApi(settings.baseUrl), settings, retryTemplate(properties), json)
+    }
+
     private fun publicApi(baseUrl: String): RestClient {
         val requestFactory =
             SimpleClientHttpRequestFactory().apply {
