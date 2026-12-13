@@ -56,6 +56,10 @@ class BizinfoEventNormalizerTest {
         assertPeriod(draft(GENERATIVE_AI), null, "2026-12-17", rolling = false)
         assertPeriod(draft(ROBOT_FIRST_COME), null, "2026-12-18", rolling = false)
         assertPeriod(draft(FABLESS_ALWAYS), null, "2026-12-31", rolling = false)
+        assertEquals("registration", draft(K_EXPORT_STAR).sourceHints["deadlineBasis"])
+        assertEquals("eventEnd", draft(GENERATIVE_AI).sourceHints["deadlineBasis"])
+        assertEquals("eventEnd", draft(ROBOT_FIRST_COME).sourceHints["deadlineBasis"])
+        assertEquals(null, draft(VILLAGE_ALWAYS).sourceHints["deadlineBasis"])
     }
 
     @Test
@@ -76,12 +80,16 @@ class BizinfoEventNormalizerTest {
     fun `행사 id가 없으면 실패이고 상세 경로가 없으면 규칙으로 링크를 만든다`() {
         assertFailsWith<IllegalArgumentException> { normalize(K_EXPORT_STAR) { put("eventInfoId", " ") } }
 
-        val draft = normalize(K_EXPORT_STAR) { remove("bizinfoUrl") }
-
-        assertEquals(
-            "https://www.bizinfo.go.kr/web/lay1/bbs/S1T122C127/AX/210/view.do?eventInfoId=EVEN_000000000069976",
-            draft.originalUrl,
-        )
+        val rule = "https://www.bizinfo.go.kr/web/lay1/bbs/S1T122C127/AX/210/view.do?eventInfoId=EVEN_000000000069976"
+        assertEquals(rule, normalize(K_EXPORT_STAR) { remove("bizinfoUrl") }.originalUrl)
+        listOf(
+            "https://evil.example/web/lay1/view.do",
+            "https://www.bizinfo.go.kr@evil.example/web/lay1/view.do",
+            "http://www.bizinfo.go.kr/web/lay1/view.do",
+            "//evil.example/web/lay1/view.do",
+        ).forEach { url ->
+            assertEquals(rule, normalize(K_EXPORT_STAR) { put("bizinfoUrl", url) }.originalUrl, url)
+        }
     }
 
     @Test

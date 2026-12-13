@@ -38,7 +38,7 @@ object BizinfoEventNormalizer {
             rolling = period.rolling,
             originalUrl = originalUrl(item.bizinfoUrl, externalId),
             bodyText = body(item),
-            sourceHints = hints(item),
+            sourceHints = hints(item, period.basis),
             rawPayload = withoutDroppedFields(node).toString(),
         )
     }
@@ -47,6 +47,7 @@ object BizinfoEventNormalizer {
         val start: LocalDate?,
         val end: LocalDate?,
         val rolling: Boolean,
+        val basis: String? = null,
     )
 
     // Registration dates win. Without a registration deadline the event's last day closes it, because a finished event
@@ -56,9 +57,11 @@ object BizinfoEventNormalizer {
         event: String?,
     ): Period {
         val (start, end) = range(registration)
-        if (end != null) return Period(start, end, rolling = false)
+        if (end != null) return Period(start, end, rolling = false, basis = BASIS_REGISTRATION)
         val eventEnd = range(event).second
-        if (eventEnd != null) return Period(start?.takeIf { it <= eventEnd }, eventEnd, rolling = false)
+        if (eventEnd != null) {
+            return Period(start?.takeIf { it <= eventEnd }, eventEnd, rolling = false, basis = BASIS_EVENT_END)
+        }
         return Period(start, null, rolling = KoreanDates.isRolling(registration) || KoreanDates.isRolling(event))
     }
 
@@ -79,7 +82,8 @@ object BizinfoEventNormalizer {
         externalId: String,
     ): String {
         val path = detailPath?.trim().orEmpty()
-        val candidate = if (path.startsWith("/")) SITE + path else path
+        // Only a site-relative path is joined; "//host/..." would be read as another host by browsers.
+        val candidate = if (path.startsWith("/") && !path.startsWith("//")) SITE + path else path
         return if (Source.BIZINFO_EVENT.isOfficialUrl(
                 candidate,
             )
@@ -100,10 +104,15 @@ object BizinfoEventNormalizer {
         ).mapNotNull { (label, raw) -> PlainText.orNull(raw)?.let { "[$label]\n${Contacts.redact(it)}" } }
             .joinToString("\n\n")
 
-    // Structured signals kept verbatim; the organizer's own link is unverified and stays in the payload only.
-    private fun hints(item: BizinfoEventItem): Map<String, Any?> =
+    // Structured signals kept verbatim; the organizer's own link is unverified and stays in the payload only. The deadline
+    // basis tells screens and reminders when the end date is the event's last day rather than a stated deadline.
+    private fun hints(
+        item: BizinfoEventItem,
+        deadlineBasis: String?,
+    ): Map<String, Any?> =
         linkedMapOf(
             "schemaVersion" to HINTS_SCHEMA_VERSION,
+            "deadlineBasis" to deadlineBasis,
             "rceptPd" to item.rceptPd,
             "eventBeginEndDe" to item.eventBeginEndDe,
             "eventInfoTyNm" to item.eventInfoTyNm,
@@ -121,4 +130,6 @@ object BizinfoEventNormalizer {
     }
 
     private const val CONTENT = "nttCn"
+    private const val BASIS_REGISTRATION = "registration"
+    private const val BASIS_EVENT_END = "eventEnd"
 }
