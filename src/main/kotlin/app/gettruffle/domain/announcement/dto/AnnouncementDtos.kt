@@ -50,6 +50,7 @@ data class AnnouncementSummaryResponse(
     val notices: Notices,
     // Null until analysis has built the common-format copy (minutes after ingestion).
     val profile: AnnouncementProfileResponse?,
+    val aiSummary: AiSummaryResponse,
 )
 
 data class AnnouncementDetailResponse(
@@ -66,6 +67,7 @@ data class AnnouncementDetailResponse(
     val attribution: Attribution,
     val notices: Notices,
     val profile: AnnouncementProfileResponse?,
+    val aiSummary: AiSummaryResponse,
 )
 
 data class SitemapEntry(

@@ -179,3 +179,34 @@ data class AnnouncementProfileResponse(
     val linkKind: LinkKind,
     val loan: Boolean,
 )
+
+// An AI summary as analysis hands it over: facts lifted from the body and checked against it, plus whether applying
+// means new borrowing (null when unclear).
+data class ProvidedSummary(
+    val target: String?,
+    val benefit: String?,
+    val documents: List<String>,
+    val newLoan: Boolean?,
+)
+
+// NOT_ANALYZED covers no analysis yet, a failed one, a stub run and closed announcements that are not analysed; HIDDEN
+// is a source whose summaries are switched off.
+enum class AiSummaryStatus {
+    READY,
+    NOT_ANALYZED,
+    HIDDEN,
+    ;
+
+    @JsonValue
+    fun json(): String = name.lowercase()
+}
+
+// Truffle's summary, kept apart from the source fields. A null line means the announcement does not state it; the
+// client renders the labels.
+data class AiSummaryResponse(
+    val status: AiSummaryStatus,
+    val target: String?,
+    val benefit: String?,
+    val documents: List<String>,
+    val notice: String?,
+)

@@ -63,6 +63,7 @@ class AnalysisWorkerTest : IntegrationTest() {
         assertTrue("\"maxAge\": 39" in row["conditions"].toString())
         assertTrue("\"provenance\": \"llm\"" in row["conditions"].toString())
         assertTrue("\"evidenceFailures\": []" in row["flags"].toString())
+        assertTrue("\"summaryFailures\": []" in row["flags"].toString())
         assertEquals(1, fakeModel.requests().size)
         assertEquals(1, usage.today()?.calls)
         assertEquals(1500, usage.today()?.let { it.inputTokens + it.outputTokens })

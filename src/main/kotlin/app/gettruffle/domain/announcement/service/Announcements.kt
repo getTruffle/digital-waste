@@ -1,5 +1,8 @@
 package app.gettruffle.domain.announcement.service
 
+import app.gettruffle.domain.announcement.config.AnnouncementProperties
+import app.gettruffle.domain.announcement.dto.AiSummaryResponse
+import app.gettruffle.domain.announcement.dto.AiSummaryStatus
 import app.gettruffle.domain.announcement.dto.AnnouncementDetailResponse
 import app.gettruffle.domain.announcement.dto.AnnouncementFilter
 import app.gettruffle.domain.announcement.dto.AnnouncementKind
@@ -7,6 +10,7 @@ import app.gettruffle.domain.announcement.dto.AnnouncementProfileResponse
 import app.gettruffle.domain.announcement.dto.AnnouncementStatus
 import app.gettruffle.domain.announcement.dto.AnnouncementSummaryResponse
 import app.gettruffle.domain.announcement.dto.Place
+import app.gettruffle.domain.announcement.dto.ProvidedSummary
 import app.gettruffle.domain.announcement.dto.SitemapEntry
 import app.gettruffle.domain.announcement.entity.Announcement
 import app.gettruffle.domain.announcement.exception.AnnouncementErrorCode
@@ -29,6 +33,8 @@ class Announcements(
     private val announcements: AnnouncementRepository,
     private val profiles: AnnouncementProfiles,
     private val vocabulary: ProfileVocabulary,
+    private val summaries: AnnouncementSummaryProvider,
+    private val properties: AnnouncementProperties,
     private val clock: Clock,
 ) {
     @Transactional(readOnly = true)
@@ -96,22 +102,67 @@ class Announcements(
                 }
             }
         val profilesById = profiles.summaries(found.content.map { it.id })
-        return PageResponse.of(found) { it.toSummaryResponse(today, profilesById[it.id]) }
+        val summariesById = provided(found.content)
+        return PageResponse.of(found) {
+            val summary = summariesById[it.id]
+            it.toSummaryResponse(today, profilesById[it.id]?.withLoan(summary), aiSummary(it, summary))
+        }
     }
 
     @Transactional(readOnly = true)
     fun get(id: UUID): AnnouncementDetailResponse {
         val announcement =
             announcements.findByIdOrNull(id) ?: throw BusinessException(AnnouncementErrorCode.ANNOUNCEMENT_NOT_FOUND)
-        return announcement.toDetailResponse(clock.todayInSeoul(), profiles.detail(id))
+        val summary = provided(listOf(announcement))[id]
+        return announcement.toDetailResponse(
+            clock.todayInSeoul(),
+            profiles.detail(id)?.withLoan(summary),
+            aiSummary(announcement, summary),
+        )
     }
 
     @Transactional(readOnly = true)
     fun sitemap(): List<SitemapEntry> = announcements.findSitemap(PageRequest.of(0, SITEMAP_LIMIT))
 
+    // Summaries of switched-off sources are never fetched, so they cannot leak through another field.
+    private fun provided(found: List<Announcement>): Map<UUID, ProvidedSummary> =
+        summaries.summaries(found.filterNot { it.source in properties.summaryHiddenSources }.map { it.id })
+
+    private fun aiSummary(
+        announcement: Announcement,
+        summary: ProvidedSummary?,
+    ): AiSummaryResponse =
+        when {
+            announcement.source in properties.summaryHiddenSources -> {
+                EMPTY_SUMMARY.copy(status = AiSummaryStatus.HIDDEN)
+            }
+
+            summary == null -> {
+                EMPTY_SUMMARY
+            }
+
+            else -> {
+                AiSummaryResponse(
+                    status = AiSummaryStatus.READY,
+                    target = summary.target,
+                    benefit = summary.benefit,
+                    documents = summary.documents,
+                    notice = LegalNotices.AI_SUMMARY,
+                )
+            }
+        }
+
+    // A loan is shown when either the title rule or a verified analysis says so; the analysis never clears it.
+    private fun AnnouncementProfileResponse.withLoan(summary: ProvidedSummary?) =
+        copy(
+            loan =
+                loan || summary?.newLoan == true,
+        )
+
     private fun Announcement.toSummaryResponse(
         today: LocalDate,
         profile: AnnouncementProfileResponse?,
+        aiSummary: AiSummaryResponse,
     ) = AnnouncementSummaryResponse(
         id = id,
         source = source,
@@ -125,11 +176,13 @@ class Announcements(
         attribution = source.attribution(originalUrl),
         notices = LegalNotices.ANNOUNCEMENT,
         profile = profile,
+        aiSummary = aiSummary,
     )
 
     private fun Announcement.toDetailResponse(
         today: LocalDate,
         profile: AnnouncementProfileResponse?,
+        aiSummary: AiSummaryResponse,
     ) = AnnouncementDetailResponse(
         id = id,
         source = source,
@@ -144,10 +197,12 @@ class Announcements(
         attribution = source.attribution(originalUrl),
         notices = LegalNotices.ANNOUNCEMENT,
         profile = profile,
+        aiSummary = aiSummary,
     )
 
     private companion object {
         // The sitemap protocol caps a single file at 50,000 URLs.
         const val SITEMAP_LIMIT = 50_000
+        val EMPTY_SUMMARY = AiSummaryResponse(AiSummaryStatus.NOT_ANALYZED, null, null, emptyList(), null)
     }
 }
