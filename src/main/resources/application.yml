@@ -117,15 +117,24 @@ app:
       enabled: true
     worker:
       enabled: true
+    # D1 2026-12-14: Claude Haiku 5.5. The key comes from deploy/.env locally and from the environment on a server;
+    # startup fails without it. Tests use the fake provider.
     model:
-      provider: stub
-      # Read only when the provider is anthropic; locally from deploy/.env, on a server from the environment.
+      provider: anthropic
       anthropic:
         api-key: ${ANTHROPIC_API_KEY:}
+    # Sized for the first backlog of open announcements: a call is about 12k input and 1.5k output tokens, at most
+    # about $0.002 on Haiku 5.5, so a full day is at most about $6. A run works through its claims one after another,
+    # so the lease covers ten slow calls.
+    concurrency: 10
+    lease: 20m
+    daily-calls: 3000
+    daily-tokens: 40000000
     # v4 adopted 2026-12-14: no narrowing extraction on the golden set, unlike v2.
     prompt-version: v4
   ingestion:
     enabled: true
+    run-on-startup: false
     sources:
       k-startup:
         enabled: true
