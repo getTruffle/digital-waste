@@ -9,6 +9,7 @@ import app.gettruffle.domain.eligibility.dto.ConditionResult.MATCH
 import app.gettruffle.domain.eligibility.dto.ConditionResult.MISMATCH
 import app.gettruffle.domain.eligibility.dto.ConditionResult.UNKNOWN
 import app.gettruffle.domain.eligibility.dto.ConditionStatus
+import app.gettruffle.domain.eligibility.dto.EligibilityResult
 import app.gettruffle.domain.eligibility.dto.EvaluationFlags
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
 import app.gettruffle.domain.eligibility.dto.OtherCondition
@@ -32,10 +33,10 @@ class EligibilityTest {
         )
     private val member = ApplicantProfile(AgeBand.AGE_30_34, Region.SEOUL, StartupStage.YEARS_1_TO_3)
     private val upTo29 =
-        AgeCondition(ConditionStatus.SPECIFIED, maxAge = 29, evidence = "근거", provenance = Provenance.LLM)
+        AgeCondition(ConditionStatus.SPECIFIED, maxAge = 29, evidence = "만 29세 이하", provenance = Provenance.LLM)
 
     @Test
-    fun `나이는 구간 전체가 범위 안이면 충족, 겹치지 않으면 불일치, 일부만 겹치면 확인 필요다`() {
+    fun `나이는 구간 전체가 범위 안이면 충족, 겹치지 않으면 불일치, 일부 겹치거나 하한 바로 아래면 확인 필요다`() {
         val table =
             listOf(
                 Triple(AgeBand.AGE_30_34, null to 39, MATCH),
@@ -43,7 +44,9 @@ class EligibilityTest {
                 Triple(AgeBand.AGE_35_39, null to 39, MATCH),
                 Triple(AgeBand.AGE_20_24, 22 to null, UNKNOWN),
                 Triple(AgeBand.AGE_14_19, 19 to 34, UNKNOWN),
-                Triple(AgeBand.AGE_14_19, 20 to 34, MISMATCH),
+                Triple(AgeBand.AGE_14_19, 20 to 34, UNKNOWN),
+                Triple(AgeBand.AGE_30_34, 35 to null, UNKNOWN),
+                Triple(AgeBand.AGE_25_29, 35 to null, MISMATCH),
                 Triple(AgeBand.AGE_40_PLUS, 40 to null, MATCH),
                 Triple(AgeBand.AGE_40_PLUS, null to 45, UNKNOWN),
                 Triple(AgeBand.AGE_40_PLUS, null to 39, MISMATCH),
@@ -58,26 +61,37 @@ class EligibilityTest {
     }
 
     @Test
-    fun `지역은 거주 조건일 때만 불일치로 보고 사업장이거나 기준을 모르면 확인 필요다`() {
+    fun `지역은 근거로 확인된 거주 조건일 때만 불일치로 보고 사업장이거나 기준을 모르면 확인 필요다`() {
         data class Case(
             val home: Region,
             val regions: List<Region>,
             val basis: RegionBasis,
+            val evidence: String,
             val subRegionOnly: Boolean,
             val expected: ConditionResult,
         )
         val table =
             listOf(
-                Case(Region.SEOUL, listOf(Region.SEOUL, Region.GYEONGGI), RegionBasis.RESIDENCE, false, MATCH),
-                Case(Region.BUSAN, listOf(Region.SEOUL), RegionBasis.RESIDENCE, false, MISMATCH),
-                Case(Region.BUSAN, listOf(Region.SEOUL), RegionBasis.BUSINESS_LOCATION, false, UNKNOWN),
-                Case(Region.BUSAN, listOf(Region.SEOUL), RegionBasis.UNSPECIFIED, false, UNKNOWN),
-                Case(Region.SEOUL, listOf(Region.SEOUL), RegionBasis.RESIDENCE, true, UNKNOWN),
-                Case(Region.BUSAN, listOf(Region.SEOUL), RegionBasis.RESIDENCE, true, MISMATCH),
+                Case(
+                    Region.SEOUL,
+                    listOf(Region.SEOUL, Region.GYEONGGI),
+                    RegionBasis.RESIDENCE,
+                    "서울·경기 거주자",
+                    false,
+                    MATCH,
+                ),
+                Case(Region.BUSAN, listOf(Region.SEOUL), RegionBasis.RESIDENCE, "서울에 주민등록을 둔 청년", false, MISMATCH),
+                Case(Region.BUSAN, listOf(Region.SEOUL), RegionBasis.RESIDENCE, "서울 거주 또는 서울 소재 사업장", false, UNKNOWN),
+                Case(Region.BUSAN, listOf(Region.SEOUL), RegionBasis.RESIDENCE, "서울 소재 대학 재학생", false, UNKNOWN),
+                Case(Region.BUSAN, listOf(Region.SEOUL), RegionBasis.BUSINESS_LOCATION, "서울 소재 기업", false, UNKNOWN),
+                Case(Region.BUSAN, listOf(Region.SEOUL), RegionBasis.UNSPECIFIED, "서울 지역", false, UNKNOWN),
+                Case(Region.SEOUL, listOf(Region.SEOUL), RegionBasis.RESIDENCE, "서울 강남구 거주자", true, UNKNOWN),
+                Case(Region.BUSAN, listOf(Region.SEOUL), RegionBasis.RESIDENCE, "서울 강남구 거주자", true, MISMATCH),
                 Case(
                     Region.JEONNAM_GWANGJU,
                     listOf(Region.JEONNAM_GWANGJU),
                     RegionBasis.BUSINESS_LOCATION,
+                    "광주 소재",
                     false,
                     MATCH,
                 ),
@@ -90,7 +104,7 @@ class EligibilityTest {
                     case.regions,
                     case.subRegionOnly,
                     case.basis,
-                    "근거",
+                    case.evidence,
                     Provenance.LLM,
                 )
             val result = Eligibility.evaluate(notLimited.copy(region = region), null, member.copy(region = case.home))
@@ -124,11 +138,15 @@ class EligibilityTest {
     }
 
     @Test
-    fun `프로필 값이 없거나 조건이 모호하면 확인 필요이고 본문이 개요뿐이면 언급 없음도 확인 필요다`() {
+    fun `프로필 값이 없거나 조건이 모호하거나 값을 읽지 못하면 확인 필요다`() {
         val age = AgeCondition(ConditionStatus.SPECIFIED, maxAge = 39, evidence = "근거", provenance = Provenance.LLM)
         val ambiguous =
             notLimited.copy(
                 region = RegionCondition(ConditionStatus.AMBIGUOUS, provenance = Provenance.LLM),
+            )
+        val empty =
+            notLimited.copy(
+                region = RegionCondition(ConditionStatus.SPECIFIED, emptyList(), provenance = Provenance.LLM),
             )
 
         assertEquals(
@@ -136,26 +154,51 @@ class EligibilityTest {
             Eligibility.evaluate(notLimited.copy(age = age), null, ApplicantProfile()).of(ConditionKey.AGE),
         )
         assertEquals(UNKNOWN, Eligibility.evaluate(ambiguous, null, member).of(ConditionKey.REGION))
+        assertEquals("지역: 조건을 자동으로 확인하지 못함 → 확인 필요", Eligibility.evaluate(ambiguous, null, member).reasons[1].message)
+        assertEquals(UNKNOWN, Eligibility.evaluate(empty, null, member).of(ConditionKey.REGION))
         assertEquals(Verdict.ELIGIBLE, Eligibility.evaluate(notLimited, null, member).verdict)
-        val overview = Eligibility.evaluate(notLimited, null, member, EvaluationFlags(textIncomplete = true))
-        assertEquals(Verdict.NEEDS_CHECK, overview.verdict)
-        assertEquals(listOf(UNKNOWN, UNKNOWN, UNKNOWN), overview.reasons.map { it.result })
     }
 
     @Test
-    fun `출처 값만으로는 불가가 되지 않고 출처와 본문이 다르면 확인 필요다`() {
+    fun `본문이 잘렸거나 개요뿐이거나 바뀌기 전 공고면 언급 없음도 불일치도 확인 필요다`() {
+        val incomplete = EvaluationFlags(textIncomplete = true)
+
+        val overview = Eligibility.evaluate(notLimited, null, member, incomplete)
+        assertEquals(listOf(UNKNOWN, UNKNOWN, UNKNOWN), overview.reasons.map { it.result })
+        assertEquals(
+            Verdict.NEEDS_CHECK,
+            Eligibility.evaluate(notLimited.copy(age = upTo29), null, member, incomplete).verdict,
+        )
+        assertEquals(
+            Verdict.NEEDS_CHECK,
+            Eligibility
+                .evaluate(
+                    notLimited.copy(age = upTo29),
+                    null,
+                    member,
+                    EvaluationFlags(textOutdated = true),
+                ).verdict,
+        )
+        assertEquals(Verdict.INELIGIBLE, Eligibility.evaluate(notLimited.copy(age = upTo29), null, member).verdict)
+    }
+
+    @Test
+    fun `출처 값만으로는 불가가 되지 않고 출처와 본문이 엇갈리면 확인 필요다`() {
         val allowsPre =
             StageCondition(
                 ConditionStatus.SPECIFIED,
                 listOf(StartupStage.PRE_FOUNDING),
-                "biz_enyy: 예비창업자",
+                "K-Startup 업력 체크 항목: 예비창업자",
                 Provenance.SOURCE,
             )
         val allowsMember =
             StageCondition(ConditionStatus.SPECIFIED, listOf(StartupStage.YEARS_1_TO_3), "근거", Provenance.LLM)
         val textPre = StageCondition(ConditionStatus.SPECIFIED, listOf(StartupStage.PRE_FOUNDING), "근거", Provenance.LLM)
         val source = ExtractedConditions(stage = allowsPre)
-        val sourceMember = ExtractedConditions(stage = allowsMember.copy(provenance = Provenance.SOURCE))
+        val sourceMember =
+            ExtractedConditions(
+                stage = allowsMember.copy(provenance = Provenance.SOURCE, evidence = "K-Startup 업력 체크 항목: 2년미만,3년미만"),
+            )
 
         assertEquals(UNKNOWN, Eligibility.evaluate(null, source, member).of(ConditionKey.STAGE))
         assertEquals(MATCH, Eligibility.evaluate(null, sourceMember, member).of(ConditionKey.STAGE))
@@ -175,13 +218,32 @@ class EligibilityTest {
     }
 
     @Test
-    fun `불일치가 하나라도 있으면 불가, 확인 필요가 있으면 확인 필요이고 분석 전이면 모두 확인 필요다`() {
-        val mismatch = notLimited.copy(age = upTo29)
+    fun `판정 이유는 모호한 쪽의 이유를 쓰고 같은 결과면 출처의 구체적 조건을 쓴다`() {
+        val ambiguous = notLimited.copy(stage = StageCondition(ConditionStatus.AMBIGUOUS, provenance = Provenance.LLM))
+        val sourceMember =
+            ExtractedConditions(
+                stage =
+                    StageCondition(
+                        ConditionStatus.SPECIFIED,
+                        listOf(StartupStage.YEARS_1_TO_3),
+                        "K-Startup 업력 체크 항목: 2년미만,3년미만",
+                        Provenance.SOURCE,
+                    ),
+            )
 
         assertEquals(
-            Verdict.INELIGIBLE,
-            Eligibility.evaluate(mismatch, null, member, EvaluationFlags(textIncomplete = true)).verdict,
+            "창업 단계: 조건을 자동으로 확인하지 못함 → 확인 필요",
+            Eligibility.evaluate(ambiguous, sourceMember, member).reasons[2].message,
         )
+        val agreed = Eligibility.evaluate(notLimited, sourceMember, member).reasons[2]
+        assertEquals("창업 단계: 공고 '창업 1년 이상 3년 미만' · 회원님 창업 1년 이상 3년 미만 → 충족", agreed.message)
+        assertEquals("K-Startup 업력 체크 항목: 2년미만,3년미만", agreed.evidence)
+        assertEquals("나이: 공고 본문에 명시된 제한 없음 → 충족", Eligibility.evaluate(notLimited, null, member).reasons[0].message)
+    }
+
+    @Test
+    fun `불일치가 하나라도 있으면 불가, 확인 필요가 있으면 확인 필요이고 분석 전이면 모두 확인 필요다`() {
+        assertEquals(Verdict.INELIGIBLE, Eligibility.evaluate(notLimited.copy(age = upTo29), null, member).verdict)
         val notAnalyzed = Eligibility.evaluate(null, null, member)
         assertEquals(Verdict.NEEDS_CHECK, notAnalyzed.verdict)
         assertEquals("나이: 아직 AI 분석 전 → 확인 필요", notAnalyzed.reasons.first().message)
@@ -198,15 +260,30 @@ class EligibilityTest {
     }
 
     @Test
-    fun `기업·단체가 신청하는 공고는 모두 충족이어도 확인 필요이고 불일치는 그대로 불가다`() {
+    fun `사업자·기관이 신청하는 공고는 최소 확인 필요이고 나이 불일치는 채용 대상일 수 있어 확인 필요다`() {
         val organizationOnly = EvaluationFlags(organizationOnly = true)
-        val mismatch = notLimited.copy(age = upTo29)
+        val stage = StageCondition(ConditionStatus.SPECIFIED, listOf(StartupStage.PRE_FOUNDING), "근거", Provenance.LLM)
 
         val capped = Eligibility.evaluate(notLimited, null, member, organizationOnly)
 
         assertEquals(Verdict.NEEDS_CHECK, capped.verdict)
         assertEquals(UNKNOWN, capped.of(ConditionKey.APPLICANT))
-        assertEquals(Verdict.INELIGIBLE, Eligibility.evaluate(mismatch, null, member, organizationOnly).verdict)
+        assertEquals(
+            UNKNOWN,
+            Eligibility.evaluate(notLimited.copy(age = upTo29), null, member, organizationOnly).of(ConditionKey.AGE),
+        )
+        assertEquals(
+            Verdict.INELIGIBLE,
+            Eligibility.evaluate(notLimited.copy(stage = stage), null, member, organizationOnly).verdict,
+        )
+    }
+
+    @Test
+    fun `학생 프로필 전에는 장학금이 모두 충족이어도 확인 필요다`() {
+        val scholarship = Eligibility.evaluate(notLimited, null, member, EvaluationFlags(studentOnly = true))
+
+        assertEquals(Verdict.NEEDS_CHECK, scholarship.verdict)
+        assertEquals(UNKNOWN, scholarship.of(ConditionKey.STUDENT))
     }
 
     @Test
@@ -231,14 +308,9 @@ class EligibilityTest {
 
         assertEquals("나이: 공고 '만 39세 이하' · 회원님 30~34세 → 충족", result.reasons[0].message)
         assertEquals("공고일 기준 만 39세 이하인 자", result.reasons[0].evidence)
-        assertEquals("지역: 공고 '경기 사업장 소재' · 회원님 거주 서울 → 확인 필요 (사업장 기준일 수 있음)", result.reasons[1].message)
+        assertEquals("지역: 공고 '경기 사업장 소재' · 회원님 거주 서울 (사업장 소재지 기준) → 확인 필요", result.reasons[1].message)
         assertEquals(Eligibility.VERSION, result.engineVersion)
     }
 
-    private fun app.gettruffle.domain.eligibility.dto.EligibilityResult.of(key: ConditionKey) =
-        reasons
-            .single {
-                it.condition ==
-                    key
-            }.result
+    private fun EligibilityResult.of(key: ConditionKey) = reasons.single { it.condition == key }.result
 }

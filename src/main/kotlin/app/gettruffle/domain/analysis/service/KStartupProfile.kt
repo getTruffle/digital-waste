@@ -80,7 +80,7 @@ object KStartupProfile : SourceProfile {
         return StageCondition(
             ConditionStatus.SPECIFIED,
             allowed,
-            evidence = "biz_enyy: $raw",
+            evidence = "K-Startup 업력 체크 항목: $raw",
             provenance = Provenance.SOURCE,
         )
     }

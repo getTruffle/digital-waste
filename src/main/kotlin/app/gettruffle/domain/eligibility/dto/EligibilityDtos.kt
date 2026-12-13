@@ -85,8 +85,8 @@ enum class StartupStage(
 ) {
     PRE_FOUNDING("예비창업자"),
     UNDER_1_YEAR("창업 1년 미만"),
-    YEARS_1_TO_3("창업 1~3년"),
-    YEARS_3_TO_7("창업 3~7년"),
+    YEARS_1_TO_3("창업 1년 이상 3년 미만"),
+    YEARS_3_TO_7("창업 3년 이상 7년 미만"),
     OVER_7_YEARS("창업 7년 이상"),
     ;
 
@@ -215,6 +215,7 @@ enum class ConditionKey {
     REGION,
     STAGE,
     APPLICANT,
+    STUDENT,
     ;
 
     @JsonValue
@@ -228,11 +229,15 @@ data class ApplicantProfile(
     val stage: StartupStage? = null,
 )
 
-// textIncomplete: the body was cut or is only an overview (details in attachments), so "not mentioned" proves
-// nothing. organizationOnly: businesses or bodies file the application, so an individual is at most NEEDS_CHECK.
+// textIncomplete: the body was cut or is only an overview (details in attachments), so neither "not mentioned" nor
+// a conflict is conclusive. textOutdated: the text conditions come from an earlier version of the announcement.
+// organizationOnly: businesses or bodies file the application. studentOnly: a scholarship, whose school conditions
+// the profile cannot check yet. Each of these keeps a member at NEEDS_CHECK at best, never adds a MISMATCH.
 data class EvaluationFlags(
     val textIncomplete: Boolean = false,
+    val textOutdated: Boolean = false,
     val organizationOnly: Boolean = false,
+    val studentOnly: Boolean = false,
 )
 
 data class ConditionReason(

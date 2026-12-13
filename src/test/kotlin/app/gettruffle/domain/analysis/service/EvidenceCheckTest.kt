@@ -101,6 +101,16 @@ class EvidenceCheckTest {
     }
 
     @Test
+    fun `미만·초과로 적힌 나이는 이웃 숫자로 적어도 근거로 인정한다`() {
+        val body = "$ANALYSIS_BODY\n\n공고일 기준 40세 미만인 자"
+        val upTo39 = with(valid, "age", "maxAge" to 39)
+        val age = upTo39.conditions.age?.copy(evidence = "공고일 기준 40세 미만인 자")
+        val under40 = upTo39.copy(conditions = upTo39.conditions.copy(age = age))
+
+        assertEquals(emptyList(), EvidenceCheck.apply(under40, body).failures)
+    }
+
+    @Test
     fun `위가 열린 업력 조건은 가장 낮은 단계의 하한 숫자로 확인한다`() {
         val body = "$ANALYSIS_BODY\n\n접수마감일 기준 창업 후 1년이상 경과한 기업"
         val openEnded =
