@@ -1,0 +1,40 @@
+{
+  "id": "bizinfo-pbln_000000000128343",
+  "why": "기업마당 대출 아님(평가 지원)",
+  "reviewed": false,
+  "labeledBy": "draft",
+  "input": {
+    "source": "BIZINFO",
+    "externalId": "PBLN_000000000128343",
+    "title": "2026년 IP담보대출연계 지식재산평가지원사업 변경 공고",
+    "organization": "한국발명진흥회",
+    "category": "기술",
+    "applyStartDate": null,
+    "applyEndDate": null,
+    "rolling": true,
+    "bodyText": "[소관 기관]\n지식재산처\n\n[수행 기관]\n한국발명진흥회\n\n[사업 개요]\n기업이 보유한 지식재산권(IP)의 가치평가를 통하여 지식재산권을 담보로 자금을 조달할 수 있도록 평가비용을 지원하는「2026년 IP담보대출연계 지식재산평가지원 사업」을 다음과 같이 공고합니다.\n\n☞ 신청일 현재 등록된 특허권을 보유하고 사업화하여 활용하고 있는 국내 등록된 사업자(개인사업자 및 법인사업자)\n- 중소기업기본법 제2조에 따른 중소기업\n- 중견기업 성장촉진 및 경쟁력 강화에 관한 특별법 제2조에 따른 중견기업으로서 중소기업기본법 제2조제3항에서 정한 기간이 종료된 연도의 다음 연도부터 3년 이내의 기업(단, 직전연도 매출액이 3,000억원 이상인 기업은 제외)\n※ 자세한 지원대상 공고문 참조\n\n☞ IP담보대출 신청기업을 위해 발명 등의 평가기관이 수행하는 지식재산 가치평가 비용의 50% 지원\n- 표준형 평가, 양식형 평가(신속대출, 재평가, 지방은행 소액대출)\n※ 자세한 지원내용 공고문 참조\n\n[지원 대상]\n중소기업",
+    "sourceHints": {
+      "schemaVersion": 1,
+      "reqstBeginEndDe": "예산 소진시까지",
+      "pldirSportRealmLclasCodeNm": "기술",
+      "trgetNm": "중소기업",
+      "hashtags": "기술,서울,부산,대구,인천,전남광주,대전,울산,세종,경기,강원,충북,충남,전북,경북,경남,제주,지방은행소액대출,재평가,양식형평가,표준형평가,지식재산처,2026,IP담보대출,지식재산평가,담보,특허권,한국발명진흥회,중견,지식재산권,중소기업"
+    }
+  },
+  "expected": {
+    "age": {
+      "status": "not_mentioned"
+    },
+    "region": {
+      "status": "not_mentioned"
+    },
+    "stage": {
+      "status": "not_mentioned"
+    },
+    "newLoan": false,
+    "applicantType": "organization",
+    "hasAmount": false,
+    "deadline": null,
+    "notes": "검토 필요: \"IP담보대출 신청기업을 위해 ... 지식재산 가치평가 비용의 50% 지원\"이라 지원 자체는 평가비 보조로 보고 newLoan false로 뒀지만, IP담보대출을 받으려는 기업만 쓰는 지원이라 true나 null로 볼 여지가 있음. 대상 \"국내 등록된 사업자(개인사업자 및 법인사업자)\"로 지역·업력 제한 없음(중견기업 '3년 이내'는 중견기업 전환 후 기간이라 others). 금액은 비율(50%)뿐이고 '3,000억원'은 제외 기준이라 hasAmount false, 예산 소진시까지라 마감일 null."
+  }
+}

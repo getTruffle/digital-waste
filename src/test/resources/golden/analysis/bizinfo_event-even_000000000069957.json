@@ -1,0 +1,43 @@
+{
+  "id": "bizinfo_event-even_000000000069957",
+  "why": "행사 여러 시도",
+  "reviewed": false,
+  "labeledBy": "draft",
+  "input": {
+    "source": "BIZINFO_EVENT",
+    "externalId": "EVEN_000000000069957",
+    "title": "[서울ㆍ인천ㆍ경기] 2026년 AI시대 소상공인협동조합 비즈니스 혁신 네트워킹 안내",
+    "organization": "한국협동조합창업경영지원센터",
+    "category": "경영",
+    "applyStartDate": null,
+    "applyEndDate": "2026-12-18",
+    "rolling": false,
+    "bodyText": "[행사 내용]\n사회연대경제와 AXㆍDX 대전환 시대를 맞아 소상공인협동조합의 새로운 사업 기회와 협업 방향을 모색하는 「AI시대, 소상공인협동조합 비즈니스 혁신 네트워킹」을 개최합니다. 이번 행사는 공공시장 환경 변화에 대한 이해를 높이고, AXㆍDX를 통한 협업혁신 모델을 발굴하며, 조합 간 교류와 협력을 확대하기 위해 마련되었습니다. 다양한 전문가와 협동조합 관계자가 함께하는 이번 행사에 많은 관심과 참여 바랍니다.\n\n[행사 유형]\n세미나/포럼\n\n[지역]\n서울\n\n[행사 기간]\n20261218 ~ 20261218",
+    "sourceHints": {
+      "schemaVersion": 1,
+      "deadlineBasis": "eventEnd",
+      "rceptPd": null,
+      "eventBeginEndDe": "20261218 ~ 20261218",
+      "eventInfoTyNm": "세미나/포럼",
+      "areaNm": "서울",
+      "pldirSportRealmLclasCodeNm": "경영",
+      "hashtags": "경영,서울,인천,경기,2026,중소벤처기업부,소상공인시장진흥공단,한국협동조합창업경영지원센터,AI,비즈니스,네트워킹,토크쇼,포럼,AX,DX,협업모델,소상공인협동조합"
+    }
+  },
+  "expected": {
+    "age": {
+      "status": "not_mentioned"
+    },
+    "region": {
+      "status": "not_mentioned"
+    },
+    "stage": {
+      "status": "not_mentioned"
+    },
+    "newLoan": false,
+    "applicantType": "unknown",
+    "hasAmount": false,
+    "deadline": null,
+    "notes": "검토 필요: 본문은 행사 소개(\"다양한 전문가와 협동조합 관계자가 함께하는 이번 행사에 많은 관심과 참여 바랍니다\")뿐이라 나이·지역·단계 제한 문장이 없음. 제목 [서울ㆍ인천ㆍ경기]와 [지역] 서울은 개최지·표기라 근거 아님. 다만 같은 행사의 사회적기업진흥원 공고(social_enterprise-2026-p-1334)는 '수도권 소상공인협동조합' 대상이라 적고 있어 실제로는 수도권 한정일 수 있음(이 본문만으로는 not_mentioned). 신청 주체가 조합인지 개인인지 본문에 없어 unknown, 접수 마감일이 없어 null(applyEndDate는 행사 종료일)."
+  }
+}

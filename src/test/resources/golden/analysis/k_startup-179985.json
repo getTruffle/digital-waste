@@ -1,0 +1,41 @@
+{
+  "id": "k_startup-179985",
+  "why": "K-Startup 179985",
+  "reviewed": false,
+  "labeledBy": "draft",
+  "input": {
+    "source": "K_STARTUP",
+    "externalId": "179985",
+    "title": "국민대학교 AX-Startup 부트캠프 3기 참가자 모집(AI 실무교육)",
+    "organization": "국민대학교 글로벌창업벤처대학원",
+    "category": "멘토링ㆍ컨설팅ㆍ교육",
+    "applyStartDate": "2026-12-10",
+    "applyEndDate": "2027-01-05",
+    "rolling": false,
+    "bodyText": "[공고 내용]\n국민대학교 글로벌창업벤처대학원 창업학과(참여: 경영대학 AI빅데이터융합경영학과)는 「청년도약 인재양성 부트캠프(실전인재형)」 AX-Startup 부트캠프 3기 교육생을 아래와 같이 모집합니다. 본 부트캠프는 일자리 밖 청년을 스타트업·벤처 생태계의 AX(AI 전환) 실무 인재로 양성하는 전액 무료 교육 프로그램입니다.\n\n직무분야: 스타트업·벤처 생태계 실무 기획 및 운영(AX 기반)\n참여기업: ㈜메인콘텐츠, ㈜인포뱅크, ㈜씨엔티테크, ㈜와이앤아처, 한국엔젤투자협회 등 1,285개사\n\n[신청 대상]\n전공·지역 무관, 만 19세 ~ 34세 일자리 밖 청년(군 복무기간 합산 시 만 39세까지 가능)\n□ 미취업자·취업준비생\n□ 쉬었음 청년\n□ 예비창업자\n□ 졸업자 및 1년 이상 장기휴학생\n\n[선정 절차]\n선착순 50명\n□ 서류·면접 심사 없이 선착순 접수\n□ 정원이 차면 마감일 전 조기 마감\n□ 합류 확정자에게 세부 일정·강의실 개별 안내",
+    "sourceHints": {
+      "schemaVersion": 1,
+      "biz_trgt_age": "만 20세 이상 ~ 만 39세 이하",
+      "supt_regin": "서울",
+      "biz_enyy": "예비창업자,1년미만",
+      "aply_trgt": "일반인",
+      "supt_biz_clsfc": "멘토링ㆍ컨설팅ㆍ교육"
+    }
+  },
+  "expected": {
+    "age": {
+      "status": "ambiguous"
+    },
+    "region": {
+      "status": "not_mentioned"
+    },
+    "stage": {
+      "status": "ambiguous"
+    },
+    "newLoan": false,
+    "applicantType": "individual",
+    "hasAmount": false,
+    "deadline": null,
+    "notes": "검토 필요: 나이는 \"만 19세 ~ 34세 일자리 밖 청년(군 복무기간 합산 시 만 39세까지 가능)\"으로 기본 19~34세지만 군 복무 가산으로 39세까지 넓어져 ambiguous(19~34로 적으면 35~39세 군필자를 잘못 떨어뜨림; biz_trgt_age 20~39는 근거 아님). 지역은 \"전공·지역 무관\"이라 not_mentioned. 단계는 창업 지원이 아니라 '일자리 밖 청년' 대상 교육이고 '□ 예비창업자'는 대상 예시 중 하나라 이미 창업한 사람이 되는지 불분명해 ambiguous로 둠(biz_enyy '예비창업자,1년미만'은 근거 아님; 업력이 아닌 고용 상태 조건으로 보면 not_mentioned). \"전액 무료 교육 프로그램\"이라 대출 아님, 금액·마감일 없음(선착순 조기 마감)."
+  }
+}

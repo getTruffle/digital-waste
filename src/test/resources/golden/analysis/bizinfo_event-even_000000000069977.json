@@ -1,0 +1,43 @@
+{
+  "id": "bizinfo_event-even_000000000069977",
+  "why": "행사 [강원]",
+  "reviewed": false,
+  "labeledBy": "draft",
+  "input": {
+    "source": "BIZINFO_EVENT",
+    "externalId": "EVEN_000000000069977",
+    "title": "[강원] 디지털 실무혁신을 위한 생성형 도구 활용 9차 교육 안내(기업 직무별 생성형 AI 활용 전략)",
+    "organization": "춘천바이오산업진흥원",
+    "category": "경영",
+    "applyStartDate": null,
+    "applyEndDate": "2026-12-17",
+    "rolling": false,
+    "bodyText": "[행사 내용]\n강원대학교 산학협력단에서 중소기업 임직원 등을 대상으로 기업 직무별 생성형 AI 활용 전략(디지털 실무 혁신을 위한 생성형 도구 활용 교육 9차)를 진행합니다.\n\n[행사 유형]\n교육\n\n[지역]\n강원\n\n[행사 기간]\n20261217 ~ 20261217",
+    "sourceHints": {
+      "schemaVersion": 1,
+      "deadlineBasis": "eventEnd",
+      "rceptPd": null,
+      "eventBeginEndDe": "20261217 ~ 20261217",
+      "eventInfoTyNm": "교육",
+      "areaNm": "강원",
+      "pldirSportRealmLclasCodeNm": "경영",
+      "hashtags": "경영,강원,교육,고용노동부,한국산업인력공단,생성형AI,2026,강원대학교 산학협력단,디지털실무혁신,생성형도구"
+    }
+  },
+  "expected": {
+    "age": {
+      "status": "not_mentioned"
+    },
+    "region": {
+      "status": "not_mentioned"
+    },
+    "stage": {
+      "status": "not_mentioned"
+    },
+    "newLoan": false,
+    "applicantType": "individual",
+    "hasAmount": false,
+    "deadline": null,
+    "notes": "본문 \"강원대학교 산학협력단에서 중소기업 임직원 등을 대상으로 ... 교육 9차를 진행합니다\"에 지역 조건 문장이 없고, 제목 [강원]과 [지역] 강원은 개최지라 not_mentioned. 임직원 개인이 수강하는 교육이라 individual. 접수 기간이 없고 applyEndDate는 행사 종료일(deadlineBasis eventEnd)이라 마감일 null."
+  }
+}

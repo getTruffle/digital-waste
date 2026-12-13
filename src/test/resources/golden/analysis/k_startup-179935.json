@@ -1,0 +1,49 @@
+{
+  "id": "k_startup-179935",
+  "why": "K-Startup 179935",
+  "reviewed": false,
+  "labeledBy": "draft",
+  "input": {
+    "source": "K_STARTUP",
+    "externalId": "179935",
+    "title": "2026 예비창업패키지 INU 창업준비 아카데미(2기) 교육생 모집공고",
+    "organization": "국립대학법인 인천대학교",
+    "category": "사업화",
+    "applyStartDate": "2026-12-08",
+    "applyEndDate": "2026-12-27",
+    "rolling": false,
+    "bodyText": "[공고 내용]\n인천대학교 창업지원단은 우수한 예비창업자를 발굴하기 위해 창업역량을 강화하고 고도화된 아이템 개발 및 비즈니스모델 전략 수립을 위하여 『INU 창업준비 아카데미(2기)』 창업교육을 실시하오니, 많은 관심과 참여 바랍니다.\n\n[신청 대상]\n창업을 준비하는 경인권(경기도, 인천) 예비창업자\n- 공고일 기준 신청자 명의의 사업자 등록(개인, 법인)이 없는 자\n- 공고일로부터 최근 3년간 폐업한 경험이 있을 경우, 영위한 업종과 이종업종의 아이디어일 경우\n- 폐업한 업종과 동종업종일 경우, 폐업 후 3년이 초과한 자\n\n[선정 절차]\n평가 방법\n서면평가\n* 단, 신청자가 2배수 이상일 경우, 조기 마감 후 평가 예정\n선정 결과 발표\n2026.12.30.(수) 18:00 개별 이메일 발송",
+    "sourceHints": {
+      "schemaVersion": 1,
+      "biz_trgt_age": "만 20세 미만,만 20세 이상 ~ 만 39세 이하,만 40세 이상",
+      "supt_regin": "인천",
+      "biz_enyy": "예비창업자",
+      "aply_trgt": "청소년,대학생,일반인",
+      "supt_biz_clsfc": "사업화"
+    }
+  },
+  "expected": {
+    "age": {
+      "status": "not_mentioned"
+    },
+    "region": {
+      "status": "specified",
+      "regions": [
+        "gyeonggi",
+        "incheon"
+      ],
+      "basis": "unspecified"
+    },
+    "stage": {
+      "status": "specified",
+      "allowed": [
+        "pre_founding"
+      ]
+    },
+    "newLoan": false,
+    "applicantType": "individual",
+    "hasAmount": false,
+    "deadline": null,
+    "notes": "\"창업을 준비하는 경인권(경기도, 인천) 예비창업자\", \"공고일 기준 신청자 명의의 사업자 등록(개인, 법인)이 없는 자\"로 지역 경기·인천(권역 이름이지만 괄호로 시·도를 밝힘; 거주인지 사업장인지 불명이라 unspecified), 단계 예비창업자만(폐업 경험 조건은 범위를 넓히지 않음). 교육이라 대출 아님, 금액 없음, 본문에는 결과 발표일(2026.12.30)만 있고 마감일은 없음."
+  }
+}

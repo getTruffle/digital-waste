@@ -23,11 +23,19 @@ object EvidenceCheck {
     private val PREFERENCE = Regex("우대|가점|가산|우선|조건부")
     private const val TRAILING_CHARS = 30
     private const val PRE_FOUNDING_WORD = "예비"
-    private val STAGE_BOUNDARY =
+
+    // Business-age bounds per stage. A closed range ("within 3 years") is pinned by the upper bound of its highest
+    // stage; an open one ("1 year or more", reaching the last stage) by the lower bound of its lowest founded stage.
+    private val UPPER_BOUND =
         mapOf(
             StartupStage.UNDER_1_YEAR to 1,
             StartupStage.YEARS_1_TO_3 to 3,
             StartupStage.YEARS_3_TO_7 to 7,
+        )
+    private val LOWER_BOUND =
+        mapOf(
+            StartupStage.YEARS_1_TO_3 to 1,
+            StartupStage.YEARS_3_TO_7 to 3,
             StartupStage.OVER_7_YEARS to 7,
         )
 
@@ -84,7 +92,13 @@ object EvidenceCheck {
             conditions.stage?.let {
                 val evidence = it.evidence.orEmpty()
                 val preFoundingMissed = PRE_FOUNDING_WORD in evidence && StartupStage.PRE_FOUNDING !in it.allowed
-                val boundary = it.allowed.mapNotNull { stage -> STAGE_BOUNDARY[stage] }.maxOrNull()
+                val founded = it.allowed.filter { stage -> stage != StartupStage.PRE_FOUNDING }
+                val boundary =
+                    if (StartupStage.OVER_7_YEARS in founded) {
+                        founded.minByOrNull { stage -> stage.ordinal }?.let { stage -> LOWER_BOUND[stage] }
+                    } else {
+                        founded.mapNotNull { stage -> UPPER_BOUND[stage] }.maxOrNull()
+                    }
                 val backed =
                     limit(it.evidence) && !preFoundingMissed && (boundary == null || number(evidence, boundary))
                 if (it.status != ConditionStatus.SPECIFIED || backed) {

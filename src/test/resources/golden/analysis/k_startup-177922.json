@@ -1,0 +1,47 @@
+{
+  "id": "k_startup-177922",
+  "why": "K-Startup 177922",
+  "reviewed": false,
+  "labeledBy": "draft",
+  "input": {
+    "source": "K_STARTUP",
+    "externalId": "177922",
+    "title": "[경기도 중장년 최초 창업 지원] 2026년 생애 최초 경영안정화 교육지원 사업",
+    "organization": "경기도시장상권진흥원",
+    "category": "창업교육",
+    "applyStartDate": "2026-05-22",
+    "applyEndDate": "2026-12-31",
+    "rolling": false,
+    "bodyText": "[공고 내용]\n[경기도 중장년 최초 창업 지원] 경기도와 경기도시장상권진흥원에서는 실습중심 창업 교육·컨설팅·창업자금·이자비 지원 등을 지원하는「2026년 생애 최초 경영안정화 교육지원」 사업 모집공고를 아래와 같이 진행하오니 만40세 이상 중장년층 예비창업자의 많은 관심과 참여 바랍니다.\n\n[신청 대상]\n◆ 공고일('26. 5. 22.) 기준 경기도 거주하며, 도내 창업을 희망하는 만 40세 이상 중장년인 자\n◆ (예비창업자*) 국세청(세무서) 사업자등록 (법인·일반·간이 등) 등록 이력이 없는 자\n※예외: ①무매출 사업자 ②임대사업자 ③공고일 기준 최초 사업개시일 이전 사업자 ④비영리단체 대표\n※창업업종 : 음식업, 도소매업, 전자상거래업(포함), 서비스업, 제조업\n\n[선정 절차]\n적격심사",
+    "sourceHints": {
+      "schemaVersion": 1,
+      "biz_trgt_age": "만 20세 미만,만 20세 이상 ~ 만 39세 이하,만 40세 이상",
+      "supt_regin": "전국",
+      "biz_enyy": "예비창업자,1년미만,2년미만,3년미만,5년미만,7년미만,10년미만",
+      "aply_trgt": "청소년,대학생,일반인,대학,연구기관,일반기업,1인 창조기업",
+      "supt_biz_clsfc": "창업교육"
+    }
+  },
+  "expected": {
+    "age": {
+      "status": "specified",
+      "minAge": 40,
+      "maxAge": null
+    },
+    "region": {
+      "status": "specified",
+      "regions": [
+        "gyeonggi"
+      ],
+      "basis": "residence"
+    },
+    "stage": {
+      "status": "ambiguous"
+    },
+    "newLoan": null,
+    "applicantType": "individual",
+    "hasAmount": false,
+    "deadline": null,
+    "notes": "검토 필요: 나이·지역은 \"공고일('26. 5. 22.) 기준 경기도 거주하며, 도내 창업을 희망하는 만 40세 이상 중장년인 자\"로 minAge 40(상한 없음)·경기도 거주(residence)로 확정 — 출처 필드 supt_regin '전국'과 biz_trgt_age 전 연령은 본문과 다르고 근거 아님. 단계는 \"사업자등록 (법인·일반·간이 등) 등록 이력이 없는 자\"(예비창업자)가 기본이나 \"※예외: ①무매출 사업자 ②임대사업자 ③공고일 기준 최초 사업개시일 이전 사업자 ④비영리단체 대표\"로 사업자 등록이 있는 사람도 허용돼 ambiguous. newLoan은 \"창업자금·이자비 지원\"이 새 대출(이자 보전 대출)인지 보조금인지 본문으로 알 수 없어 null. 금액·마감일 본문에 없음."
+  }
+}
