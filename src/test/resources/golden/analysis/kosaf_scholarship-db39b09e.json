@@ -1,0 +1,45 @@
+{
+  "id": "kosaf_scholarship-db39b09e",
+  "why": "고등학생 장학금",
+  "reviewed": false,
+  "labeledBy": "draft",
+  "input": {
+    "source": "KOSAF_SCHOLARSHIP",
+    "externalId": "h:서울특별시 양천구청|일반장학금",
+    "title": "일반장학금",
+    "organization": "서울특별시 양천구청",
+    "category": "장학금",
+    "applyStartDate": "2026-08-31",
+    "applyEndDate": "2026-09-18",
+    "rolling": false,
+    "bodyText": "[지원 내역]\n○ 60만원\n\n[성적 기준]\n해당없음\n\n[소득 기준]\n○ 중위소득이 100%이내인 자\n\n[특정 자격]\n○ 고등학생\n\n[지역 거주]\n○ 공고일 기준 양천구 관내에 1년 이상 거주하고 있는 고등학생(주민등록 기준)\n\n[자격 제한]\n○ 2026년 국가 또는 타 지방자치단체/민간단체 등(교내 장학금 포함)으로부터 장학금을 받았거나 받을 예정인 자 (단 등록금에 미달하는 장학금을 받는 대학생의 경우는 예외)○ 장학금 종류 중 한가지 분야만 신청가능하며 장학생 신청은 1가구 당 1명에 한함※ 자세한 사항은 첨부파일 또는 홈페이지 참고\n\n[추천 필요]\n○ 주소 관할 동주민센터 동장 추천\n\n[선발 방법]\n○ 전체 지급계획 고려해 선발○ 우선순위는 중위소득 낮은 순 > 한부모 > 다자녀 > 양천구 거주기간※ 접수 결과 예산 범위를 초과할 경우 2025년 양천구 장학금 수혜자는 우선순위에서 제외될 수 있음\n\n[선발 인원]\n○ 50명 (예정)\n\n[제출 서류]\n○ 장학금 신청서 및 개인정보제공동의서○ 초본 (학생기준/주소이력 포함/주민등록 뒷자리 미포함)○ 동장 추천서※ 자세한 사항은 첨부파일 또는 홈페이지 참고",
+    "sourceHints": {
+      "schemaVersion": 1,
+      "dataset": "high_school",
+      "운영기관구분": "지자체(출자출연기관)",
+      "상품구분": "장학금",
+      "학자금유형구분": "지역연고",
+      "대학구분": null,
+      "학교구분": "과학고국제고마이스터고영재고예술고외국어고일반고자율고제한없음체육고",
+      "학년구분": "1학년2학년3학년제한없음",
+      "학과구분": null,
+      "홈페이지 주소": "https://www.yangcheon.go.kr/site/yangcheon/ex/bbs/View.docbIdx=254&bcIdx=313158&mode="
+    }
+  },
+  "expected": {
+    "age": {
+      "status": "not_mentioned"
+    },
+    "region": {
+      "status": "ambiguous"
+    },
+    "stage": {
+      "status": "not_mentioned"
+    },
+    "newLoan": false,
+    "applicantType": "individual",
+    "hasAmount": true,
+    "deadline": null,
+    "notes": "검토 필요: [지역 거주] \"공고일 기준 양천구 관내에 1년 이상 거주하고 있는 고등학생(주민등록 기준)\"은 사람이 보면 서울 양천구 거주(seoul, subRegionOnly, residence)지만 본문 어디에도 '서울'이 없어(기관명에만 있음) v2 규칙상 ambiguous. 나이 조건 없음(고등학생은 학교급), 장학금이라 단계 not_mentioned, \"60만원\" 금액 있음, 본문에 마감일 없음."
+  }
+}

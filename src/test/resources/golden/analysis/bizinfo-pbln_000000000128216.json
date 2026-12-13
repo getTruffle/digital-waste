@@ -1,0 +1,40 @@
+{
+  "id": "bizinfo-pbln_000000000128216",
+  "why": "기업마당 보증부 대출",
+  "reviewed": false,
+  "labeledBy": "draft",
+  "input": {
+    "source": "BIZINFO",
+    "externalId": "PBLN_000000000128216",
+    "title": "[강원] 횡성군 2026년 중소기업 특례보증 지원 변경 공고",
+    "organization": "기초자치단체",
+    "category": "금융",
+    "applyStartDate": null,
+    "applyEndDate": null,
+    "rolling": true,
+    "bodyText": "[소관 기관]\n강원특별자치도\n\n[수행 기관]\n기초자치단체\n\n[사업 개요]\n관내 중소기업 및 소상공인의 경영 안정 및 성장기반 구축을 지원하기 위한 횡성군 중소기업 특례보증 지원사업을 다음과 같이 변경 공고합니다.\n\n☞ 관내 소재하는 중소기업 및 소상공인\n\n☞ 보증한도 업체별 최대 30백만원 지원(보증비율 : 85%)\n※ 기업당 신용보증재단 보증금액 한도 1억 원 미만\n※ 자세한 지원내용 공고문 참조\n\n[지원 대상]\n중소기업",
+    "sourceHints": {
+      "schemaVersion": 1,
+      "reqstBeginEndDe": "예산 소진시까지",
+      "pldirSportRealmLclasCodeNm": "금융",
+      "trgetNm": "중소기업",
+      "hashtags": "금융,강원,2026,강원특별자치도,횡성군,특례보증,강원신용보증재단,보증,금융지원,기초자치단체,소상공인,중소기업"
+    }
+  },
+  "expected": {
+    "age": {
+      "status": "not_mentioned"
+    },
+    "region": {
+      "status": "ambiguous"
+    },
+    "stage": {
+      "status": "not_mentioned"
+    },
+    "newLoan": true,
+    "applicantType": "organization",
+    "hasAmount": true,
+    "deadline": null,
+    "notes": "검토 필요: 지역 근거 \"관내 소재하는 중소기업 및 소상공인\"의 관내는 횡성군(강원)이지만 본문 문장에 시·도 이름이 없고 '강원특별자치도'는 [소관 기관] 절에만 있어 규칙상 ambiguous(사람 기준 대안: gangwon, subRegionOnly, business_location). 특례보증 \"보증한도 업체별 최대 30백만원 지원(보증비율 : 85%)\"은 보증서로 은행에서 빌리는 보증부 대출이라 newLoan true. 예산 소진시까지라 마감일 null."
+  }
+}

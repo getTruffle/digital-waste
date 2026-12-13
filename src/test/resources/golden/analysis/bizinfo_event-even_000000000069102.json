@@ -1,0 +1,43 @@
+{
+  "id": "bizinfo_event-even_000000000069102",
+  "why": "행사 [비수도권]",
+  "reviewed": false,
+  "labeledBy": "draft",
+  "input": {
+    "source": "BIZINFO_EVENT",
+    "externalId": "EVEN_000000000069102",
+    "title": "[비수도권] 2026년 재직자 AI 실무 교육 안내 및 교육생 모집",
+    "organization": "한국팹리스산업협회",
+    "category": "인력",
+    "applyStartDate": null,
+    "applyEndDate": "2026-12-31",
+    "rolling": false,
+    "bodyText": "[행사 내용]\n고용노동부와 대한상공회의소가 주관하고 KFIA가 운영하는 「중소기업 인재 키움 프리미엄 훈련」 사업입니다. 중소ㆍ중견기업 재직자의 직무 생산성 향상과 디지털 격차 해소를 위해 반복 업무 자동화, 데이터 분석 등 현업에 즉시 투입 가능한 단기ㆍ집중형 맞춤 훈련을 제공합니다.\n\n[행사 유형]\n교육\n\n[지역]\n전국\n\n[행사 기간]\n20260401 ~ 20261231\n\n[접수 기간]\n상시 접수",
+    "sourceHints": {
+      "schemaVersion": 1,
+      "deadlineBasis": "eventEnd",
+      "rceptPd": "상시 접수",
+      "eventBeginEndDe": "20260401 ~ 20261231",
+      "eventInfoTyNm": "교육",
+      "areaNm": "전국",
+      "pldirSportRealmLclasCodeNm": "인력",
+      "hashtags": "인력,부산,대구,전남광주,대전,울산,세종,강원,충북,충남,전북,경북,경남,제주,2026,한국팹리스산업협회,고용노동부,대한상공회의소,중소기업,인재키움,중견기업,업무자동화,데이터분석"
+    }
+  },
+  "expected": {
+    "age": {
+      "status": "not_mentioned"
+    },
+    "region": {
+      "status": "not_mentioned"
+    },
+    "stage": {
+      "status": "not_mentioned"
+    },
+    "newLoan": false,
+    "applicantType": "individual",
+    "hasAmount": false,
+    "deadline": null,
+    "notes": "검토 필요: 본문은 \"중소ㆍ중견기업 재직자의 직무 생산성 향상과 디지털 격차 해소를 위해 ... 맞춤 훈련을 제공합니다\"뿐이고 지역 조건 문장이 없음. 제목 [비수도권]은 v2 규칙상 지역 자격이 아니고 [지역] 전국은 구조화 값이라 not_mentioned로 뒀으나, [비수도권]이 실제로 비수도권 기업 재직자 한정이면 권역 표기라 ambiguous가 맞음. 재직자 교육생 모집이라 individual로 봄(회사가 신청하는 구조일 수 있음). [접수 기간] 상시 접수라 마감일 null(applyEndDate 2026-12-31은 행사 종료일)."
+  }
+}

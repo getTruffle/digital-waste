@@ -101,6 +101,17 @@ class EvidenceCheckTest {
     }
 
     @Test
+    fun `위가 열린 업력 조건은 가장 낮은 단계의 하한 숫자로 확인한다`() {
+        val body = "$ANALYSIS_BODY\n\n접수마감일 기준 창업 후 1년이상 경과한 기업"
+        val openEnded =
+            stage(valid, listOf("years_1_to_3", "years_3_to_7", "over_7_years"), "접수마감일 기준 창업 후 1년이상 경과한 기업")
+        val wrongFloor = stage(valid, listOf("years_3_to_7", "over_7_years"), "접수마감일 기준 창업 후 1년이상 경과한 기업")
+
+        assertEquals(emptyList(), EvidenceCheck.apply(openEnded, body).failures)
+        assertEquals(listOf("stage"), EvidenceCheck.apply(wrongFloor, body).failures)
+    }
+
+    @Test
     fun `대출이라는 판단에 본문 근거가 없으면 모름으로 바꾼다`() {
         val claimed = valid.copy(attributes = valid.attributes.copy(newLoan = true, newLoanEvidence = "연 2% 저금리 융자 지원"))
 

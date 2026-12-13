@@ -1,0 +1,40 @@
+{
+  "id": "bizinfo-pbln_000000000128329",
+  "why": "기업마당 지역 표기 서울",
+  "reviewed": false,
+  "labeledBy": "draft",
+  "input": {
+    "source": "BIZINFO",
+    "externalId": "PBLN_000000000128329",
+    "title": "[서울] 2027년 마을기업 모집 공고",
+    "organization": "서울특별시사회적경제지원센터",
+    "category": "경영",
+    "applyStartDate": "2026-12-17",
+    "applyEndDate": "2026-12-23",
+    "rolling": false,
+    "bodyText": "[소관 기관]\n서울특별시\n\n[수행 기관]\n서울특별시사회적경제지원센터\n\n[사업 개요]\n서울특별시는 마을주민이 주도하여 지역자원을 활용한 수익사업을 통해 소득과 일자리를 창출하고 지역문제를 자발적으로 해결하여 지역공동체 이익을 효과적으로 실현할 마을기업을 아래와 같이 모집 공고합니다.\n\n☞ 5인 이상의 지역주민이 포함된(전체 회원의 70% 이상) 법인기업\n※ 자세한 지원대상 공고문 참조\n\n☞ 사업비 지원\n- 신규:기업별 최대 5천만원, 재지정:기업별 최대 3천만원, 고도화:기업별 최대 2천만원\n\n[지원 대상]\n마을기업",
+    "sourceHints": {
+      "schemaVersion": 1,
+      "reqstBeginEndDe": "2026-12-17 ~ 2026-12-23",
+      "pldirSportRealmLclasCodeNm": "경영",
+      "trgetNm": "마을기업",
+      "hashtags": "경영,서울,2026,소득,지역공동체,지역주민,신규,재지정,법인,고도화,기초자치단체,서울특별시,일자리,마을기업,서울특별시사회적경제지원센터"
+    }
+  },
+  "expected": {
+    "age": {
+      "status": "not_mentioned"
+    },
+    "region": {
+      "status": "ambiguous"
+    },
+    "stage": {
+      "status": "not_mentioned"
+    },
+    "newLoan": false,
+    "applicantType": "organization",
+    "hasAmount": true,
+    "deadline": null,
+    "notes": "검토 필요: 대상 \"5인 이상의 지역주민이 포함된(전체 회원의 70% 이상) 법인기업\"에 '지역주민' 요건이 있어 지역 제한은 있으나 어느 시·도인지 본문이 조건으로 밝히지 않아 ambiguous(제목 [서울]은 근거 아니고, '서울특별시는 ... 모집 공고합니다'는 기관 문장; 제한 없음으로 보면 not_mentioned). \"신규:기업별 최대 5천만원\" 등 사업비 금액 있음, 대출 아님, 본문에 마감일 없음(접수 기간 끝 2026-12-23은 구조화 값)."
+  }
+}

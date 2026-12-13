@@ -1,0 +1,43 @@
+{
+  "id": "bizinfo_event-even_000000000069976",
+  "why": "행사 [전국], 개최지 서울",
+  "reviewed": false,
+  "labeledBy": "draft",
+  "input": {
+    "source": "BIZINFO_EVENT",
+    "externalId": "EVEN_000000000069976",
+    "title": "[전국] 2027년 K-수출스타500 사업설명회",
+    "organization": "무역투자24",
+    "category": "경영",
+    "applyStartDate": "2026-12-02",
+    "applyEndDate": "2026-12-16",
+    "rolling": false,
+    "bodyText": "[행사 내용]\nKOTRA 중소혁신기업팀은 우리 중소ㆍ중견기업의 해외시장 진출 및 수출 확대를 지원하기 위해 「2027년 K-수출스타500 사업설명회」를 개최합니다. 관심 기업들의 많은 참여 바랍니다.\n\n[행사 유형]\n사업설명회\n\n[지역]\n서울\n\n[행사 기간]\n20261217 ~ 20261217\n\n[접수 기간]\n2026-12-02 ~ 2026-12-16",
+    "sourceHints": {
+      "schemaVersion": 1,
+      "deadlineBasis": "registration",
+      "rceptPd": "2026-12-02 ~ 2026-12-16",
+      "eventBeginEndDe": "20261217 ~ 20261217",
+      "eventInfoTyNm": "사업설명회",
+      "areaNm": "서울",
+      "pldirSportRealmLclasCodeNm": "경영",
+      "hashtags": "경영,서울,부산,대구,인천,전남광주,대전,울산,세종,경기,강원,충북,충남,전북,경북,경남,제주,2026,산업통상부,대한무역투자진흥공사,사업설명회,K-수출스타,중소기업,중견기업,해외시장진출,수출확대"
+    }
+  },
+  "expected": {
+    "age": {
+      "status": "not_mentioned"
+    },
+    "region": {
+      "status": "not_mentioned"
+    },
+    "stage": {
+      "status": "not_mentioned"
+    },
+    "newLoan": false,
+    "applicantType": "organization",
+    "hasAmount": false,
+    "deadline": "2026-12-16",
+    "notes": "\"우리 중소ㆍ중견기업의 해외시장 진출 및 수출 확대를 지원하기 위해 ... 사업설명회를 개최합니다. 관심 기업들의 많은 참여 바랍니다\"로 나이·지역·단계 제한 없음. 제목 [전국]과 [지역] 서울(개최지)은 근거 아님. '관심 기업' 대상이라 organization. 마감일은 본문의 [접수 기간] 절 \"2026-12-02 ~ 2026-12-16\"의 끝 날짜(구조화 값을 옮긴 절이지만 접수 마감일 자체이고 applyEndDate와 같음)."
+  }
+}

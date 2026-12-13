@@ -1,0 +1,46 @@
+{
+  "id": "k_startup-179828",
+  "why": "K-Startup 179828",
+  "reviewed": false,
+  "labeledBy": "draft",
+  "input": {
+    "source": "K_STARTUP",
+    "externalId": "179828",
+    "title": "2027년 상반기 KDB NextONE 대구 1기 스타트업 모집",
+    "organization": "씨엔티테크",
+    "category": "창업교육",
+    "applyStartDate": "2026-11-16",
+    "applyEndDate": "2026-12-18",
+    "rolling": false,
+    "bodyText": "[공고 내용]\n한국산업은행이 대한민국의 미래성장 및 혁신기술을 선도할 유망 스타트업 발굴 및 육성을 위해 2027년 상반기 「KDB NextONE 대구 1기」모집을 다음과 같이 공고합니다.\n\n[신청 대상]\n□ 모집대상 : 혁신성장산업*을 영위하는 창업 7년 이내 유망 스타트업(14기, 부산6기, 광주 2기, 전북 1기 중복지원 불가)\n*「혁신성장 공동기준」에서 정하는 품목 (‘별첨 2’ 참조)\n○ ‘창업’의 정의는 관계법령(중소기업창업지원법 등)에 따름\n○ 공고 마감일 기준 설립등기일 7년 이내인 ‘법인’만 모집(개인사업자 지원 불가)\n\n[지원 내용]\n우수 스타트업의 실질적 성장을 위한 산업은행 보유 역량 기반 금융·비금융 지원 제공\n○ 직접투자, 후속 투자유치 지원(KDB NextRound 연계 IR 등)\n○ 대·중견기업 등 사업연계 지원(NextRise 연계 등)\n○ 글로벌 벤처 네트워크 연계 해외진출 지원\n○ 기업별 니즈에 기반한 개별 보육(맞춤형 밀착 멘토링 등)\n\n[선정 절차]\n단계별 평가\n서류접수, 서류심사, 구술심사, 최종 선정",
+    "sourceHints": {
+      "schemaVersion": 1,
+      "biz_trgt_age": "만 20세 미만,만 20세 이상 ~ 만 39세 이하,만 40세 이상",
+      "supt_regin": "서울",
+      "biz_enyy": "7년미만",
+      "aply_trgt": "일반기업",
+      "supt_biz_clsfc": "창업교육"
+    }
+  },
+  "expected": {
+    "age": {
+      "status": "not_mentioned"
+    },
+    "region": {
+      "status": "not_mentioned"
+    },
+    "stage": {
+      "status": "specified",
+      "allowed": [
+        "under_1_year",
+        "years_1_to_3",
+        "years_3_to_7"
+      ]
+    },
+    "newLoan": false,
+    "applicantType": "organization",
+    "hasAmount": false,
+    "deadline": null,
+    "notes": "검토 필요: 모집대상 \"혁신성장산업*을 영위하는 창업 7년 이내 유망 스타트업\"과 \"공고 마감일 기준 설립등기일 7년 이내인 '법인'만 모집(개인사업자 지원 불가)\"에 지역 조건이 없음. 출처 필드 supt_regin '서울'은 주관사(씨엔티테크) 소재지라 근거가 아니고, '대구 1기'는 프로그램 이름(운영 지역)일 뿐 소재지 요건 문장이 없어 not_mentioned로 둠 — 첨부 공고문에 대구 소재·이전 요건이 있을 수 있어 ambiguous로 바꿀지 검토. 단계는 '7년 이내' 법인이라 under_1_year·years_1_to_3·years_3_to_7(예비창업자 제외). '금융·비금융 지원'의 금융은 직접투자·투자유치로 적혀 있어 대출 아님, 법인만이라 organization, 금액·마감일 본문에 없음(접수 끝 2026-12-18은 구조화 값)."
+  }
+}
