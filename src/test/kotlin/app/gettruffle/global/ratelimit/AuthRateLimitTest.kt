@@ -8,21 +8,22 @@ import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.request.RequestPostProcessor
 import java.time.Duration
+import java.util.UUID
 
 class AuthRateLimitTest : IntegrationTest() {
     @Test
     fun `한 주소는 10분에 20번까지 로그인 흐름 요청을 보낸다`() {
-        repeat(20) { request(FIRST).andExpect { status { isNotFound() } } }
+        repeat(20) { request(FIRST).andExpect { status { isAccepted() } } }
 
         request(FIRST).andExpect {
             status { isTooManyRequests() }
             jsonPath("$.code") { value("TOO_MANY_REQUESTS") }
             header { string(HttpHeaders.RETRY_AFTER, "600") }
         }
-        request(SECOND).andExpect { status { isNotFound() } }
+        request(SECOND).andExpect { status { isAccepted() } }
 
         clock.advance(Duration.ofMinutes(10))
-        request(FIRST).andExpect { status { isNotFound() } }
+        request(FIRST).andExpect { status { isAccepted() } }
     }
 
     @Test
@@ -34,16 +35,16 @@ class AuthRateLimitTest : IntegrationTest() {
             }
         }
 
-        request(FIRST).andExpect { status { isNotFound() } }
+        request(FIRST).andExpect { status { isAccepted() } }
     }
 
-    // The magic-link endpoint arrives with the auth domain; until then a 404 still shows the filter let it through.
+    // A fresh address per request, so the per-address link wait never answers before the filter does.
     private fun request(address: String) =
         mockMvc.post("/api/v1/auth/magic-links") {
             with(from(address))
             with(xsrf())
             contentType = MediaType.APPLICATION_JSON
-            content = """{"email":"probe@example.com"}"""
+            content = """{"email":"probe-${UUID.randomUUID()}@example.com"}"""
         }
 
     private fun from(address: String) =

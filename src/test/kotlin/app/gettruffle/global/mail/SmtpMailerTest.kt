@@ -3,9 +3,11 @@ package app.gettruffle.global.mail
 import app.gettruffle.global.config.AppMailProperties
 import jakarta.mail.internet.InternetAddress
 import org.junit.jupiter.api.Test
+import org.springframework.mail.MailPreparationException
 import org.springframework.mail.javamail.JavaMailSenderImpl
 import java.io.ByteArrayOutputStream
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
@@ -31,6 +33,13 @@ class SmtpMailerTest {
         assertEquals("이번 주 공고", mime.subject)
         assertEquals(UNSUBSCRIBE, mime.getHeader("List-Unsubscribe", null))
         assertTrue("text/plain" in raw && "text/html" in raw)
+    }
+
+    @Test
+    fun `받을 수 없는 주소는 보내기 전에 메일 예외로 알린다`() {
+        assertFailsWith<MailPreparationException> {
+            mailer.build(MailMessage(to = "a,b@example.com", subject = "제목", text = "plain body"))
+        }
     }
 
     @Test

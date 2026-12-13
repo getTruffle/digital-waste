@@ -69,6 +69,28 @@ abstract class IntegrationTest {
         clock.set(DEFAULT_NOW)
     }
 
+    protected fun createUser(
+        email: String = "member-${UUID.randomUUID()}@example.com",
+        createdAt: Instant = DEFAULT_NOW,
+    ): UUID {
+        val id = UUID.randomUUID()
+        val at = createdAt.atOffset(ZoneOffset.UTC)
+        jdbc.update(
+            """
+            insert into app_user (id, email, digest_enabled, reminder_enabled, mail_status, created_at, updated_at)
+            values (?, ?, true, true, 'ACTIVE', ?, ?)
+            """.trimIndent(),
+            id,
+            email,
+            at,
+            at,
+        )
+        return id
+    }
+
+    protected fun rows(table: String): Int =
+        checkNotNull(jdbc.queryForObject("select count(*) from $table", Int::class.java))
+
     protected fun createAnnouncement(
         title: String = "2027년 예비창업패키지 예비창업자 모집",
         externalId: String = UUID.randomUUID().toString(),
