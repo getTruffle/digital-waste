@@ -110,7 +110,7 @@ abstract class IntegrationTest {
         announcementId: UUID,
         conditions: ExtractedConditions,
         model: String = "test-model",
-        promptVersion: String = "v2",
+        promptVersion: String = "v4",
     ) {
         val at = DEFAULT_NOW.atOffset(ZoneOffset.UTC)
         jdbc.update(

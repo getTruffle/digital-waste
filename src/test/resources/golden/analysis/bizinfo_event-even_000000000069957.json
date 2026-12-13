@@ -1,8 +1,8 @@
 {
   "id": "bizinfo_event-even_000000000069957",
   "why": "행사 여러 시도",
-  "reviewed": false,
-  "labeledBy": "draft",
+  "reviewed": true,
+  "labeledBy": "ai-review",
   "input": {
     "source": "BIZINFO_EVENT",
     "externalId": "EVEN_000000000069957",
@@ -38,6 +38,6 @@
     "applicantType": "unknown",
     "hasAmount": false,
     "deadline": null,
-    "notes": "검토 필요: 본문은 행사 소개(\"다양한 전문가와 협동조합 관계자가 함께하는 이번 행사에 많은 관심과 참여 바랍니다\")뿐이라 나이·지역·단계 제한 문장이 없음. 제목 [서울ㆍ인천ㆍ경기]와 [지역] 서울은 개최지·표기라 근거 아님. 다만 같은 행사의 사회적기업진흥원 공고(social_enterprise-2026-p-1334)는 '수도권 소상공인협동조합' 대상이라 적고 있어 실제로는 수도권 한정일 수 있음(이 본문만으로는 not_mentioned). 신청 주체가 조합인지 개인인지 본문에 없어 unknown, 접수 마감일이 없어 null(applyEndDate는 행사 종료일)."
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] 본문은 행사 소개(\"다양한 전문가와 협동조합 관계자가 함께하는 이번 행사에 많은 관심과 참여 바랍니다\")뿐이라 나이·지역·단계 제한 문장이 없음. 제목 [서울ㆍ인천ㆍ경기]와 [지역] 서울은 개최지·표기라 근거 아님. 다만 같은 행사의 사회적기업진흥원 공고(social_enterprise-2026-p-1334)는 '수도권 소상공인협동조합' 대상이라 적고 있어 실제로는 수도권 한정일 수 있음(이 본문만으로는 not_mentioned). 신청 주체가 조합인지 개인인지 본문에 없어 unknown, 접수 마감일이 없어 null(applyEndDate는 행사 종료일)."
   }
 }

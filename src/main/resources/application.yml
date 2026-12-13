@@ -122,7 +122,8 @@ app:
       # Read only when the provider is anthropic; locally from deploy/.env, on a server from the environment.
       anthropic:
         api-key: ${ANTHROPIC_API_KEY:}
-    prompt-version: v2
+    # v4 adopted 2026-12-14: no narrowing extraction on the golden set, unlike v2.
+    prompt-version: v4
   ingestion:
     enabled: true
     sources:

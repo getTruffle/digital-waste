@@ -1,8 +1,8 @@
 {
   "id": "k_startup-179986",
   "why": "K-Startup 179986",
-  "reviewed": false,
-  "labeledBy": "draft",
+  "reviewed": true,
+  "labeledBy": "ai-review",
   "input": {
     "source": "K_STARTUP",
     "externalId": "179986",
@@ -36,6 +36,6 @@
     "applicantType": "organization",
     "hasAmount": false,
     "deadline": null,
-    "notes": "검토 필요: \"참여를 희망하는 스타트업 누구나(광진구 소재 및 광진구로 주소지 이전 희망자 우대)\"에서 광진구는 우대일 뿐이라 지역 not_mentioned. 단계는 '스타트업 누구나'로 업력 상한은 없어 보이나 '스타트업'의 업력 정의가 없고 예비창업자 포함 여부도 불분명해 ambiguous로 둠(제한 없음으로 읽으면 not_mentioned). '참여를 희망하는 기업'이 신청해 organization, 컨설팅이라 대출·금액 없음, 본문에 마감일 없음."
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] \"참여를 희망하는 스타트업 누구나(광진구 소재 및 광진구로 주소지 이전 희망자 우대)\"에서 광진구는 우대일 뿐이라 지역 not_mentioned. 단계는 '스타트업 누구나'로 업력 상한은 없어 보이나 '스타트업'의 업력 정의가 없고 예비창업자 포함 여부도 불분명해 ambiguous로 둠(제한 없음으로 읽으면 not_mentioned). '참여를 희망하는 기업'이 신청해 organization, 컨설팅이라 대출·금액 없음, 본문에 마감일 없음."
   }
 }

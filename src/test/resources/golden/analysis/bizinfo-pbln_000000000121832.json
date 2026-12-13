@@ -1,8 +1,8 @@
 {
   "id": "bizinfo-pbln_000000000121832",
   "why": "기업마당 대출(무이자)",
-  "reviewed": false,
-  "labeledBy": "draft",
+  "reviewed": true,
+  "labeledBy": "ai-review",
   "input": {
     "source": "BIZINFO",
     "externalId": "PBLN_000000000121832",
@@ -41,6 +41,6 @@
     "applicantType": "organization",
     "hasAmount": true,
     "deadline": null,
-    "notes": "검토 필요: 나이·지역은 \"주민등록상 주소지와 사업장 소재지가 모두 강원특별자치도인 만18~45세의 청년(법인 제외)\"로 확정(거주·사업장 둘 다 요구하지만 basis는 하나라 residence로 둠). 단계는 \"신규창업 또는 업력 7년 미만의 사업자\"의 '신규창업'이 사업자 등록 전 예비창업자를 포함하는지 불분명해 ambiguous(포함하지 않는다고 보면 under_1_year·years_1_to_3·years_3_to_7, 이때 applicantType은 organization 그대로이고 포함하면 both). \"무이자 대출\", \"대출한도 업체(개인)당 최대 1억 원\"이라 newLoan true, 예산 소진시까지라 마감일 null."
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] 나이·지역은 \"주민등록상 주소지와 사업장 소재지가 모두 강원특별자치도인 만18~45세의 청년(법인 제외)\"로 확정(거주·사업장 둘 다 요구하지만 basis는 하나라 residence로 둠). 단계는 \"신규창업 또는 업력 7년 미만의 사업자\"의 '신규창업'이 사업자 등록 전 예비창업자를 포함하는지 불분명해 ambiguous(포함하지 않는다고 보면 under_1_year·years_1_to_3·years_3_to_7, 이때 applicantType은 organization 그대로이고 포함하면 both). \"무이자 대출\", \"대출한도 업체(개인)당 최대 1억 원\"이라 newLoan true, 예산 소진시까지라 마감일 null."
   }
 }

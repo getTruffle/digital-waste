@@ -1,8 +1,8 @@
 {
   "id": "bizinfo-pbln_000000000128216",
   "why": "기업마당 보증부 대출",
-  "reviewed": false,
-  "labeledBy": "draft",
+  "reviewed": true,
+  "labeledBy": "ai-review",
   "input": {
     "source": "BIZINFO",
     "externalId": "PBLN_000000000128216",
@@ -35,6 +35,6 @@
     "applicantType": "organization",
     "hasAmount": true,
     "deadline": null,
-    "notes": "검토 필요: 지역 근거 \"관내 소재하는 중소기업 및 소상공인\"의 관내는 횡성군(강원)이지만 본문 문장에 시·도 이름이 없고 '강원특별자치도'는 [소관 기관] 절에만 있어 규칙상 ambiguous(사람 기준 대안: gangwon, subRegionOnly, business_location). 특례보증 \"보증한도 업체별 최대 30백만원 지원(보증비율 : 85%)\"은 보증서로 은행에서 빌리는 보증부 대출이라 newLoan true. 예산 소진시까지라 마감일 null."
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] 지역 근거 \"관내 소재하는 중소기업 및 소상공인\"의 관내는 횡성군(강원)이지만 본문 문장에 시·도 이름이 없고 '강원특별자치도'는 [소관 기관] 절에만 있어 규칙상 ambiguous(사람 기준 대안: gangwon, subRegionOnly, business_location). 특례보증 \"보증한도 업체별 최대 30백만원 지원(보증비율 : 85%)\"은 보증서로 은행에서 빌리는 보증부 대출이라 newLoan true. 예산 소진시까지라 마감일 null."
   }
 }

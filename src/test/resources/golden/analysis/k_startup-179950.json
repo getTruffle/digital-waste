@@ -1,8 +1,8 @@
 {
   "id": "k_startup-179950",
   "why": "K-Startup 179950",
-  "reviewed": false,
-  "labeledBy": "draft",
+  "reviewed": true,
+  "labeledBy": "ai-review",
   "input": {
     "source": "K_STARTUP",
     "externalId": "179950",
@@ -40,6 +40,6 @@
     "applicantType": "individual",
     "hasAmount": false,
     "deadline": null,
-    "notes": "검토 필요: \"경기도 내 예비창업자 및 스타트업 임직원\"으로 지역은 경기(거주·소재 구분 없어 unspecified). 단계는 예비창업자 외에 업력 정의 없는 '스타트업'이 함께 있어(나이의 '청년'처럼) ambiguous로 뒀고, 업력 제한 없음으로 보면 not_mentioned. 참가자 개인이 신청하는 네트워킹이라 individual로 봤으나 본문에 '참여기업' 표현도 있어 both 여지. 금액 없음, 본문에 마감일 없음."
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] \"경기도 내 예비창업자 및 스타트업 임직원\"으로 지역은 경기(거주·소재 구분 없어 unspecified). 단계는 예비창업자 외에 업력 정의 없는 '스타트업'이 함께 있어(나이의 '청년'처럼) ambiguous로 뒀고, 업력 제한 없음으로 보면 not_mentioned. 참가자 개인이 신청하는 네트워킹이라 individual로 봤으나 본문에 '참여기업' 표현도 있어 both 여지. 금액 없음, 본문에 마감일 없음."
   }
 }

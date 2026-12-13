@@ -1,8 +1,8 @@
 {
   "id": "kosaf_scholarship-db39b09e",
   "why": "고등학생 장학금",
-  "reviewed": false,
-  "labeledBy": "draft",
+  "reviewed": true,
+  "labeledBy": "ai-review",
   "input": {
     "source": "KOSAF_SCHOLARSHIP",
     "externalId": "h:서울특별시 양천구청|일반장학금",
@@ -40,6 +40,6 @@
     "applicantType": "individual",
     "hasAmount": true,
     "deadline": null,
-    "notes": "검토 필요: [지역 거주] \"공고일 기준 양천구 관내에 1년 이상 거주하고 있는 고등학생(주민등록 기준)\"은 사람이 보면 서울 양천구 거주(seoul, subRegionOnly, residence)지만 본문 어디에도 '서울'이 없어(기관명에만 있음) v2 규칙상 ambiguous. 나이 조건 없음(고등학생은 학교급), 장학금이라 단계 not_mentioned, \"60만원\" 금액 있음, 본문에 마감일 없음."
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] [지역 거주] \"공고일 기준 양천구 관내에 1년 이상 거주하고 있는 고등학생(주민등록 기준)\"은 사람이 보면 서울 양천구 거주(seoul, subRegionOnly, residence)지만 본문 어디에도 '서울'이 없어(기관명에만 있음) v2 규칙상 ambiguous. 나이 조건 없음(고등학생은 학교급), 장학금이라 단계 not_mentioned, \"60만원\" 금액 있음, 본문에 마감일 없음."
   }
 }

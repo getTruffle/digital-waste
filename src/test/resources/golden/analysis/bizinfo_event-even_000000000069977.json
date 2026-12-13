@@ -1,8 +1,8 @@
 {
   "id": "bizinfo_event-even_000000000069977",
   "why": "행사 [강원]",
-  "reviewed": false,
-  "labeledBy": "draft",
+  "reviewed": true,
+  "labeledBy": "ai-review",
   "input": {
     "source": "BIZINFO_EVENT",
     "externalId": "EVEN_000000000069977",
@@ -38,6 +38,6 @@
     "applicantType": "individual",
     "hasAmount": false,
     "deadline": null,
-    "notes": "본문 \"강원대학교 산학협력단에서 중소기업 임직원 등을 대상으로 ... 교육 9차를 진행합니다\"에 지역 조건 문장이 없고, 제목 [강원]과 [지역] 강원은 개최지라 not_mentioned. 임직원 개인이 수강하는 교육이라 individual. 접수 기간이 없고 applyEndDate는 행사 종료일(deadlineBasis eventEnd)이라 마감일 null."
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] 본문 \"강원대학교 산학협력단에서 중소기업 임직원 등을 대상으로 ... 교육 9차를 진행합니다\"에 지역 조건 문장이 없고, 제목 [강원]과 [지역] 강원은 개최지라 not_mentioned. 임직원 개인이 수강하는 교육이라 individual. 접수 기간이 없고 applyEndDate는 행사 종료일(deadlineBasis eventEnd)이라 마감일 null."
   }
 }

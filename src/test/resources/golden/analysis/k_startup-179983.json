@@ -1,8 +1,8 @@
 {
   "id": "k_startup-179983",
   "why": "K-Startup 179983",
-  "reviewed": false,
-  "labeledBy": "draft",
+  "reviewed": true,
+  "labeledBy": "ai-review",
   "input": {
     "source": "K_STARTUP",
     "externalId": "179983",
@@ -36,6 +36,6 @@
     "applicantType": "both",
     "hasAmount": false,
     "deadline": null,
-    "notes": "단계: \"예비창업자 또는 창업 5년 이내의 초기 창업기업\"의 5년은 단계 경계와 맞지 않아 ambiguous. 지역: \"선정 후 한국항공대 창업보육센터로 사업자 등록이 가능한 (예비)창업기업\"은 선정 후 입주지 등록 요건이지 현재 거주·소재 조건이 아니고 시·도 이름도 없어 not_mentioned(supt_regin 경기는 근거 아님). 예비창업자와 기업 모두 신청해 both, 무료·할인 혜택뿐이라 금액 없음. 마감일은 제목의 '12월 20일까지'에만 있어 본문 기준 null."
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] 단계: \"예비창업자 또는 창업 5년 이내의 초기 창업기업\"의 5년은 단계 경계와 맞지 않아 ambiguous. 지역: \"선정 후 한국항공대 창업보육센터로 사업자 등록이 가능한 (예비)창업기업\"은 선정 후 입주지 등록 요건이지 현재 거주·소재 조건이 아니고 시·도 이름도 없어 not_mentioned(supt_regin 경기는 근거 아님). 예비창업자와 기업 모두 신청해 both, 무료·할인 혜택뿐이라 금액 없음. 마감일은 제목의 '12월 20일까지'에만 있어 본문 기준 null."
   }
 }

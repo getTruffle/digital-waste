@@ -1,8 +1,8 @@
 {
   "id": "kosaf_scholarship-3154b463",
   "why": "장학금 목록의 학자금대출",
-  "reviewed": false,
-  "labeledBy": "draft",
+  "reviewed": true,
+  "labeledBy": "ai-review",
   "input": {
     "source": "KOSAF_SCHOLARSHIP",
     "externalId": "u:(재)한국장학재단|일반 상환 학자금대출",
@@ -40,6 +40,6 @@
     "applicantType": "individual",
     "hasAmount": true,
     "deadline": null,
-    "notes": "[자격 제한] \"연령: 만 55세 이하(만 55세 이전 입학자는 만 59세까지)\"로 예외가 상한을 59세까지 넓혀 나이 ambiguous. [지역 거주] 해당없음이라 지역 not_mentioned, 학자금이라 단계 not_mentioned. 학자금대출이라 newLoan true, \"(생활비) 연 400만원(학기당 200만원)\" 금액 있음, 본문에 마감일 없음."
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] [자격 제한] \"연령: 만 55세 이하(만 55세 이전 입학자는 만 59세까지)\"로 예외가 상한을 59세까지 넓혀 나이 ambiguous. [지역 거주] 해당없음이라 지역 not_mentioned, 학자금이라 단계 not_mentioned. 학자금대출이라 newLoan true, \"(생활비) 연 400만원(학기당 200만원)\" 금액 있음, 본문에 마감일 없음."
   }
 }

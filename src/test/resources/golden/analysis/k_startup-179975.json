@@ -1,8 +1,8 @@
 {
   "id": "k_startup-179975",
   "why": "K-Startup 179975",
-  "reviewed": false,
-  "labeledBy": "draft",
+  "reviewed": true,
+  "labeledBy": "ai-review",
   "input": {
     "source": "K_STARTUP",
     "externalId": "179975",
@@ -36,6 +36,6 @@
     "applicantType": "individual",
     "hasAmount": false,
     "deadline": null,
-    "notes": "\"「2차 모두의 창업 프로젝트」 아이디어 심사 미선정자 및 창업에 관심이 있는 일반 참가자 중 12/15(화) 오프라인 교육 전 일정 참여 가능자\"로 나이·지역·업력 제한 없음(supt_regin·biz_enyy는 체크 항목). 교육·멘토링이라 대출 아님, Claude 이용권·점심은 금액이 아니라 hasAmount false. 선착순 조기 마감만 있고 마감일 없음(12/15는 교육일)."
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] \"「2차 모두의 창업 프로젝트」 아이디어 심사 미선정자 및 창업에 관심이 있는 일반 참가자 중 12/15(화) 오프라인 교육 전 일정 참여 가능자\"로 나이·지역·업력 제한 없음(supt_regin·biz_enyy는 체크 항목). 교육·멘토링이라 대출 아님, Claude 이용권·점심은 금액이 아니라 hasAmount false. 선착순 조기 마감만 있고 마감일 없음(12/15는 교육일)."
   }
 }

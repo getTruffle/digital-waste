@@ -1,8 +1,8 @@
 {
   "id": "bizinfo_event-even_000000000069102",
   "why": "행사 [비수도권]",
-  "reviewed": false,
-  "labeledBy": "draft",
+  "reviewed": true,
+  "labeledBy": "ai-review",
   "input": {
     "source": "BIZINFO_EVENT",
     "externalId": "EVEN_000000000069102",
@@ -38,6 +38,6 @@
     "applicantType": "individual",
     "hasAmount": false,
     "deadline": null,
-    "notes": "검토 필요: 본문은 \"중소ㆍ중견기업 재직자의 직무 생산성 향상과 디지털 격차 해소를 위해 ... 맞춤 훈련을 제공합니다\"뿐이고 지역 조건 문장이 없음. 제목 [비수도권]은 v2 규칙상 지역 자격이 아니고 [지역] 전국은 구조화 값이라 not_mentioned로 뒀으나, [비수도권]이 실제로 비수도권 기업 재직자 한정이면 권역 표기라 ambiguous가 맞음. 재직자 교육생 모집이라 individual로 봄(회사가 신청하는 구조일 수 있음). [접수 기간] 상시 접수라 마감일 null(applyEndDate 2026-12-31은 행사 종료일)."
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] 본문은 \"중소ㆍ중견기업 재직자의 직무 생산성 향상과 디지털 격차 해소를 위해 ... 맞춤 훈련을 제공합니다\"뿐이고 지역 조건 문장이 없음. 제목 [비수도권]은 v2 규칙상 지역 자격이 아니고 [지역] 전국은 구조화 값이라 not_mentioned로 뒀으나, [비수도권]이 실제로 비수도권 기업 재직자 한정이면 권역 표기라 ambiguous가 맞음. 재직자 교육생 모집이라 individual로 봄(회사가 신청하는 구조일 수 있음). [접수 기간] 상시 접수라 마감일 null(applyEndDate 2026-12-31은 행사 종료일)."
   }
 }
