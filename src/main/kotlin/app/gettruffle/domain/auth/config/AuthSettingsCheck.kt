@@ -14,7 +14,7 @@ class AuthSettingsCheck(
     init {
         val mailHost = environment.getProperty("spring.mail.host", "localhost")
         val developerRun = environment.acceptsProfiles(Profiles.of("local", "test"))
-        require(!properties.magicLink.logLinks || (developerRun && mailHost in LOOPBACK)) {
+        require(!properties.magicLink.logLinks || (developerRun && (mailHost.isBlank() || mailHost in LOOPBACK))) {
             "app.auth.magic-link.log-links is only for local runs against a local mail server"
         }
         val versions = properties.consentVersions

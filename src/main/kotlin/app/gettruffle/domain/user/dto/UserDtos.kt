@@ -50,6 +50,11 @@ enum class ConsentType {
 
     @JsonValue
     fun json(): String = name.lowercase()
+
+    companion object {
+        // What every sign-up needs; an optional consent added later stays out of this set.
+        val REQUIRED = setOf(AGE_14_PLUS, TERMS, PRIVACY)
+    }
 }
 
 enum class ActivityType {

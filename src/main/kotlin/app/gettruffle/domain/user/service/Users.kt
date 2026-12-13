@@ -26,6 +26,8 @@ import org.slf4j.LoggerFactory
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionSynchronization
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Clock
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -55,7 +57,7 @@ class Users(
         grants: List<ConsentGrant>,
     ): MeResponse {
         require(
-            grants.map { it.type }.toSet() == ConsentType.entries.toSet(),
+            grants.map { it.type }.toSet() == ConsentType.REQUIRED,
         ) { "Every required consent is needed to sign up" }
         val now = clock.instant()
         val user = users.save(AppUser(email))
@@ -116,11 +118,17 @@ class Users(
         val now = clock.instant()
         withdrawals.save(WithdrawalLog(user.id, now))
         activities.save(ActivityEvent(ActivityType.WITHDRAW, countedAt(now)))
-        // A record outside the database too: a restore that also rolls back withdrawal_log can still be cleaned.
-        log.info("User withdrawn: userId={}", user.id)
+        // A record outside the database too, written only once the deletion is committed: a restore that also rolls
+        // back withdrawal_log can still be cleaned, and a rolled-back withdrawal never shows up as one.
+        val userId = user.id
+        TransactionSynchronizationManager.registerSynchronization(
+            object : TransactionSynchronization {
+                override fun afterCommit() = log.info("User withdrawn: userId={}", userId)
+            },
+        )
     }
 
-    // Counts only need the hour; an exact time could be matched with an id's UUIDv7 timestamp or the withdrawal log.
+    // Counts only need the hour, so the event time is stored no finer (the row id and audit columns stay exact).
     private fun countedAt(now: Instant): Instant = now.truncatedTo(ChronoUnit.HOURS)
 
     private fun find(userId: UUID): AppUser =
