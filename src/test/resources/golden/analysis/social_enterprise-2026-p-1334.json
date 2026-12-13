@@ -1,8 +1,8 @@
 {
   "id": "social_enterprise-2026-p-1334",
   "why": "사회적기업 행사",
-  "reviewed": false,
-  "labeledBy": "draft",
+  "reviewed": true,
+  "labeledBy": "ai-review",
   "input": {
     "source": "SOCIAL_ENTERPRISE",
     "externalId": "2026-P-1334",
@@ -36,6 +36,6 @@
     "applicantType": "both",
     "hasAmount": false,
     "deadline": null,
-    "notes": "\"대상: 수도권 소상공인협동조합 및 관계자\"로 지역이 권역(수도권)으로만 적혀 ambiguous([지원 지역] 전국은 표기 지역, 장소 '서울특별시 영등포구 영중로 15'는 개최지). 조합과 관계자 개인이 함께 대상이라 both로 봄. 행사라 대출·금액 없음, \"정원이 차면 조기 마감\"뿐이라 본문 마감일 null(행사일 2026-12-18, applyEndDate 2026-12-17은 구조화 값)."
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] \"대상: 수도권 소상공인협동조합 및 관계자\"로 지역이 권역(수도권)으로만 적혀 ambiguous([지원 지역] 전국은 표기 지역, 장소 '서울특별시 영등포구 영중로 15'는 개최지). 조합과 관계자 개인이 함께 대상이라 both로 봄. 행사라 대출·금액 없음, \"정원이 차면 조기 마감\"뿐이라 본문 마감일 null(행사일 2026-12-18, applyEndDate 2026-12-17은 구조화 값)."
   }
 }

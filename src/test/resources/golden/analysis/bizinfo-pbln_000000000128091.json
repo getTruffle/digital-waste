@@ -1,8 +1,8 @@
 {
   "id": "bizinfo-pbln_000000000128091",
   "why": "기업마당 R&D",
-  "reviewed": false,
-  "labeledBy": "draft",
+  "reviewed": true,
+  "labeledBy": "ai-review",
   "input": {
     "source": "BIZINFO",
     "externalId": "PBLN_000000000128091",
@@ -40,6 +40,6 @@
     "applicantType": "organization",
     "hasAmount": false,
     "deadline": null,
-    "notes": "검토 필요: 지역 근거 \"창원시 관내 주사업장(본사, 공장, 연구소)을 보유한 법인기업\"은 사람이 보면 경남 창원시 사업장 소재(gyeongnam, subRegionOnly, business_location)지만 본문에 '경남/경상남도'가 없어 v2 규칙(근거에 시·도 이름 필요)상 ambiguous. 단계는 \"접수마감일 기준 창업 후 1년이상 경과\"라 1년 이상 전 구간(상한 없음), '전ㆍ후방(예비) 기업'의 '예비'는 업종 전환 예정 기업으로 읽음. 기술개발 지원이라 대출 아님, 금액·마감일은 본문에 없음."
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] 지역 근거 \"창원시 관내 주사업장(본사, 공장, 연구소)을 보유한 법인기업\"은 사람이 보면 경남 창원시 사업장 소재(gyeongnam, subRegionOnly, business_location)지만 본문에 '경남/경상남도'가 없어 v2 규칙(근거에 시·도 이름 필요)상 ambiguous. 단계는 \"접수마감일 기준 창업 후 1년이상 경과\"라 1년 이상 전 구간(상한 없음), '전ㆍ후방(예비) 기업'의 '예비'는 업종 전환 예정 기업으로 읽음. 기술개발 지원이라 대출 아님, 금액·마감일은 본문에 없음."
   }
 }

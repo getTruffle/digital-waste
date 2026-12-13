@@ -1,8 +1,8 @@
 {
   "id": "k_startup-179952",
   "why": "K-Startup 179952",
-  "reviewed": false,
-  "labeledBy": "draft",
+  "reviewed": true,
+  "labeledBy": "ai-review",
   "input": {
     "source": "K_STARTUP",
     "externalId": "179952",
@@ -36,6 +36,6 @@
     "applicantType": "organization",
     "hasAmount": false,
     "deadline": "2026-12-18",
-    "notes": "지역: 신청자격 \"소재지 : 서울 소재 사업장 우대선발, 서울 외 사업장 조건부 참여가능\"이라 서울은 우대이고 서울 외도 조건부로 참여할 수 있어(조건 내용은 첨부 공고문) ambiguous — 우대만 있으면 not_mentioned지만 '조건부 참여'가 붙어 범위가 불분명함. 신청자는 \"상시근로자가 5인 이상인 기업(단체)\"이라 organization, 나이(biz_trgt_age는 체크 항목)·업력 제한 없음. 지원금은 '실습지원금 및 기업운영지원금', '운영지원금 전액'으로 액수가 없어 hasAmount false. 마감일은 \"모집기간 : 2026. 11. 30.(월) 15:00 ~ 12. 18.(금) 15:00\"의 끝 날짜로, 연도가 없어 시작일·applyEndDate에 맞춰 2026으로 씀."
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] 지역: 신청자격 \"소재지 : 서울 소재 사업장 우대선발, 서울 외 사업장 조건부 참여가능\"이라 서울은 우대이고 서울 외도 조건부로 참여할 수 있어(조건 내용은 첨부 공고문) ambiguous — 우대만 있으면 not_mentioned지만 '조건부 참여'가 붙어 범위가 불분명함. 신청자는 \"상시근로자가 5인 이상인 기업(단체)\"이라 organization, 나이(biz_trgt_age는 체크 항목)·업력 제한 없음. 지원금은 '실습지원금 및 기업운영지원금', '운영지원금 전액'으로 액수가 없어 hasAmount false. 마감일은 \"모집기간 : 2026. 11. 30.(월) 15:00 ~ 12. 18.(금) 15:00\"의 끝 날짜로, 연도가 없어 시작일·applyEndDate에 맞춰 2026으로 씀."
   }
 }

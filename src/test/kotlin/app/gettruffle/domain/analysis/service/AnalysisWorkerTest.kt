@@ -52,7 +52,7 @@ class AnalysisWorkerTest : IntegrationTest() {
 
         val row = analysis(id)
         assertEquals("SUCCEEDED", row["status"])
-        assertEquals("v2", row["prompt_version"])
+        assertEquals(properties.promptVersion, row["prompt_version"])
         assertEquals(FakeLanguageModel.MODEL, row["model"])
         assertEquals(1200, row["input_tokens"])
         assertEquals(300, row["output_tokens"])
@@ -78,9 +78,14 @@ class AnalysisWorkerTest : IntegrationTest() {
         val request = fakeModel.requests().single()
         val expected = AnalysisInputs.build(originals.find(listOf(id)).single(), properties.maxInputChars, json).text
         assertEquals(expected, request.input)
-        assertEquals(ClassPathResource("prompts/analysis/v2.md").getContentAsString(Charsets.UTF_8), request.system)
         assertEquals(
-            ClassPathResource("prompts/analysis/v2.schema.json").getContentAsString(Charsets.UTF_8),
+            ClassPathResource("prompts/analysis/${properties.promptVersion}.md").getContentAsString(Charsets.UTF_8),
+            request.system,
+        )
+        assertEquals(
+            ClassPathResource(
+                "prompts/analysis/${properties.promptVersion}.schema.json",
+            ).getContentAsString(Charsets.UTF_8),
             request.outputSchema,
         )
     }
@@ -158,7 +163,7 @@ class AnalysisWorkerTest : IntegrationTest() {
     fun `lease가 지난 실행은 다시 점유하고 마지막 시도였으면 FAILED로 끝낸다`() {
         val resumed = createAnnouncement(bodyText = ANALYSIS_BODY)
         val exhausted = createAnnouncement(bodyText = ANALYSIS_BODY)
-        queue.enqueue("v2")
+        queue.enqueue(properties.promptVersion)
         markRunning(resumed, attempts = 1)
         markRunning(exhausted, attempts = properties.maxAttempts)
 
@@ -189,7 +194,7 @@ class AnalysisWorkerTest : IntegrationTest() {
             )
         assertEquals(3, rows.size)
         assertTrue(rows.all { it["status"] == "SUCCEEDED" })
-        assertEquals(setOf("v2", "v99"), rows.map { it["prompt_version"] }.toSet())
+        assertEquals(setOf(properties.promptVersion, "v99"), rows.map { it["prompt_version"] }.toSet())
     }
 
     @Test

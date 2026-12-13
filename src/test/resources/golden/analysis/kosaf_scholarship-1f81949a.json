@@ -1,8 +1,8 @@
 {
   "id": "kosaf_scholarship-1f81949a",
   "why": "장학금 지역 거주 조건",
-  "reviewed": false,
-  "labeledBy": "draft",
+  "reviewed": true,
+  "labeledBy": "ai-review",
   "input": {
     "source": "KOSAF_SCHOLARSHIP",
     "externalId": "u:광주남구장학회|행복나눔 장학생",
@@ -40,6 +40,6 @@
     "applicantType": "individual",
     "hasAmount": true,
     "deadline": null,
-    "notes": "검토 필요: [지역 거주] \"공고일 기준 본인이나 그 보호자가 전남광주통합특별시 남구에 주민등록상 1년 이상 주소를 두고 있는 사람\"은 시·군·구 제한이고, 보호자 주소로도 자격이 돼 본인 거주지가 다른 학생도 신청할 수 있으므로(대체 경로) ambiguous로 둠 — 보호자 경로를 같은 거주 조건으로 보면 jeonnam_gwangju, subRegionOnly, residence. 나이 조건 없음(학년만), 장학금이라 단계 not_mentioned, \"1인당 100만원\" 금액 있음, 본문에 마감일 없음."
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] [지역 거주] \"공고일 기준 본인이나 그 보호자가 전남광주통합특별시 남구에 주민등록상 1년 이상 주소를 두고 있는 사람\"은 시·군·구 제한이고, 보호자 주소로도 자격이 돼 본인 거주지가 다른 학생도 신청할 수 있으므로(대체 경로) ambiguous로 둠 — 보호자 경로를 같은 거주 조건으로 보면 jeonnam_gwangju, subRegionOnly, residence. 나이 조건 없음(학년만), 장학금이라 단계 not_mentioned, \"1인당 100만원\" 금액 있음, 본문에 마감일 없음."
   }
 }

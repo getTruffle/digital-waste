@@ -1,8 +1,8 @@
 {
   "id": "gov24-135200005045",
   "why": "보조금24 상담(나이 0~120)",
-  "reviewed": false,
-  "labeledBy": "draft",
+  "reviewed": true,
+  "labeledBy": "ai-review",
   "input": {
     "source": "GOV24",
     "externalId": "135200005045",
@@ -71,6 +71,6 @@
     "applicantType": "individual",
     "hasAmount": true,
     "deadline": null,
-    "notes": "본문에 \"나이 및 소득 기준은 없음\"이 명시돼 나이 not_mentioned(JA0110 0·JA0111 120도 제한 없음), 지역·창업 제한 없는 복지 서비스. 심리상담 바우처라 대출 아님, 바우처 단가 \"1급 제공 인력 8만 원, 2급 제공 인력 7만 원\"이 있어 hasAmount true. 상시신청이라 마감일 null."
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] 본문에 \"나이 및 소득 기준은 없음\"이 명시돼 나이 not_mentioned(JA0110 0·JA0111 120도 제한 없음), 지역·창업 제한 없는 복지 서비스. 심리상담 바우처라 대출 아님, 바우처 단가 \"1급 제공 인력 8만 원, 2급 제공 인력 7만 원\"이 있어 hasAmount true. 상시신청이라 마감일 null."
   }
 }

@@ -8,7 +8,7 @@ data class AnalysisProperties(
     val profile: Profile = Profile(),
     val worker: Worker = Worker(),
     val model: Model = Model(),
-    val promptVersion: String = "v2",
+    val promptVersion: String = "v4",
     val maxInputChars: Int = 20_000,
     // Thinking models spend part of this on reasoning before the JSON, so it is far above the answer's own size.
     val maxOutputTokens: Int = 8_000,

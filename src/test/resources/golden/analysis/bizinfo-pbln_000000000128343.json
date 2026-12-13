@@ -1,8 +1,8 @@
 {
   "id": "bizinfo-pbln_000000000128343",
   "why": "기업마당 대출 아님(평가 지원)",
-  "reviewed": false,
-  "labeledBy": "draft",
+  "reviewed": true,
+  "labeledBy": "ai-review",
   "input": {
     "source": "BIZINFO",
     "externalId": "PBLN_000000000128343",
@@ -35,6 +35,6 @@
     "applicantType": "organization",
     "hasAmount": false,
     "deadline": null,
-    "notes": "검토 필요: \"IP담보대출 신청기업을 위해 ... 지식재산 가치평가 비용의 50% 지원\"이라 지원 자체는 평가비 보조로 보고 newLoan false로 뒀지만, IP담보대출을 받으려는 기업만 쓰는 지원이라 true나 null로 볼 여지가 있음. 대상 \"국내 등록된 사업자(개인사업자 및 법인사업자)\"로 지역·업력 제한 없음(중견기업 '3년 이내'는 중견기업 전환 후 기간이라 others). 금액은 비율(50%)뿐이고 '3,000억원'은 제외 기준이라 hasAmount false, 예산 소진시까지라 마감일 null."
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] \"IP담보대출 신청기업을 위해 ... 지식재산 가치평가 비용의 50% 지원\"이라 지원 자체는 평가비 보조로 보고 newLoan false로 뒀지만, IP담보대출을 받으려는 기업만 쓰는 지원이라 true나 null로 볼 여지가 있음. 대상 \"국내 등록된 사업자(개인사업자 및 법인사업자)\"로 지역·업력 제한 없음(중견기업 '3년 이내'는 중견기업 전환 후 기간이라 others). 금액은 비율(50%)뿐이고 '3,000억원'은 제외 기준이라 hasAmount false, 예산 소진시까지라 마감일 null."
   }
 }
