@@ -1,14 +1,20 @@
 package app.gettruffle.domain.analysis.service
 
+import app.gettruffle.domain.analysis.config.AnalysisProperties
+import app.gettruffle.domain.analysis.dto.ProfileRun
+import app.gettruffle.domain.announcement.service.AnnouncementProfiles
 import app.gettruffle.domain.announcement.service.AnnouncementUpserts
+import app.gettruffle.global.error.ErrorAlerts
 import app.gettruffle.support.IntegrationTest
 import app.gettruffle.support.gov24Batch
 import app.gettruffle.support.kStartupBatch
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.get
+import java.time.Duration
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class ProfileRefreshTest : IntegrationTest() {
     @Autowired
@@ -17,13 +23,25 @@ class ProfileRefreshTest : IntegrationTest() {
     @Autowired
     private lateinit var upserts: AnnouncementUpserts
 
+    @Autowired
+    private lateinit var profiles: AnnouncementProfiles
+
+    @Autowired
+    private lateinit var rules: RuleProfileBuilder
+
+    @Autowired
+    private lateinit var errorAlerts: ErrorAlerts
+
+    // A type no other test reports, so the hourly alert throttle shared across tests never hides it.
+    private class MappingBroke : RuntimeException()
+
     @Test
     fun `공통 서식본이 없는 공고를 원본에서 만들고 다시 돌리면 만들 것이 없다`() {
         val drafts = kStartupBatch("kstartup/announcements-open-all.json").drafts.take(5) + gov24Batch().drafts.take(5)
         drafts.forEach { upserts.upsert(it) }
 
-        assertEquals(10, refresh.runOnce())
-        assertEquals(0, refresh.runOnce())
+        assertEquals(ProfileRun(built = 10, failed = 0), refresh.runOnce())
+        assertEquals(ProfileRun(built = 0, failed = 0), refresh.runOnce())
 
         assertEquals(10, count("select count(*) from announcement_profile"))
         assertEquals(
@@ -45,7 +63,7 @@ class ProfileRefreshTest : IntegrationTest() {
 
         upserts.upsert(drafts.first().copy(bodyText = drafts.first().bodyText + "\n\n[우대 사항]\n청년 우대"))
 
-        assertEquals(1, refresh.runOnce())
+        assertEquals(ProfileRun(built = 1, failed = 0), refresh.runOnce())
         val sections =
             jdbc.queryForObject(
                 """
@@ -56,6 +74,25 @@ class ProfileRefreshTest : IntegrationTest() {
                 drafts.first().externalId,
             )
         assertEquals(true, sections?.contains("청년 우대"))
+    }
+
+    @Test
+    fun `만들지 못한 공고는 건너뛰고 다음 묶음까지 만들며 실패는 다음 실행에 다시 시도하고 한 번만 알린다`() {
+        val ids = (1..5).map { createAnnouncement(firstSeenAt = clock.instant().minus(Duration.ofMinutes(10L - it))) }
+        // The two earliest fill the first batch, which used to stop the run with nothing built.
+        val broken = ids.take(2).toSet()
+        val builder = ProfileBuilder { input -> if (input.id in broken) throw MappingBroke() else rules.build(input) }
+        val small = AnalysisProperties(AnalysisProperties.Profile(batchSize = 2, maxBatches = 10))
+        val skipping = ProfileRefresh(profiles, small, builder, errorAlerts)
+
+        assertEquals(ProfileRun(built = 3, failed = 2), skipping.runOnce())
+        assertEquals(3, count("select count(*) from announcement_profile"))
+        clock.advance(Duration.ofMinutes(5))
+        assertEquals(ProfileRun(built = 0, failed = 2), skipping.runOnce())
+
+        val alert = mailer.sentTo("ops@gettruffle.app").single()
+        assertTrue("MappingBroke" in alert.subject)
+        assertTrue("공통 서식본 생성 (2건 실패)" in alert.text)
     }
 
     @Test

@@ -2,6 +2,7 @@ package app.gettruffle.domain.announcement.dto
 
 import com.fasterxml.jackson.annotation.JsonCreator
 import com.fasterxml.jackson.annotation.JsonValue
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -104,6 +105,28 @@ data class Section(
     val key: SectionKey,
     val label: String,
     val text: String,
+)
+
+// Where the next batch of announcements awaiting a copy starts, in first-seen order.
+data class ProfileCursor(
+    val firstSeenAt: Instant,
+    val id: UUID,
+) {
+    companion object {
+        val START = ProfileCursor(Instant.EPOCH, UUID(0, 0))
+    }
+}
+
+data class ProfileBatch(
+    val inputs: List<ProfileInput>,
+    val next: ProfileCursor?,
+)
+
+// Announcements still without a current copy some time after their content last changed.
+data class ProfileBacklog(
+    val count: Long,
+    val oldestChangedAt: Instant?,
+    val sampleIds: List<UUID>,
 )
 
 // The original fields analysis reads to build a profile.

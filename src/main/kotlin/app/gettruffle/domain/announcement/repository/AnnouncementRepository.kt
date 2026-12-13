@@ -22,6 +22,13 @@ private const val PROFILE_FILTER = """
     and (:filterRegions = false or array_intersects(p.regions, :regions) or array_length(p.regions) = 0)
 """
 
+private const val WITHOUT_CURRENT_PROFILE = """
+    not exists (
+        select 1 from AnnouncementProfile p
+        where p.announcementId = a.id and p.contentHash = a.contentHash and p.profileVersion = :profileVersion
+    )
+"""
+
 interface AnnouncementRepository : JpaRepository<Announcement, UUID> {
     @Query("select a from Announcement a $PROFILE_JOIN where $PROFILE_FILTER order by a.firstSeenAt desc, a.id desc")
     fun findLatest(
@@ -90,21 +97,35 @@ interface AnnouncementRepository : JpaRepository<Announcement, UUID> {
         pageable: Pageable,
     ): Page<Announcement>
 
-    // Announcements whose common-format copy is missing or was built from other content or an older mapping.
+    // Announcements whose common-format copy is missing or was built from other content or an older mapping, after
+    // a keyset cursor so a run moves past the ones that fail.
     @Query(
         """
         select a from Announcement a
-        where not exists (
-            select 1 from AnnouncementProfile p
-            where p.announcementId = a.id and p.contentHash = a.contentHash and p.profileVersion = :profileVersion
-        )
+        where (a.firstSeenAt > :afterSeenAt or (a.firstSeenAt = :afterSeenAt and a.id > :afterId))
+          and $WITHOUT_CURRENT_PROFILE
         order by a.firstSeenAt asc, a.id asc
         """,
     )
     fun findWithoutCurrentProfile(
         profileVersion: Int,
+        afterSeenAt: Instant,
+        afterId: UUID,
         pageable: Pageable,
     ): List<Announcement>
+
+    @Query(
+        """
+        select a from Announcement a
+        where a.updatedAt < :changedBefore and $WITHOUT_CURRENT_PROFILE
+        order by a.updatedAt asc, a.id asc
+        """,
+    )
+    fun findStaleWithoutCurrentProfile(
+        profileVersion: Int,
+        changedBefore: Instant,
+        pageable: Pageable,
+    ): Page<Announcement>
 
     @Query(
         """

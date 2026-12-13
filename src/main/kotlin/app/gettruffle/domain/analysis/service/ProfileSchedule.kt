@@ -9,7 +9,12 @@ import org.springframework.stereotype.Service
 @ConditionalOnProperty(name = ["app.analysis.profile.enabled"], havingValue = "true")
 class ProfileSchedule(
     private val refresh: ProfileRefresh,
+    private val backlogCheck: ProfileBacklogCheck,
 ) {
     @Scheduled(fixedDelayString = "PT5M", initialDelayString = "PT1M")
     fun run() = refresh.runOnce()
+
+    // Starts after the first refresh has had time to rebuild everything a version bump invalidated.
+    @Scheduled(fixedDelayString = "PT30M", initialDelayString = "PT30M")
+    fun checkBacklog() = backlogCheck.run()
 }

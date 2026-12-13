@@ -2,6 +2,9 @@ package app.gettruffle.domain.announcement.service
 
 import app.gettruffle.domain.announcement.dto.AnnouncementProfileResponse
 import app.gettruffle.domain.announcement.dto.Place
+import app.gettruffle.domain.announcement.dto.ProfileBacklog
+import app.gettruffle.domain.announcement.dto.ProfileBatch
+import app.gettruffle.domain.announcement.dto.ProfileCursor
 import app.gettruffle.domain.announcement.dto.ProfileDraft
 import app.gettruffle.domain.announcement.dto.ProfileInput
 import app.gettruffle.domain.announcement.entity.Announcement
@@ -15,6 +18,7 @@ import org.springframework.transaction.annotation.Transactional
 import tools.jackson.core.type.TypeReference
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
+import java.time.Instant
 import java.util.UUID
 
 // Stores the common-format copy analysis builds; the original announcement row is never touched here.
@@ -29,8 +33,35 @@ class AnnouncementProfiles(
     fun pending(
         profileVersion: Int,
         limit: Int,
-    ): List<ProfileInput> =
-        announcements.findWithoutCurrentProfile(profileVersion, PageRequest.of(0, limit)).map { it.toProfileInput() }
+        after: ProfileCursor = ProfileCursor.START,
+    ): ProfileBatch {
+        val found =
+            announcements.findWithoutCurrentProfile(
+                profileVersion,
+                after.firstSeenAt,
+                after.id,
+                PageRequest.of(0, limit),
+            )
+        return ProfileBatch(
+            found.map { it.toProfileInput() },
+            found.lastOrNull()?.let { ProfileCursor(it.firstSeenAt, it.id) },
+        )
+    }
+
+    @Transactional(readOnly = true)
+    fun backlog(
+        profileVersion: Int,
+        changedBefore: Instant,
+        sample: Int,
+    ): ProfileBacklog {
+        val found =
+            announcements.findStaleWithoutCurrentProfile(
+                profileVersion,
+                changedBefore,
+                PageRequest.of(0, sample),
+            )
+        return ProfileBacklog(found.totalElements, found.content.firstOrNull()?.updatedAt, found.content.map { it.id })
+    }
 
     // The content hash recorded is the one the copy was built from, so a change made meanwhile is rebuilt next run.
     @Transactional

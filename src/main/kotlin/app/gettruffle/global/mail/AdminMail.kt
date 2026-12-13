@@ -5,7 +5,7 @@ import org.slf4j.LoggerFactory
 import org.springframework.mail.MailException
 import org.springframework.stereotype.Component
 
-// Operator alerts until OpsAlerts takes over (M5). Bodies carry stage, reason, counts and time only.
+// Operator alerts until OpsAlerts takes over (M5). Bodies never carry personal or request data, only public ids.
 @Component
 class AdminMail(
     private val mailer: Mailer,
