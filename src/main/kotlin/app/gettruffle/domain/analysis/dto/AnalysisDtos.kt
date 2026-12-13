@@ -1,5 +1,6 @@
 package app.gettruffle.domain.analysis.dto
 
+import app.gettruffle.domain.announcement.dto.ApplicantType
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
 import com.fasterxml.jackson.annotation.JsonValue
 import java.time.LocalDate
@@ -33,8 +34,20 @@ data class AnalysisSummary(
     val documents: List<String>,
 )
 
+// What kind of announcement it is: whether applying means new borrowing (null when unclear) and who files it.
+data class AnalysisAttributes(
+    val newLoan: Boolean?,
+    val newLoanEvidence: String?,
+    val applicantType: ApplicantType,
+) {
+    companion object {
+        val UNKNOWN = AnalysisAttributes(newLoan = null, newLoanEvidence = null, applicantType = ApplicantType.UNKNOWN)
+    }
+}
+
 data class AnalysisOutput(
     val summary: AnalysisSummary,
+    val attributes: AnalysisAttributes,
     val conditions: ExtractedConditions,
 )
 

@@ -1,7 +1,9 @@
 package app.gettruffle.domain.analysis.service
 
+import app.gettruffle.domain.analysis.dto.AnalysisAttributes
 import app.gettruffle.domain.analysis.dto.AnalysisOutput
 import app.gettruffle.domain.analysis.dto.AnalysisSummary
+import app.gettruffle.domain.announcement.dto.ApplicantType
 import app.gettruffle.domain.eligibility.dto.AgeCondition
 import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
@@ -24,9 +26,10 @@ class InvalidAnalysisOutput(
 ) : RuntimeException(problem)
 
 // Reads model output strictly: unknown enum values, out-of-range ages and malformed dates are rejected (and retried)
-// rather than guessed. Values of conditions that are not SPECIFIED are dropped.
+// rather than guessed. Values of conditions that are not SPECIFIED are dropped. The reply must be in the schema
+// version of the prompt that asked for it; version 1 has no attributes, which then read as unknown.
 object AnalysisOutputs {
-    private const val SCHEMA_VERSION = 1
+    private const val ATTRIBUTES_SINCE = 2
     private const val MAX_AGE = 100
     private const val SUMMARY_CHARS = 200
     private const val DOCUMENTS = 10
@@ -38,6 +41,7 @@ object AnalysisOutputs {
     fun parse(
         text: String,
         json: JsonMapper,
+        schemaVersion: Int,
     ): AnalysisOutput {
         val root =
             try {
@@ -47,10 +51,20 @@ object AnalysisOutputs {
             }
         if (!root.isObject) invalid("root")
         val version = root.path("schemaVersion")
-        if (!version.isIntegralNumber || version.intValue() != SCHEMA_VERSION) invalid("schemaVersion")
+        if (!version.canConvertToInt() || !version.isIntegralNumber || version.intValue() != schemaVersion) {
+            invalid("schemaVersion")
+        }
         val conditions = obj(root, "conditions")
         return AnalysisOutput(
             summary = summary(obj(root, "summary")),
+            attributes =
+                if (schemaVersion >=
+                    ATTRIBUTES_SINCE
+                ) {
+                    attributes(obj(root, "attributes"))
+                } else {
+                    AnalysisAttributes.UNKNOWN
+                },
             conditions =
                 ExtractedConditions(
                     age = age(obj(conditions, "age")),
@@ -68,6 +82,22 @@ object AnalysisOutputs {
             deadline = text(node, "deadline", SUMMARY_CHARS, "summary.deadline")?.let { date(it) },
             documents = strings(node.path("documents"), DOCUMENTS, DOCUMENT_CHARS, "summary.documents"),
         )
+
+    private fun attributes(node: JsonNode): AnalysisAttributes {
+        val newLoan = node.path("newLoan")
+        if (!newLoan.isMissingNode && !newLoan.isNull && !newLoan.isBoolean) invalid("attributes.newLoan")
+        return AnalysisAttributes(
+            newLoan = if (newLoan.isBoolean) newLoan.booleanValue() else null,
+            newLoanEvidence = text(node, "newLoanEvidence", TEXT_CHARS, "attributes.newLoanEvidence"),
+            applicantType =
+                enum(
+                    node.path("applicantType"),
+                    ApplicantType.entries,
+                    ApplicantType::json,
+                    "attributes.applicantType",
+                ),
+        )
+    }
 
     private fun age(node: JsonNode): AgeCondition {
         val status = status(node, "age")
@@ -137,7 +167,7 @@ object AnalysisOutputs {
     ): Int? {
         val value = node.path(field)
         if (value.isMissingNode || value.isNull) return null
-        if (!value.isIntegralNumber || value.intValue() !in 0..MAX_AGE) invalid("age.range")
+        if (!value.isIntegralNumber || !value.canConvertToInt() || value.intValue() !in 0..MAX_AGE) invalid("age.range")
         return value.intValue()
     }
 

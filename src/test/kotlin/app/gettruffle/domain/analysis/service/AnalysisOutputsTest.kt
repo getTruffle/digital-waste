@@ -1,6 +1,9 @@
 package app.gettruffle.domain.analysis.service
 
+import app.gettruffle.domain.analysis.client.ModelRequest
 import app.gettruffle.domain.analysis.client.StubLanguageModel
+import app.gettruffle.domain.analysis.dto.AnalysisAttributes
+import app.gettruffle.domain.announcement.dto.ApplicantType
 import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.Provenance
 import app.gettruffle.domain.eligibility.dto.Region
@@ -9,6 +12,7 @@ import app.gettruffle.support.TEST_JSON
 import app.gettruffle.support.fixture
 import org.junit.jupiter.api.Test
 import org.springframework.core.io.ClassPathResource
+import tools.jackson.databind.node.ObjectNode
 import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -16,12 +20,16 @@ import kotlin.test.assertNull
 
 class AnalysisOutputsTest {
     @Test
-    fun `정상 출력에서 요약과 조건을 읽고 모두 AI 추출로 표시한다`() {
-        val output = AnalysisOutputs.parse(fixture("llm/valid.json"), TEST_JSON)
+    fun `정상 출력에서 요약·공고 성격·조건을 읽고 모두 AI 추출로 표시한다`() {
+        val output = AnalysisOutputs.parse(fixture("llm/valid.json"), TEST_JSON, 2)
 
         assertEquals("공고일 기준 만 39세 이하 예비창업자", output.summary.target)
         assertEquals(LocalDate.parse("2026-12-31"), output.summary.deadline)
         assertEquals(listOf("사업계획서", "신분증 사본"), output.summary.documents)
+        assertEquals(
+            AnalysisAttributes(newLoan = false, newLoanEvidence = null, ApplicantType.INDIVIDUAL),
+            output.attributes,
+        )
         val age = checkNotNull(output.conditions.age)
         assertEquals(ConditionStatus.SPECIFIED, age.status)
         assertEquals(39, age.maxAge)
@@ -37,34 +45,44 @@ class AnalysisOutputsTest {
     }
 
     @Test
-    fun `깨진 JSON, 모르는 값, 뒤집힌 나이, 잘못된 날짜와 스키마 버전은 받지 않는다`() {
+    fun `v1 출력도 읽고 공고 성격은 모름으로 둔다`() {
+        val output = AnalysisOutputs.parse(fixture("llm/valid-v1.json"), TEST_JSON, 1)
+
+        assertEquals(AnalysisAttributes.UNKNOWN, output.attributes)
+        assertEquals(39, output.conditions.age?.maxAge)
+    }
+
+    @Test
+    fun `깨진 JSON, 다른 스키마 버전, 모르는 값, 뒤집힌 나이, 잘못된 날짜는 받지 않는다`() {
+        val valid = fixture("llm/valid.json")
         val cases =
             mapOf(
                 fixture("llm/broken.json") to "json",
+                fixture("llm/valid-v1.json") to "schemaVersion",
                 fixture("llm/unknown-enum.json") to "region.regions",
                 fixture("llm/range-error.json") to "age.range",
-                fixture("llm/valid.json").replace("\"2026-12-31\"", "\"2026-13-40\"") to "summary.deadline",
-                fixture("llm/valid.json").replace("\"schemaVersion\": 1", "\"schemaVersion\": 2") to "schemaVersion",
-                fixture("llm/valid.json").replace("\"maxAge\": 39", "\"maxAge\": 140") to "age.range",
-                fixture("llm/valid.json").replace("\"not_mentioned\"", "\"NOT_MENTIONED\"") to "region.status",
+                valid.replace("\"2026-12-31\"", "\"2026-13-40\"") to "summary.deadline",
+                valid.replace("\"maxAge\": 39", "\"maxAge\": 140") to "age.range",
+                valid.replace("\"maxAge\": 39", "\"maxAge\": 99999999999") to "age.range",
+                valid.replace("\"not_mentioned\"", "\"NOT_MENTIONED\"") to "region.status",
+                valid.replace("\"individual\"", "\"person\"") to "attributes.applicantType",
+                valid.replace("\"newLoan\": false", "\"newLoan\": \"no\"") to "attributes.newLoan",
             )
 
         cases.forEach { (text, problem) ->
             assertEquals(
                 problem,
-                assertFailsWith<InvalidAnalysisOutput> { AnalysisOutputs.parse(text, TEST_JSON) }.problem,
+                assertFailsWith<InvalidAnalysisOutput> { AnalysisOutputs.parse(text, TEST_JSON, 2) }.problem,
             )
         }
     }
 
     @Test
     fun `지정이 아닌 조건에 붙은 값은 버린다`() {
-        val text =
-            fixture(
-                "llm/valid.json",
-            ).replace("\"status\": \"specified\", \"minAge\"", "\"status\": \"ambiguous\", \"minAge\"")
+        val tree = TEST_JSON.readTree(fixture("llm/valid.json")) as ObjectNode
+        (tree.path("conditions").path("age") as ObjectNode).put("status", "ambiguous")
 
-        val age = checkNotNull(AnalysisOutputs.parse(text, TEST_JSON).conditions.age)
+        val age = checkNotNull(AnalysisOutputs.parse(tree.toString(), TEST_JSON, 2).conditions.age)
 
         assertEquals(ConditionStatus.AMBIGUOUS, age.status)
         assertNull(age.maxAge)
@@ -72,49 +90,67 @@ class AnalysisOutputsTest {
     }
 
     @Test
-    fun `스텁 모델의 출력도 v1 스키마를 통과하고 모든 조건이 모호하다`() {
-        val output = AnalysisOutputs.parse(StubLanguageModel.OUTPUT, TEST_JSON)
+    fun `스텁 모델은 요청한 스키마 버전으로 답하고 모든 조건이 모호하다`() {
+        listOf(1, 2).forEach { version ->
+            val request = ModelRequest("", "", schema("v$version"), 100)
 
-        assertEquals(ConditionStatus.AMBIGUOUS, output.conditions.age?.status)
-        assertEquals(ConditionStatus.AMBIGUOUS, output.conditions.region?.status)
-        assertEquals(ConditionStatus.AMBIGUOUS, output.conditions.stage?.status)
-        assertNull(output.summary.target)
+            val output = AnalysisOutputs.parse(StubLanguageModel().complete(request).text, TEST_JSON, version)
+
+            assertEquals(ConditionStatus.AMBIGUOUS, output.conditions.age?.status)
+            assertEquals(ConditionStatus.AMBIGUOUS, output.conditions.region?.status)
+            assertEquals(ConditionStatus.AMBIGUOUS, output.conditions.stage?.status)
+            assertEquals(AnalysisAttributes.UNKNOWN, output.attributes)
+            assertNull(output.summary.target)
+        }
     }
 
     @Test
-    fun `프롬프트 v1 스키마의 지역·창업 단계 값은 판정 어휘와 같다`() {
-        val schema =
-            TEST_JSON.readTree(
-                ClassPathResource("prompts/analysis/v1.schema.json").getContentAsString(Charsets.UTF_8),
+    fun `프롬프트 스키마의 지역·창업 단계·신청 주체 값은 어휘와 같다`() {
+        listOf("v1", "v2").forEach { version ->
+            val conditions =
+                TEST_JSON
+                    .readTree(
+                        schema(version),
+                    ).path("properties")
+                    .path("conditions")
+                    .path("properties")
+
+            assertEquals(
+                Region.entries.map {
+                    it.json()
+                },
+                enumOf(
+                    conditions
+                        .path("region")
+                        .path("properties")
+                        .path("regions")
+                        .path("items"),
+                ),
             )
-        val conditions = schema.path("properties").path("conditions").path("properties")
-
-        val regions =
-            conditions
-                .path(
-                    "region",
-                ).path("properties")
-                .path("regions")
-                .path("items")
-                .path("enum")
-                .toList()
-                .map {
-                    it.asString()
-                }
-        val stages =
-            conditions
-                .path(
-                    "stage",
-                ).path("properties")
-                .path("allowed")
-                .path("items")
-                .path("enum")
-                .toList()
-                .map {
-                    it.asString()
-                }
-
-        assertEquals(Region.entries.map { it.json() }, regions)
-        assertEquals(StartupStage.entries.map { it.json() }, stages)
+            assertEquals(
+                StartupStage.entries.map {
+                    it.json()
+                },
+                enumOf(
+                    conditions
+                        .path("stage")
+                        .path("properties")
+                        .path("allowed")
+                        .path("items"),
+                ),
+            )
+        }
+        val attributes =
+            TEST_JSON
+                .readTree(schema("v2"))
+                .path("properties")
+                .path("attributes")
+                .path("properties")
+        assertEquals(ApplicantType.entries.map { it.json() }, enumOf(attributes.path("applicantType")))
     }
+
+    private fun schema(version: String) =
+        ClassPathResource("prompts/analysis/$version.schema.json").getContentAsString(Charsets.UTF_8)
+
+    private fun enumOf(node: tools.jackson.databind.JsonNode) = node.path("enum").toList().map { it.asString() }
 }

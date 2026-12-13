@@ -35,8 +35,10 @@ class AnalysisQueue(
         )
 
     @Transactional
-    fun requeueStub(promptVersion: String): Int =
-        analyses.requeueStub(StubLanguageModel.MODEL, promptVersion, clock.instant())
+    fun requeueStub(promptVersion: String): Int {
+        analyses.deleteOtherStubVersions(StubLanguageModel.MODEL, promptVersion)
+        return analyses.requeueStub(StubLanguageModel.MODEL, promptVersion, clock.instant())
+    }
 
     @Transactional
     fun claim(
@@ -58,6 +60,7 @@ class AnalysisQueue(
         outcome: CallOutcome.Succeeded,
     ): Boolean {
         val summary = outcome.output.summary
+        val attributes = outcome.output.attributes
         return analyses.succeed(
             id = claimed.id,
             attempts = claimed.attempts,
@@ -69,7 +72,11 @@ class AnalysisQueue(
                             "benefit" to summary.benefit,
                             "deadline" to summary.deadline?.toString(),
                             "documents" to summary.documents,
+                            "newLoan" to attributes.newLoan,
+                            "newLoanEvidence" to attributes.newLoanEvidence,
+                            "applicantType" to attributes.applicantType.json(),
                         ),
+                        SUMMARY_SCHEMA_VERSION,
                     ),
                 ),
             conditions = json.writeValueAsString(outcome.output.conditions),
@@ -113,11 +120,16 @@ class AnalysisQueue(
         return AnalysisStatus.PENDING.takeIf { updated == 1 }
     }
 
-    private fun document(fields: Map<String, Any?>) =
-        linkedMapOf<String, Any?>("schemaVersion" to SCHEMA_VERSION) + fields
+    private fun document(
+        fields: Map<String, Any?>,
+        version: Int = SCHEMA_VERSION,
+    ) = linkedMapOf<String, Any?>("schemaVersion" to version) + fields
 
     private companion object {
         const val SCHEMA_VERSION = 1
+
+        // Version 2 added the new-loan call and the applicant type (prompt v2).
+        const val SUMMARY_SCHEMA_VERSION = 2
         const val ERROR_CHARS = 1000
         val MAP = object : TypeReference<Map<String, Any?>>() {}
     }

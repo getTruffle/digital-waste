@@ -1,67 +1,227 @@
 {
   "type": "object",
   "additionalProperties": false,
-  "required": ["schemaVersion", "summary", "conditions"],
+  "required": [
+    "schemaVersion",
+    "summary",
+    "attributes",
+    "conditions"
+  ],
   "properties": {
-    "schemaVersion": { "const": 1 },
+    "schemaVersion": {
+      "const": 2
+    },
     "summary": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["target", "benefit", "deadline", "documents"],
+      "required": [
+        "target",
+        "benefit",
+        "deadline",
+        "documents"
+      ],
       "properties": {
-        "target": { "type": ["string", "null"], "maxLength": 200 },
-        "benefit": { "type": ["string", "null"], "maxLength": 200 },
-        "deadline": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
-        "documents": { "type": "array", "maxItems": 10, "items": { "type": "string", "maxLength": 100 } }
+        "target": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "benefit": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 200
+        },
+        "deadline": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "pattern": "^\\d{4}-\\d{2}-\\d{2}$"
+        },
+        "documents": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "string",
+            "maxLength": 100
+          }
+        }
+      }
+    },
+    "attributes": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "newLoan",
+        "newLoanEvidence",
+        "applicantType"
+      ],
+      "properties": {
+        "newLoan": {
+          "type": [
+            "boolean",
+            "null"
+          ]
+        },
+        "newLoanEvidence": {
+          "type": [
+            "string",
+            "null"
+          ],
+          "maxLength": 300
+        },
+        "applicantType": {
+          "enum": [
+            "individual",
+            "organization",
+            "both",
+            "unknown"
+          ]
+        }
       }
     },
     "conditions": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["age", "region", "stage", "others"],
+      "required": [
+        "age",
+        "region",
+        "stage",
+        "others"
+      ],
       "properties": {
         "age": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["status"],
+          "required": [
+            "status"
+          ],
           "properties": {
-            "status": { "enum": ["specified", "not_mentioned", "ambiguous"] },
-            "minAge": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 },
-            "maxAge": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 },
-            "evidence": { "type": ["string", "null"], "maxLength": 300 }
+            "status": {
+              "enum": [
+                "specified",
+                "not_mentioned",
+                "ambiguous"
+              ]
+            },
+            "minAge": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 100
+            },
+            "maxAge": {
+              "type": [
+                "integer",
+                "null"
+              ],
+              "minimum": 0,
+              "maximum": 100
+            },
+            "evidence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 300
+            }
           }
         },
         "region": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["status"],
+          "required": [
+            "status"
+          ],
           "properties": {
-            "status": { "enum": ["specified", "not_mentioned", "ambiguous"] },
+            "status": {
+              "enum": [
+                "specified",
+                "not_mentioned",
+                "ambiguous"
+              ]
+            },
             "regions": {
               "type": "array",
               "items": {
                 "enum": [
-                  "seoul", "busan", "daegu", "incheon", "daejeon", "ulsan", "sejong", "gyeonggi", "gangwon",
-                  "chungbuk", "chungnam", "jeonbuk", "jeonnam_gwangju", "gyeongbuk", "gyeongnam", "jeju"
+                  "seoul",
+                  "busan",
+                  "daegu",
+                  "incheon",
+                  "daejeon",
+                  "ulsan",
+                  "sejong",
+                  "gyeonggi",
+                  "gangwon",
+                  "chungbuk",
+                  "chungnam",
+                  "jeonbuk",
+                  "jeonnam_gwangju",
+                  "gyeongbuk",
+                  "gyeongnam",
+                  "jeju"
                 ]
               }
             },
-            "subRegionOnly": { "type": "boolean" },
-            "basis": { "enum": ["residence", "business_location", "unspecified"] },
-            "evidence": { "type": ["string", "null"], "maxLength": 300 }
+            "subRegionOnly": {
+              "type": "boolean"
+            },
+            "basis": {
+              "enum": [
+                "residence",
+                "business_location",
+                "unspecified"
+              ]
+            },
+            "evidence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 300
+            }
           }
         },
         "stage": {
           "type": "object",
           "additionalProperties": false,
-          "required": ["status"],
+          "required": [
+            "status"
+          ],
           "properties": {
-            "status": { "enum": ["specified", "not_mentioned", "ambiguous"] },
+            "status": {
+              "enum": [
+                "specified",
+                "not_mentioned",
+                "ambiguous"
+              ]
+            },
             "allowed": {
               "type": "array",
-              "items": { "enum": ["pre_founding", "under_1_year", "years_1_to_3", "years_3_to_7", "over_7_years"] }
+              "items": {
+                "enum": [
+                  "pre_founding",
+                  "under_1_year",
+                  "years_1_to_3",
+                  "years_3_to_7",
+                  "over_7_years"
+                ]
+              }
             },
-            "evidence": { "type": ["string", "null"], "maxLength": 300 }
+            "evidence": {
+              "type": [
+                "string",
+                "null"
+              ],
+              "maxLength": 300
+            }
           }
         },
         "others": {
@@ -70,11 +230,24 @@
           "items": {
             "type": "object",
             "additionalProperties": false,
-            "required": ["label", "description"],
+            "required": [
+              "label",
+              "description",
+              "evidence"
+            ],
             "properties": {
-              "label": { "type": "string", "maxLength": 50 },
-              "description": { "type": "string", "maxLength": 300 },
-              "evidence": { "type": ["string", "null"], "maxLength": 300 }
+              "label": {
+                "type": "string",
+                "maxLength": 50
+              },
+              "description": {
+                "type": "string",
+                "maxLength": 300
+              },
+              "evidence": {
+                "type": "string",
+                "maxLength": 300
+              }
             }
           }
         }

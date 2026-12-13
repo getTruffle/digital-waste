@@ -1,10 +1,31 @@
 {
-  "schemaVersion": 1,
-  "summary": { "target": null, "benefit": null, "deadline": null, "documents": [] },
+  "schemaVersion": 2,
+  "summary": {
+    "target": null,
+    "benefit": null,
+    "deadline": null,
+    "documents": []
+  },
+  "attributes": {
+    "newLoan": null,
+    "newLoanEvidence": null,
+    "applicantType": "unknown"
+  },
   "conditions": {
-    "age": { "status": "not_mentioned" },
-    "region": { "status": "specified", "regions": ["gwangju"], "basis": "residence", "evidence": "광주광역시에 거주하는 청년" },
-    "stage": { "status": "not_mentioned" },
+    "age": {
+      "status": "not_mentioned"
+    },
+    "region": {
+      "status": "specified",
+      "regions": [
+        "gwangju"
+      ],
+      "basis": "residence",
+      "evidence": "광주광역시에 거주하는 청년"
+    },
+    "stage": {
+      "status": "not_mentioned"
+    },
     "others": []
   }
 }

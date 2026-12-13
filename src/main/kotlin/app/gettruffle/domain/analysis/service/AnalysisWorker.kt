@@ -31,9 +31,12 @@ class AnalysisWorker(
 
     fun runOnce(): AnalysisRun {
         val version = properties.promptVersion
-        if (properties.model.provider != StubLanguageModel.PROVIDER) queue.requeueStub(version)
+        // The stub costs nothing, so it is neither metered nor capped; a real provider starts with a full day's budget.
+        val metered = properties.model.provider != StubLanguageModel.PROVIDER
+        if (metered) queue.requeueStub(version)
         val enqueued = queue.enqueue(version)
-        val budget = usage.remainingCalls(properties.dailyCalls, properties.dailyTokens)
+        val budget =
+            if (metered) usage.remainingCalls(properties.dailyCalls, properties.dailyTokens) else properties.concurrency
         if (budget <= 0) {
             alertLimit()
             return AnalysisRun(enqueued, claimed = 0, succeeded = 0, retried = 0, failed = 0, limited = true)
@@ -52,15 +55,15 @@ class AnalysisWorker(
         claimed.forEach { item ->
             // A deleted announcement takes its analysis rows with it, so there is nothing left to record.
             val input = inputs[item.announcementId] ?: return@forEach
-            usage.recordCall()
+            if (metered) usage.recordCall()
             when (val outcome = call.run(input, version)) {
                 is CallOutcome.Succeeded -> {
-                    usage.recordTokens(outcome.response.inputTokens, outcome.response.outputTokens)
+                    if (metered) usage.recordTokens(outcome.response.inputTokens, outcome.response.outputTokens)
                     if (queue.succeed(item, outcome)) succeeded++
                 }
 
                 is CallOutcome.Failed -> {
-                    outcome.response?.let { usage.recordTokens(it.inputTokens, it.outputTokens) }
+                    outcome.response?.takeIf { metered }?.let { usage.recordTokens(it.inputTokens, it.outputTokens) }
                     log.warn(
                         "Analysis attempt failed: analysis={} announcement={} attempt={} reason={} error={}",
                         item.id,

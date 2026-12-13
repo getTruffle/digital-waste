@@ -52,12 +52,14 @@ class AnalysisWorkerTest : IntegrationTest() {
 
         val row = analysis(id)
         assertEquals("SUCCEEDED", row["status"])
-        assertEquals("v1", row["prompt_version"])
+        assertEquals("v2", row["prompt_version"])
         assertEquals(FakeLanguageModel.MODEL, row["model"])
         assertEquals(1200, row["input_tokens"])
         assertEquals(300, row["output_tokens"])
         assertEquals(1, row["attempts"])
         assertTrue("\"target\": \"공고일 기준 만 39세 이하 예비창업자\"" in row["summary"].toString())
+        assertTrue("\"applicantType\": \"individual\"" in row["summary"].toString())
+        assertTrue("\"schemaVersion\": 2" in row["summary"].toString())
         assertTrue("\"maxAge\": 39" in row["conditions"].toString())
         assertTrue("\"provenance\": \"llm\"" in row["conditions"].toString())
         assertTrue("\"evidenceFailures\": []" in row["flags"].toString())
@@ -75,9 +77,9 @@ class AnalysisWorkerTest : IntegrationTest() {
         val request = fakeModel.requests().single()
         val expected = AnalysisInputs.build(originals.find(listOf(id)).single(), properties.maxInputChars, json).text
         assertEquals(expected, request.input)
-        assertEquals(ClassPathResource("prompts/analysis/v1.md").getContentAsString(Charsets.UTF_8), request.system)
+        assertEquals(ClassPathResource("prompts/analysis/v2.md").getContentAsString(Charsets.UTF_8), request.system)
         assertEquals(
-            ClassPathResource("prompts/analysis/v1.schema.json").getContentAsString(Charsets.UTF_8),
+            ClassPathResource("prompts/analysis/v2.schema.json").getContentAsString(Charsets.UTF_8),
             request.outputSchema,
         )
     }
@@ -139,7 +141,7 @@ class AnalysisWorkerTest : IntegrationTest() {
     fun `lease가 지난 실행은 다시 점유하고 마지막 시도였으면 FAILED로 끝낸다`() {
         val resumed = createAnnouncement(bodyText = ANALYSIS_BODY)
         val exhausted = createAnnouncement(bodyText = ANALYSIS_BODY)
-        queue.enqueue("v1")
+        queue.enqueue("v2")
         markRunning(resumed, attempts = 1)
         markRunning(exhausted, attempts = properties.maxAttempts)
 
@@ -170,7 +172,7 @@ class AnalysisWorkerTest : IntegrationTest() {
             )
         assertEquals(3, rows.size)
         assertTrue(rows.all { it["status"] == "SUCCEEDED" })
-        assertEquals(setOf("v1", "v99"), rows.map { it["prompt_version"] }.toSet())
+        assertEquals(setOf("v2", "v99"), rows.map { it["prompt_version"] }.toSet())
     }
 
     @Test
@@ -221,6 +223,8 @@ class AnalysisWorkerTest : IntegrationTest() {
         assertEquals(StubLanguageModel.MODEL, analysis(id)["model"])
         stubbed.runOnce()
         assertEquals(1, fakeModel.requests().size)
+        // The stub costs nothing, so it is not counted against the day's budget.
+        assertNull(usage.today())
 
         fakeModel.reset()
         val run = worker.runOnce()
@@ -228,6 +232,23 @@ class AnalysisWorkerTest : IntegrationTest() {
         assertEquals(1, run.succeeded)
         assertEquals(FakeLanguageModel.MODEL, analysis(id)["model"])
         assertEquals(1, count("select count(*) from announcement_analysis"))
+    }
+
+    @Test
+    fun `프롬프트 버전이 바뀌면 이전 버전의 스텁 결과는 지운다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+        fakeModel.responder = { StubLanguageModel().complete(it) }
+        workerWith(properties.copy(model = AnalysisProperties.Model(provider = StubLanguageModel.PROVIDER))).runOnce()
+        fakeModel.reset()
+
+        workerWith(properties.copy(promptVersion = "v99")).runOnce()
+
+        val rows =
+            jdbc.queryForList(
+                "select prompt_version, model from announcement_analysis where announcement_id = ?",
+                id,
+            )
+        assertEquals(listOf(mapOf("prompt_version" to "v99", "model" to FakeLanguageModel.MODEL)), rows)
     }
 
     private fun workerWith(changed: AnalysisProperties) =

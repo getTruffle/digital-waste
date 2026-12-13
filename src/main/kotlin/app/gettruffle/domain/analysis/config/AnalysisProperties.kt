@@ -8,7 +8,7 @@ data class AnalysisProperties(
     val profile: Profile = Profile(),
     val worker: Worker = Worker(),
     val model: Model = Model(),
-    val promptVersion: String = "v1",
+    val promptVersion: String = "v2",
     val maxInputChars: Int = 20_000,
     val maxOutputTokens: Int = 2_000,
     val concurrency: Int = 2,

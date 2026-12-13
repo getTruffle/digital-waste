@@ -41,6 +41,16 @@ class AnalysisInputsTest {
     }
 
     @Test
+    fun `근거 대조 원문은 모델이 본 본문뿐이고 구조화 값을 옮겨 적은 절은 뺀다`() {
+        val body = "[행사 내용]\n창업 교육\n\n[지역]\n서울\n\n[지원 지역]\n서울\n\n[지원 대상]\n서울 소재 기업"
+
+        val built = AnalysisInputs.build(input.copy(bodyText = body), 20_000, TEST_JSON)
+
+        assertEquals("[행사 내용]\n창업 교육\n\n[지원 대상]\n서울 소재 기업", built.evidenceSource)
+        assertFalse("supt_regin" in built.evidenceSource || "2027년 예비창업패키지" in built.evidenceSource)
+    }
+
+    @Test
     fun `상시 모집과 날짜 없음은 말로 적는다`() {
         assertTrue("[접수 기간]\n상시 모집" in AnalysisInputs.build(input.copy(rolling = true), 20_000, TEST_JSON).text)
         val undated = input.copy(applyStartDate = null, applyEndDate = null, organization = null)
@@ -55,5 +65,7 @@ class AnalysisInputsTest {
         assertTrue(built.truncated)
         assertEquals(1_000, built.text.length)
         assertTrue(built.text.startsWith("[제목]\n2027년 예비창업패키지"))
+        assertTrue(built.evidenceSource.isNotEmpty() && built.text.endsWith(built.evidenceSource))
+        assertEquals("", AnalysisInputs.build(input, 20, TEST_JSON).evidenceSource)
     }
 }

@@ -64,19 +64,27 @@ class AnalysisCall(
         val latency = since(started)
         val output =
             try {
-                AnalysisOutputs.parse(response.text, json)
+                AnalysisOutputs.parse(response.text, json, prompt.schemaVersion)
             } catch (e: InvalidAnalysisOutput) {
                 return CallOutcome.Failed(AnalysisFailureReason.INVALID_OUTPUT, e.problem, response, latency)
             }
-        val checked = EvidenceCheck.apply(output.conditions, built.text)
+        val checked = EvidenceCheck.apply(output, built.evidenceSource)
         val deadline = output.summary.deadline
+        // An event-end deadline stands in for a missing registration deadline, so a different stated date is expected.
+        val eventBased = input.sourceHints[DEADLINE_BASIS] == EVENT_END
         val flags =
             AnalysisFlags(
                 truncated = built.truncated,
                 evidenceFailures = checked.failures,
-                deadlineMismatch = deadline != null && input.applyEndDate != null && deadline != input.applyEndDate,
+                deadlineMismatch =
+                    !eventBased && deadline != null && input.applyEndDate != null && deadline != input.applyEndDate,
             )
-        return CallOutcome.Succeeded(output.copy(conditions = checked.conditions), flags, response, latency)
+        return CallOutcome.Succeeded(checked.output, flags, response, latency)
+    }
+
+    private companion object {
+        const val DEADLINE_BASIS = "deadlineBasis"
+        const val EVENT_END = "eventEnd"
     }
 
     private fun since(started: Instant) =

@@ -87,6 +87,17 @@ interface AnnouncementAnalysisRepository : JpaRepository<AnnouncementAnalysis, U
         now: Instant,
     ): Int
 
+    // Stub rows of other prompt versions would never be claimed again and must not stand in as a "previous result".
+    @Modifying
+    @Query(
+        value = "delete from announcement_analysis where model = :stubModel and prompt_version <> :promptVersion",
+        nativeQuery = true,
+    )
+    fun deleteOtherStubVersions(
+        stubModel: String,
+        promptVersion: String,
+    ): Int
+
     // A run that used its last attempt and then lost its lease (crash, restart) would otherwise stay RUNNING.
     @Modifying
     @Query(
