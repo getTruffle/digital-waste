@@ -68,6 +68,25 @@ interface AnnouncementAnalysisRepository : JpaRepository<AnnouncementAnalysis, U
         leaseUntil: Instant,
     ): List<UUID>
 
+    // Stub results say nothing (every condition AMBIGUOUS), so once a real provider is active they go back in the
+    // queue instead of standing in for an analysis under the same prompt version.
+    @Modifying
+    @Query(
+        value = """
+            update announcement_analysis
+            set status = 'PENDING', attempts = 0, lease_until = null, summary = null, conditions = null,
+                failure_reason = null, last_error = null, model = null, input_tokens = null, output_tokens = null,
+                latency_ms = null, completed_at = null, updated_at = :now
+            where model = :stubModel and prompt_version = :promptVersion
+        """,
+        nativeQuery = true,
+    )
+    fun requeueStub(
+        stubModel: String,
+        promptVersion: String,
+        now: Instant,
+    ): Int
+
     // A run that used its last attempt and then lost its lease (crash, restart) would otherwise stay RUNNING.
     @Modifying
     @Query(

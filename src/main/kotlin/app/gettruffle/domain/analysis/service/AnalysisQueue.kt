@@ -1,5 +1,6 @@
 package app.gettruffle.domain.analysis.service
 
+import app.gettruffle.domain.analysis.client.StubLanguageModel
 import app.gettruffle.domain.analysis.dto.AnalysisStatus
 import app.gettruffle.domain.analysis.repository.AnnouncementAnalysisRepository
 import app.gettruffle.global.common.time.todayInSeoul
@@ -32,6 +33,10 @@ class AnalysisQueue(
             clock.todayInSeoul(),
             clock.instant(),
         )
+
+    @Transactional
+    fun requeueStub(promptVersion: String): Int =
+        analyses.requeueStub(StubLanguageModel.MODEL, promptVersion, clock.instant())
 
     @Transactional
     fun claim(

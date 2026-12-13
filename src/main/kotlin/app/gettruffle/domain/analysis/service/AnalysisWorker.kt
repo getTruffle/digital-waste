@@ -1,5 +1,6 @@
 package app.gettruffle.domain.analysis.service
 
+import app.gettruffle.domain.analysis.client.StubLanguageModel
 import app.gettruffle.domain.analysis.config.AnalysisProperties
 import app.gettruffle.domain.analysis.dto.AnalysisRun
 import app.gettruffle.domain.analysis.dto.AnalysisStatus
@@ -30,6 +31,7 @@ class AnalysisWorker(
 
     fun runOnce(): AnalysisRun {
         val version = properties.promptVersion
+        if (properties.model.provider != StubLanguageModel.PROVIDER) queue.requeueStub(version)
         val enqueued = queue.enqueue(version)
         val budget = usage.remainingCalls(properties.dailyCalls, properties.dailyTokens)
         if (budget <= 0) {

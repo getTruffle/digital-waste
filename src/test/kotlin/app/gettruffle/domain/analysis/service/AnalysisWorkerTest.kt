@@ -1,6 +1,7 @@
 package app.gettruffle.domain.analysis.service
 
 import app.gettruffle.domain.analysis.client.LanguageModelException
+import app.gettruffle.domain.analysis.client.StubLanguageModel
 import app.gettruffle.domain.analysis.config.AnalysisProperties
 import app.gettruffle.domain.analysis.dto.AnalysisRun
 import app.gettruffle.domain.announcement.service.AnnouncementOriginals
@@ -208,6 +209,25 @@ class AnalysisWorkerTest : IntegrationTest() {
         clock.advance(Duration.ofDays(1))
         assertEquals(1, capped.runOnce().succeeded)
         assertEquals("SUCCEEDED", analysis(second)["status"])
+    }
+
+    @Test
+    fun `실제 제공자로 바뀌면 스텁 결과를 다시 대기열에 넣어 분석한다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+        val stubbed =
+            workerWith(properties.copy(model = AnalysisProperties.Model(provider = StubLanguageModel.PROVIDER)))
+        fakeModel.responder = { StubLanguageModel().complete(it) }
+        stubbed.runOnce()
+        assertEquals(StubLanguageModel.MODEL, analysis(id)["model"])
+        stubbed.runOnce()
+        assertEquals(1, fakeModel.requests().size)
+
+        fakeModel.reset()
+        val run = worker.runOnce()
+
+        assertEquals(1, run.succeeded)
+        assertEquals(FakeLanguageModel.MODEL, analysis(id)["model"])
+        assertEquals(1, count("select count(*) from announcement_analysis"))
     }
 
     private fun workerWith(changed: AnalysisProperties) =
