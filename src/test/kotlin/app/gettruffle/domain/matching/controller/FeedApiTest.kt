@@ -104,6 +104,7 @@ class FeedApiTest : IntegrationTest() {
             jsonPath("$.reasons[0].result") { value("match") }
             jsonPath("$.reasons[0].message") { value("나이: 공고 '만 39세 이하' · 회원님 30~34세 → 충족") }
             jsonPath("$.reasons[0].evidence") { value("공고일 기준 만 39세 이하인 자") }
+            jsonPath("$.reasons[0].provenance") { value("llm") }
             jsonPath("$.reasons[1].message") { value("지역: 공고 본문에 명시된 제한 없음 → 충족") }
             jsonPath("$.additionalChecks[0].label") { value("소득") }
             jsonPath("$.additionalCheckCount") { value(1) }

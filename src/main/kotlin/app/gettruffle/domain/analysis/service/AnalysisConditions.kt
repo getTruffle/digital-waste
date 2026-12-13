@@ -48,7 +48,8 @@ class AnalysisConditions(
         return AnalyzedConditions(
             contentHash = analysis.contentHash,
             conditions = conditions,
-            truncated = analysis.flags["truncated"] == true,
+            // Unknown counts as cut: a cut body read as complete would turn silence into "no limit".
+            truncated = analysis.flags["truncated"] != false,
             organizationOnly = analysis.summary?.get("applicantType") == ApplicantType.ORGANIZATION.json(),
         )
     }

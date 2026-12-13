@@ -48,8 +48,11 @@ object EvidenceCheck {
         val text = normalize(source)
         val failures = mutableListOf<String>()
 
+        // A quote naming a contact person or number is never shown, so it cannot back a condition either.
         fun found(evidence: String?) =
-            evidence != null && normalize(evidence).let { it.length >= MIN_CHARS && it in text }
+            evidence != null &&
+                !SummaryCheck.mentionsContact(evidence) &&
+                normalize(evidence).let { it.length >= MIN_CHARS && it in text }
 
         // Found, and not a preference: the quote and the words right after it carry none of the preference words.
         fun limit(evidence: String?): Boolean {
@@ -111,10 +114,21 @@ object EvidenceCheck {
                     it.copy(status = ConditionStatus.AMBIGUOUS, allowed = emptyList(), evidence = null)
                 }
             }
+        // A real quote that names a contact keeps its condition (it still counts) but loses the quote.
         val others =
-            conditions.others.filterIndexed { index, other ->
-                found(other.evidence).also { if (!it) failures += "others[$index]" }
-            }
+            conditions.others
+                .filterIndexed { index, other ->
+                    val quoted =
+                        other.evidence != null && normalize(other.evidence).let { it.length >= MIN_CHARS && it in text }
+                    quoted.also { if (!it) failures += "others[$index]" }
+                }.mapIndexed { index, other ->
+                    if (SummaryCheck.mentionsContact(other.evidence.orEmpty())) {
+                        failures += "others[$index].evidence"
+                        other.copy(evidence = null)
+                    } else {
+                        other
+                    }
+                }
         val attributes =
             output.attributes.let {
                 if (it.newLoan != true || found(it.newLoanEvidence)) {

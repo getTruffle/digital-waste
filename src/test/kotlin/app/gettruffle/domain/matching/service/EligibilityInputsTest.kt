@@ -94,6 +94,11 @@ class EligibilityInputsTest {
             Verdict.NEEDS_CHECK,
             inputs.evaluate(candidate.copy(kind = AnnouncementKind.SCHOLARSHIP), analyzed, member).verdict,
         )
+        // A scholarship whose common-format copy is not built yet is still held at "check needed".
+        assertEquals(
+            Verdict.NEEDS_CHECK,
+            inputs.evaluate(candidate.copy(source = Source.KOSAF_SCHOLARSHIP, kind = null), analyzed, member).verdict,
+        )
         assertEquals(
             Verdict.NEEDS_CHECK,
             inputs.evaluate(candidate.copy(applicantType = ApplicantType.ORGANIZATION), analyzed, member).verdict,

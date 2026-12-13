@@ -1,10 +1,16 @@
 package app.gettruffle.domain.analysis.service
 
 import app.gettruffle.domain.analysis.dto.AnalysisSummary
+import app.gettruffle.domain.eligibility.dto.OtherCondition
 import app.gettruffle.domain.eligibility.dto.Region
 
 data class SummaryResult(
     val summary: AnalysisSummary,
+    val failures: List<String>,
+)
+
+data class OthersResult(
+    val others: List<OtherCondition>,
     val failures: List<String>,
 )
 
@@ -32,17 +38,8 @@ object SummaryCheck {
         source: String,
     ): SummaryResult {
         val text = compact(source)
-        val figures = FIGURE.findAll(text).map { it.value }.toSet()
         val failures = mutableListOf<String>()
-
-        fun traced(line: String): Boolean {
-            val compactLine = compact(line)
-            return !CONTACT.containsMatchIn(compactLine) &&
-                FIGURE.findAll(compactLine).all { it.value in figures } &&
-                KOREAN_AMOUNT.findAll(compactLine).all { it.value in text } &&
-                CLAIM.findAll(compactLine).all { it.value in text } &&
-                Region.entries.filter { it.mentionedIn(line) }.all { it.mentionedIn(source) }
-        }
+        val traced = tracer(source)
 
         fun line(
             value: String?,
@@ -73,5 +70,56 @@ object SummaryCheck {
         )
     }
 
+    // Other conditions keep their place even when the wording fails, so the "additional checks" count never shrinks
+    // and an eligible badge never looks cleaner than the announcement: a failed description falls back to the verified
+    // quote (or a pointer to the original), a failed label to a neutral one.
+    fun others(
+        others: List<OtherCondition>,
+        source: String,
+    ): OthersResult {
+        val traced = tracer(source)
+        val failures = mutableListOf<String>()
+        val checked =
+            others.mapIndexed { index, other ->
+                val label =
+                    if (traced(other.label)) {
+                        other.label
+                    } else {
+                        NEUTRAL_LABEL.also {
+                            failures +=
+                                "others[$index].label"
+                        }
+                    }
+                val description =
+                    if (traced(other.description)) {
+                        other.description
+                    } else {
+                        failures += "others[$index].description"
+                        other.evidence ?: SEE_ORIGINAL
+                    }
+                other.copy(label = label, description = description)
+            }
+        return OthersResult(checked, failures)
+    }
+
+    // A contact person, phone number or address; such text is not shown even when it is quoted word for word.
+    fun mentionsContact(line: String): Boolean = CONTACT.containsMatchIn(compact(line))
+
+    private fun tracer(source: String): (String) -> Boolean {
+        val text = compact(source)
+        val figures = FIGURE.findAll(text).map { it.value }.toSet()
+        return { line ->
+            val compactLine = compact(line)
+            !CONTACT.containsMatchIn(compactLine) &&
+                FIGURE.findAll(compactLine).all { it.value in figures } &&
+                KOREAN_AMOUNT.findAll(compactLine).all { it.value in text } &&
+                CLAIM.findAll(compactLine).all { it.value in text } &&
+                Region.entries.filter { it.mentionedIn(line) }.all { it.mentionedIn(source) }
+        }
+    }
+
     private fun compact(text: String) = IGNORED.replace(text, "")
+
+    private const val NEUTRAL_LABEL = "기타 조건"
+    private const val SEE_ORIGINAL = "공고 원문에서 조건을 확인하세요"
 }

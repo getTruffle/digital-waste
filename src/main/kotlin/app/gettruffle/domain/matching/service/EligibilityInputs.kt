@@ -35,7 +35,8 @@ class EligibilityInputs(
                 textOutdated = text != null && text.contentHash != candidate.contentHash,
                 organizationOnly =
                     text?.organizationOnly == true || candidate.applicantType == ApplicantType.ORGANIZATION,
-                studentOnly = candidate.kind == AnnouncementKind.SCHOLARSHIP,
+                studentOnly =
+                    candidate.kind == AnnouncementKind.SCHOLARSHIP || candidate.source == Source.KOSAF_SCHOLARSHIP,
             )
         return Eligibility.evaluate(text?.conditions, sourceConditions(candidate), profile, flags)
     }

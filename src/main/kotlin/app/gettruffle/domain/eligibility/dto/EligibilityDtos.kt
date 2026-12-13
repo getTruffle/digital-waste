@@ -243,11 +243,14 @@ data class EvaluationFlags(
     val studentOnly: Boolean = false,
 )
 
+// provenance: LLM means the evidence is a verified word-for-word quote of the announcement body; SOURCE means it is
+// a description of the source's structured field written by Truffle. Null when no condition stands behind the reason.
 data class ConditionReason(
     val condition: ConditionKey,
     val result: ConditionResult,
     val message: String,
     val evidence: String?,
+    val provenance: Provenance? = null,
 )
 
 data class EligibilityResult(

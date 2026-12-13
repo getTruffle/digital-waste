@@ -1,6 +1,7 @@
 package app.gettruffle.domain.analysis.service
 
 import app.gettruffle.domain.analysis.dto.AnalysisSummary
+import app.gettruffle.domain.eligibility.dto.OtherCondition
 import app.gettruffle.support.ANALYSIS_BODY
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
@@ -14,6 +15,27 @@ class SummaryCheckTest {
             deadline = null,
             documents = listOf("사업계획서", "신분증 사본"),
         )
+
+    @Test
+    fun `추가 확인 문구는 원문에 없는 숫자·단언이면 지우지 않고 원문 근거와 중립 라벨로 바꾼다`() {
+        val body = "$ANALYSIS_BODY\n\n가구 중위소득 150% 이하인 자"
+        val others =
+            listOf(
+                OtherCondition("소득", "중위소득 150% 이하", "가구 중위소득 150% 이하인 자"),
+                OtherCondition("소득", "중위소득 120% 이하", "가구 중위소득 150% 이하인 자"),
+                OtherCondition("소득 무관 전액 지원", "중위소득 150% 이하", "가구 중위소득 150% 이하인 자"),
+                OtherCondition("재직", "담당자에게 문의", null),
+            )
+
+        val result = SummaryCheck.others(others, body)
+
+        assertEquals(others[0], result.others[0])
+        assertEquals("가구 중위소득 150% 이하인 자", result.others[1].description)
+        assertEquals("기타 조건", result.others[2].label)
+        assertEquals("공고 원문에서 조건을 확인하세요", result.others[3].description)
+        assertEquals(4, result.others.size)
+        assertEquals(listOf("others[1].description", "others[2].label", "others[3].description"), result.failures)
+    }
 
     @Test
     fun `본문에 같은 숫자 토큰과 서류가 있으면 그대로 둔다`() {
