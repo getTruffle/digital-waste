@@ -69,6 +69,38 @@ class EvidenceCheckTest {
     }
 
     @Test
+    fun `우대·조건부 문장은 지역 조건의 근거가 아니다`() {
+        val body = "$ANALYSIS_BODY\n\n5인이상 기업 서울 소재 사업장 우대선발, 서울 외 사업장 조건부 참여가능"
+        val preferred = region(valid, listOf(Region.SEOUL), "5인이상 기업 서울 소재 사업장")
+
+        assertEquals(listOf("region"), EvidenceCheck.apply(preferred, body).failures)
+    }
+
+    @Test
+    fun `근거에 나온 시도가 지역 목록에서 빠지면 받지 않는다`() {
+        val body = "$ANALYSIS_BODY\n\n서울·경기·인천 소재 기업"
+
+        assertEquals(
+            listOf("region"),
+            EvidenceCheck.apply(region(valid, listOf(Region.SEOUL), "서울·경기·인천 소재 기업"), body).failures,
+        )
+        val all = region(valid, listOf(Region.SEOUL, Region.INCHEON, Region.GYEONGGI), "서울·경기·인천 소재 기업")
+        assertEquals(emptyList(), EvidenceCheck.apply(all, body).failures)
+    }
+
+    @Test
+    fun `창업 단계는 예비창업자 언급과 가장 높은 단계의 업력 숫자가 근거와 맞아야 한다`() {
+        val body = "$ANALYSIS_BODY\n\n예비창업자 및 창업 3년 이내 기업\n\n업력 7년 이내 중소기업"
+        val withoutPre = stage(valid, listOf("under_1_year", "years_1_to_3"), "예비창업자 및 창업 3년 이내 기업")
+        val cutShort = stage(valid, listOf("under_1_year", "years_1_to_3"), "업력 7년 이내 중소기업")
+        val matched = stage(valid, listOf("under_1_year", "years_1_to_3", "years_3_to_7"), "업력 7년 이내 중소기업")
+
+        assertEquals(listOf("stage"), EvidenceCheck.apply(withoutPre, body).failures)
+        assertEquals(listOf("stage"), EvidenceCheck.apply(cutShort, body).failures)
+        assertEquals(emptyList(), EvidenceCheck.apply(matched, body).failures)
+    }
+
+    @Test
     fun `대출이라는 판단에 본문 근거가 없으면 모름으로 바꾼다`() {
         val claimed = valid.copy(attributes = valid.attributes.copy(newLoan = true, newLoanEvidence = "연 2% 저금리 융자 지원"))
 
@@ -97,11 +129,29 @@ class EvidenceCheckTest {
         output: AnalysisOutput,
         region: Region,
         evidence: String,
+    ) = region(output, listOf(region), evidence)
+
+    private fun region(
+        output: AnalysisOutput,
+        regions: List<Region>,
+        evidence: String,
     ): AnalysisOutput {
         val tree = TEST_JSON.readTree(fixture("llm/valid.json")) as ObjectNode
         val node = tree.path("conditions").path("region") as ObjectNode
         node.put("status", "specified").put("basis", "residence").put("evidence", evidence)
-        node.putArray("regions").add(region.json())
+        node.putArray("regions").apply { regions.forEach { add(it.json()) } }
+        return AnalysisOutputs.parse(tree.toString(), TEST_JSON, 2).also { check(it.summary == output.summary) }
+    }
+
+    private fun stage(
+        output: AnalysisOutput,
+        allowed: List<String>,
+        evidence: String,
+    ): AnalysisOutput {
+        val tree = TEST_JSON.readTree(fixture("llm/valid.json")) as ObjectNode
+        val node = tree.path("conditions").path("stage") as ObjectNode
+        node.put("evidence", evidence)
+        node.putArray("allowed").apply { allowed.forEach { add(it) } }
         return AnalysisOutputs.parse(tree.toString(), TEST_JSON, 2).also { check(it.summary == output.summary) }
     }
 }

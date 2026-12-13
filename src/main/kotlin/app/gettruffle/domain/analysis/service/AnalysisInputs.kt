@@ -35,7 +35,11 @@ object AnalysisInputs {
             ).joinToString("\n\n") { (label, value) -> "[$label]\n$value" }
         val truncated = full.length > maxChars
         val text = if (truncated) full.take(maxChars) else full
-        val body = text.indexOf(BODY_HEADER).let { if (it < 0) "" else text.substring(it + BODY_HEADER.length) }
+        // An empty body is shown as "not stated", which is no evidence of anything.
+        val body =
+            text.indexOf(BODY_HEADER).let {
+                if (it < 0 || input.bodyText.isBlank()) "" else text.substring(it + BODY_HEADER.length)
+            }
         return BuiltInput(text, truncated, withoutRestated(body))
     }
 

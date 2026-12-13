@@ -67,5 +67,6 @@ class AnalysisInputsTest {
         assertTrue(built.text.startsWith("[제목]\n2027년 예비창업패키지"))
         assertTrue(built.evidenceSource.isNotEmpty() && built.text.endsWith(built.evidenceSource))
         assertEquals("", AnalysisInputs.build(input, 20, TEST_JSON).evidenceSource)
+        assertEquals("", AnalysisInputs.build(input.copy(bodyText = "  "), 20_000, TEST_JSON).evidenceSource)
     }
 }
