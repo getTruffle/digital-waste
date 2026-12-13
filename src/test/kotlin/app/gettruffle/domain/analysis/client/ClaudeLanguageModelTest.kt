@@ -140,11 +140,17 @@ class ClaudeLanguageModelTest {
     }
 
     @Test
-    fun `점유 유효 시간은 한 실행이 차례로 부르는 호출의 최대 대기 시간보다 길어야 한다`() {
+    fun `점유 유효 시간은 재시도와 대기를 포함한 호출 하나의 최대 시간보다 길어야 한다`() {
+        val retrying = AnalysisProperties.Model(anthropic = AnalysisProperties.Anthropic(maxRetries = 2))
+
         assertFailsWith<IllegalArgumentException> {
-            AnalysisProperties(concurrency = 10, lease = Duration.ofMinutes(15))
+            AnalysisProperties(
+                model = retrying,
+                lease = Duration.ofMinutes(7),
+            )
         }
-        AnalysisProperties(concurrency = 10, lease = Duration.ofMinutes(20))
+        AnalysisProperties(model = retrying, lease = Duration.ofMinutes(8))
+        AnalysisProperties(concurrency = 20, lease = Duration.ofMinutes(3))
     }
 
     // A property named like a keyword ("pattern") must survive while real keywords go.

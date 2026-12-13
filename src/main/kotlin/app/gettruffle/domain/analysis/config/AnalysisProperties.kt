@@ -26,10 +26,15 @@ data class AnalysisProperties(
         ) { "app.analysis limits are out of range" }
         require(dailyCalls > 0 && dailyTokens > 0) { "app.analysis daily caps must be positive" }
         require(lease.isPositive && retryDelay.isPositive) { "app.analysis durations must be positive" }
-        // A run calls its claims one after another, so the lease must outlast the slowest run or a claim could expire
-        // and be taken again while it is still being worked on.
-        require(lease > model.anthropic.timeout.multipliedBy(concurrency.toLong())) {
-            "app.analysis.lease must exceed the model timeout times the concurrency"
+        // A run calls its claims side by side, so the lease must outlast one call with all its retries and their waits,
+        // or a claim could expire and be taken again while it is still being worked on.
+        require(
+            lease >
+                model.anthropic.timeout
+                    .plus(RETRY_WAIT)
+                    .multipliedBy(model.anthropic.maxRetries + 1L),
+        ) {
+            "app.analysis.lease must exceed the model timeout plus the retry wait, times the attempts"
         }
     }
 
@@ -89,6 +94,8 @@ data class AnalysisProperties(
     }
 
     private companion object {
+        // The client honours the API's retry-after between attempts; a minute covers one such wait.
+        val RETRY_WAIT: Duration = Duration.ofMinutes(1)
         val PROMPT_VERSION = Regex("v\\d+")
         const val ANTHROPIC = "anthropic"
         val EFFORTS = setOf("low", "medium", "high", "xhigh", "max")

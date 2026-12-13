@@ -4,6 +4,7 @@ import app.gettruffle.domain.analysis.client.StubLanguageModel
 import app.gettruffle.domain.analysis.config.AnalysisProperties
 import app.gettruffle.domain.analysis.dto.AnalysisRun
 import app.gettruffle.domain.analysis.dto.AnalysisStatus
+import app.gettruffle.domain.announcement.dto.ProfileInput
 import app.gettruffle.domain.announcement.service.AnnouncementOriginals
 import app.gettruffle.global.common.time.todayInSeoul
 import app.gettruffle.global.mail.AdminMail
@@ -11,9 +12,12 @@ import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.LocalDate
+import java.util.UUID
+import java.util.concurrent.Executors
 
 // Enqueue, claim within the daily budget, call the model outside any transaction, record the outcome. New
-// announcements, changed content and a raised prompt version all reach the model through this one path.
+// announcements, changed content and a raised prompt version all reach the model through this one path. The claimed
+// calls run side by side, so a run takes as long as its slowest call rather than the sum of them.
 @Service
 class AnalysisWorker(
     private val queue: AnalysisQueue,
@@ -49,38 +53,51 @@ class AnalysisWorker(
                 properties.maxAttempts,
             )
         val inputs = originals.find(claimed.map { it.announcementId }).associateBy { it.id }
-        var succeeded = 0
-        var retried = 0
-        var failed = 0
-        claimed.forEach { item ->
-            // A deleted announcement takes its analysis rows with it, so there is nothing left to record.
-            val input = inputs[item.announcementId] ?: return@forEach
-            if (metered) usage.recordCall()
-            when (val outcome = call.run(input, version)) {
-                is CallOutcome.Succeeded -> {
-                    if (metered) usage.recordTokens(outcome.response.inputTokens, outcome.response.outputTokens)
-                    if (queue.succeed(item, outcome)) succeeded++
-                }
+        val results =
+            Executors.newVirtualThreadPerTaskExecutor().use { executor ->
+                claimed
+                    .map { item -> executor.submit<AnalysisStatus?> { process(item, inputs, version, metered) } }
+                    .map { it.get() }
+            }
+        return AnalysisRun(
+            enqueued,
+            claimed.size,
+            succeeded = results.count { it == AnalysisStatus.SUCCEEDED },
+            retried = results.count { it == AnalysisStatus.PENDING },
+            failed = results.count { it == AnalysisStatus.FAILED },
+            limited = false,
+        )
+    }
 
-                is CallOutcome.Failed -> {
-                    outcome.response?.takeIf { metered }?.let { usage.recordTokens(it.inputTokens, it.outputTokens) }
-                    log.warn(
-                        "Analysis attempt failed: analysis={} announcement={} attempt={} reason={} error={}",
-                        item.id,
-                        item.announcementId,
-                        item.attempts,
-                        outcome.reason,
-                        outcome.error,
-                    )
-                    when (queue.fail(item, outcome, properties.maxAttempts, properties.retryDelay)) {
-                        AnalysisStatus.PENDING -> retried++
-                        AnalysisStatus.FAILED -> failed++
-                        else -> Unit
-                    }
-                }
+    // Runs on its own virtual thread; the usage ledger and the queue update one row each, so calls do not collide.
+    private fun process(
+        item: ClaimedAnalysis,
+        inputs: Map<UUID, ProfileInput>,
+        version: String,
+        metered: Boolean,
+    ): AnalysisStatus? {
+        // A deleted announcement takes its analysis rows with it, so there is nothing left to record.
+        val input = inputs[item.announcementId] ?: return null
+        if (metered) usage.recordCall()
+        return when (val outcome = call.run(input, version)) {
+            is CallOutcome.Succeeded -> {
+                if (metered) usage.recordTokens(outcome.response.inputTokens, outcome.response.outputTokens)
+                AnalysisStatus.SUCCEEDED.takeIf { queue.succeed(item, outcome) }
+            }
+
+            is CallOutcome.Failed -> {
+                outcome.response?.takeIf { metered }?.let { usage.recordTokens(it.inputTokens, it.outputTokens) }
+                log.warn(
+                    "Analysis attempt failed: analysis={} announcement={} attempt={} reason={} error={}",
+                    item.id,
+                    item.announcementId,
+                    item.attempts,
+                    outcome.reason,
+                    outcome.error,
+                )
+                queue.fail(item, outcome, properties.maxAttempts, properties.retryDelay)
             }
         }
-        return AnalysisRun(enqueued, claimed.size, succeeded, retried, failed, limited = false)
     }
 
     // Once per Seoul day; the queue simply waits for tomorrow's budget. OpsAlerts takes this over in M5.
