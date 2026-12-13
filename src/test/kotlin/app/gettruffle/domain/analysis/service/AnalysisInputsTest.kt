@@ -1,0 +1,59 @@
+package app.gettruffle.domain.analysis.service
+
+import app.gettruffle.domain.announcement.dto.ProfileInput
+import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.support.ANALYSIS_BODY
+import app.gettruffle.support.TEST_JSON
+import org.junit.jupiter.api.Test
+import java.time.LocalDate
+import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class AnalysisInputsTest {
+    private val input =
+        ProfileInput(
+            id = UUID.randomUUID(),
+            source = Source.K_STARTUP,
+            title = "2027년 예비창업패키지",
+            organization = "창업진흥원",
+            category = "사업화",
+            applyStartDate = LocalDate.parse("2026-12-01"),
+            applyEndDate = LocalDate.parse("2026-12-31"),
+            rolling = false,
+            bodyText = ANALYSIS_BODY,
+            sourceHints = mapOf("schemaVersion" to 1, "supt_regin" to "서울", "aply_trgt" to listOf("대학생", "일반인")),
+            contentHash = "0".repeat(64),
+        )
+
+    @Test
+    fun `제목·기관·출처·접수 기간·출처 필드·본문 순서로 만든다`() {
+        val built = AnalysisInputs.build(input, 20_000, TEST_JSON)
+
+        assertFalse(built.truncated)
+        assertEquals(
+            "[제목]\n2027년 예비창업패키지\n\n[기관]\n창업진흥원\n\n[출처]\n창업진흥원 K-Startup\n\n" +
+                "[접수 기간]\n2026-12-01 ~ 2026-12-31\n\n[출처 구조화 필드]\nsupt_regin: 서울\naply_trgt: 대학생, 일반인\n\n" +
+                "[본문]\n$ANALYSIS_BODY",
+            built.text,
+        )
+    }
+
+    @Test
+    fun `상시 모집과 날짜 없음은 말로 적는다`() {
+        assertTrue("[접수 기간]\n상시 모집" in AnalysisInputs.build(input.copy(rolling = true), 20_000, TEST_JSON).text)
+        val undated = input.copy(applyStartDate = null, applyEndDate = null, organization = null)
+        val text = AnalysisInputs.build(undated, 20_000, TEST_JSON).text
+        assertTrue("[접수 기간]\n명시 없음" in text && "[기관]\n명시 없음" in text)
+    }
+
+    @Test
+    fun `길이 제한을 넘으면 본문 끝을 자르고 잘렸다고 표시한다`() {
+        val built = AnalysisInputs.build(input.copy(bodyText = "가".repeat(30_000)), 1_000, TEST_JSON)
+
+        assertTrue(built.truncated)
+        assertEquals(1_000, built.text.length)
+        assertTrue(built.text.startsWith("[제목]\n2027년 예비창업패키지"))
+    }
+}

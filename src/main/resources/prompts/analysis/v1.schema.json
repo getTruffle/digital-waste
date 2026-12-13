@@ -1,0 +1,84 @@
+{
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["schemaVersion", "summary", "conditions"],
+  "properties": {
+    "schemaVersion": { "const": 1 },
+    "summary": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["target", "benefit", "deadline", "documents"],
+      "properties": {
+        "target": { "type": ["string", "null"], "maxLength": 200 },
+        "benefit": { "type": ["string", "null"], "maxLength": 200 },
+        "deadline": { "type": ["string", "null"], "pattern": "^\\d{4}-\\d{2}-\\d{2}$" },
+        "documents": { "type": "array", "maxItems": 10, "items": { "type": "string", "maxLength": 100 } }
+      }
+    },
+    "conditions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["age", "region", "stage", "others"],
+      "properties": {
+        "age": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status"],
+          "properties": {
+            "status": { "enum": ["specified", "not_mentioned", "ambiguous"] },
+            "minAge": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 },
+            "maxAge": { "type": ["integer", "null"], "minimum": 0, "maximum": 100 },
+            "evidence": { "type": ["string", "null"], "maxLength": 300 }
+          }
+        },
+        "region": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status"],
+          "properties": {
+            "status": { "enum": ["specified", "not_mentioned", "ambiguous"] },
+            "regions": {
+              "type": "array",
+              "items": {
+                "enum": [
+                  "seoul", "busan", "daegu", "incheon", "daejeon", "ulsan", "sejong", "gyeonggi", "gangwon",
+                  "chungbuk", "chungnam", "jeonbuk", "jeonnam_gwangju", "gyeongbuk", "gyeongnam", "jeju"
+                ]
+              }
+            },
+            "subRegionOnly": { "type": "boolean" },
+            "basis": { "enum": ["residence", "business_location", "unspecified"] },
+            "evidence": { "type": ["string", "null"], "maxLength": 300 }
+          }
+        },
+        "stage": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["status"],
+          "properties": {
+            "status": { "enum": ["specified", "not_mentioned", "ambiguous"] },
+            "allowed": {
+              "type": "array",
+              "items": { "enum": ["pre_founding", "under_1_year", "years_1_to_3", "years_3_to_7", "over_7_years"] }
+            },
+            "evidence": { "type": ["string", "null"], "maxLength": 300 }
+          }
+        },
+        "others": {
+          "type": "array",
+          "maxItems": 10,
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["label", "description"],
+            "properties": {
+              "label": { "type": "string", "maxLength": 50 },
+              "description": { "type": "string", "maxLength": 300 },
+              "evidence": { "type": ["string", "null"], "maxLength": 300 }
+            }
+          }
+        }
+      }
+    }
+  }
+}

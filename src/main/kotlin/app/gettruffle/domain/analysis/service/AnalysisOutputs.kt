@@ -1,0 +1,208 @@
+package app.gettruffle.domain.analysis.service
+
+import app.gettruffle.domain.analysis.dto.AnalysisOutput
+import app.gettruffle.domain.analysis.dto.AnalysisSummary
+import app.gettruffle.domain.eligibility.dto.AgeCondition
+import app.gettruffle.domain.eligibility.dto.ConditionStatus
+import app.gettruffle.domain.eligibility.dto.ExtractedConditions
+import app.gettruffle.domain.eligibility.dto.OtherCondition
+import app.gettruffle.domain.eligibility.dto.Provenance
+import app.gettruffle.domain.eligibility.dto.Region
+import app.gettruffle.domain.eligibility.dto.RegionBasis
+import app.gettruffle.domain.eligibility.dto.RegionCondition
+import app.gettruffle.domain.eligibility.dto.StageCondition
+import app.gettruffle.domain.eligibility.dto.StartupStage
+import tools.jackson.core.JacksonException
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.json.JsonMapper
+import java.time.LocalDate
+import java.time.format.DateTimeParseException
+
+// The output did not match the v1 schema or its ranges. The problem names a field, never output text.
+class InvalidAnalysisOutput(
+    val problem: String,
+) : RuntimeException(problem)
+
+// Reads model output strictly: unknown enum values, out-of-range ages and malformed dates are rejected (and retried)
+// rather than guessed. Values of conditions that are not SPECIFIED are dropped.
+object AnalysisOutputs {
+    private const val SCHEMA_VERSION = 1
+    private const val MAX_AGE = 100
+    private const val SUMMARY_CHARS = 200
+    private const val DOCUMENTS = 10
+    private const val DOCUMENT_CHARS = 100
+    private const val OTHERS = 10
+    private const val LABEL_CHARS = 50
+    private const val TEXT_CHARS = 300
+
+    fun parse(
+        text: String,
+        json: JsonMapper,
+    ): AnalysisOutput {
+        val root =
+            try {
+                json.readTree(text)
+            } catch (_: JacksonException) {
+                throw InvalidAnalysisOutput("json")
+            }
+        if (!root.isObject) invalid("root")
+        val version = root.path("schemaVersion")
+        if (!version.isIntegralNumber || version.intValue() != SCHEMA_VERSION) invalid("schemaVersion")
+        val conditions = obj(root, "conditions")
+        return AnalysisOutput(
+            summary = summary(obj(root, "summary")),
+            conditions =
+                ExtractedConditions(
+                    age = age(obj(conditions, "age")),
+                    region = region(obj(conditions, "region")),
+                    stage = stage(obj(conditions, "stage")),
+                    others = others(conditions.path("others")),
+                ),
+        )
+    }
+
+    private fun summary(node: JsonNode) =
+        AnalysisSummary(
+            target = text(node, "target", SUMMARY_CHARS, "summary.target"),
+            benefit = text(node, "benefit", SUMMARY_CHARS, "summary.benefit"),
+            deadline = text(node, "deadline", SUMMARY_CHARS, "summary.deadline")?.let { date(it) },
+            documents = strings(node.path("documents"), DOCUMENTS, DOCUMENT_CHARS, "summary.documents"),
+        )
+
+    private fun age(node: JsonNode): AgeCondition {
+        val status = status(node, "age")
+        if (status != ConditionStatus.SPECIFIED) return AgeCondition(status, provenance = Provenance.LLM)
+        val min = age(node, "minAge")
+        val max = age(node, "maxAge")
+        if (min == null && max == null) invalid("age.empty")
+        if (min != null && max != null && min > max) invalid("age.range")
+        return AgeCondition(status, min, max, text(node, "evidence", TEXT_CHARS, "age.evidence"), Provenance.LLM)
+    }
+
+    private fun region(node: JsonNode): RegionCondition {
+        val status = status(node, "region")
+        if (status != ConditionStatus.SPECIFIED) return RegionCondition(status, provenance = Provenance.LLM)
+        val regions = enums(node.path("regions"), Region.entries, Region::json, "region.regions")
+        val subRegionOnly = node.path("subRegionOnly")
+        if (!subRegionOnly.isMissingNode && !subRegionOnly.isNull &&
+            !subRegionOnly.isBoolean
+        ) {
+            invalid("region.subRegionOnly")
+        }
+        val basis = node.path("basis").takeUnless { it.isMissingNode || it.isNull }
+        return RegionCondition(
+            status = status,
+            regions = regions,
+            subRegionOnly = subRegionOnly.isBoolean && subRegionOnly.booleanValue(),
+            basis =
+                basis?.let { enum(it, RegionBasis.entries, RegionBasis::json, "region.basis") }
+                    ?: RegionBasis.UNSPECIFIED,
+            evidence = text(node, "evidence", TEXT_CHARS, "region.evidence"),
+            provenance = Provenance.LLM,
+        )
+    }
+
+    private fun stage(node: JsonNode): StageCondition {
+        val status = status(node, "stage")
+        if (status != ConditionStatus.SPECIFIED) return StageCondition(status, provenance = Provenance.LLM)
+        return StageCondition(
+            status = status,
+            allowed = enums(node.path("allowed"), StartupStage.entries, StartupStage::json, "stage.allowed"),
+            evidence = text(node, "evidence", TEXT_CHARS, "stage.evidence"),
+            provenance = Provenance.LLM,
+        )
+    }
+
+    private fun others(node: JsonNode): List<OtherCondition> {
+        if (!node.isArray || node.size() > OTHERS) invalid("others")
+        return node.toList().map { item ->
+            if (!item.isObject) invalid("others")
+            OtherCondition(
+                label = text(item, "label", LABEL_CHARS, "others.label") ?: invalid("others.label"),
+                description =
+                    text(item, "description", TEXT_CHARS, "others.description") ?: invalid("others.description"),
+                evidence = text(item, "evidence", TEXT_CHARS, "others.evidence"),
+            )
+        }
+    }
+
+    private fun status(
+        node: JsonNode,
+        field: String,
+    ) = enum(node.path("status"), ConditionStatus.entries, ConditionStatus::json, "$field.status")
+
+    private fun age(
+        node: JsonNode,
+        field: String,
+    ): Int? {
+        val value = node.path(field)
+        if (value.isMissingNode || value.isNull) return null
+        if (!value.isIntegralNumber || value.intValue() !in 0..MAX_AGE) invalid("age.range")
+        return value.intValue()
+    }
+
+    private fun <T : Enum<T>> enums(
+        node: JsonNode,
+        entries: List<T>,
+        name: (T) -> String,
+        field: String,
+    ): List<T> {
+        if (!node.isArray || node.isEmpty) invalid(field)
+        return node
+            .toList()
+            .map { enum(it, entries, name, field) }
+            .distinct()
+            .sortedBy { it.ordinal }
+    }
+
+    private fun <T : Enum<T>> enum(
+        node: JsonNode,
+        entries: List<T>,
+        name: (T) -> String,
+        field: String,
+    ): T {
+        if (!node.isString) invalid(field)
+        return entries.firstOrNull { name(it) == node.asString() } ?: invalid(field)
+    }
+
+    private fun strings(
+        node: JsonNode,
+        maxItems: Int,
+        maxChars: Int,
+        field: String,
+    ): List<String> {
+        if (!node.isArray || node.size() > maxItems) invalid(field)
+        return node
+            .toList()
+            .map { item ->
+                if (!item.isString || item.asString().length > maxChars) invalid(field)
+                item.asString().trim()
+            }.filter { it.isNotEmpty() }
+    }
+
+    private fun text(
+        node: JsonNode,
+        field: String,
+        maxChars: Int,
+        name: String,
+    ): String? {
+        val value = node.path(field)
+        if (value.isMissingNode || value.isNull) return null
+        if (!value.isString || value.asString().length > maxChars) invalid(name)
+        return value.asString().trim().ifEmpty { null }
+    }
+
+    private fun obj(
+        node: JsonNode,
+        field: String,
+    ): JsonNode = node.path(field).takeIf { it.isObject } ?: invalid(field)
+
+    private fun date(raw: String): LocalDate =
+        try {
+            LocalDate.parse(raw)
+        } catch (_: DateTimeParseException) {
+            invalid("summary.deadline")
+        }
+
+    private fun invalid(problem: String): Nothing = throw InvalidAnalysisOutput(problem)
+}

@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "summary": { "target": null, "benefit": null, "deadline": null, "documents": [] },
+  "conditions": {
+    "age": { "status": "specified", "minAge": 40, "maxAge": 30, "evidence": "만 40세 이상 30세 이하" },
+    "region": { "status": "not_mentioned" },
+    "stage": { "status": "not_mentioned" },
+    "others": []
+  }
+}

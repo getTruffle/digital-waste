@@ -1,0 +1,10 @@
+{
+  "schemaVersion": 1,
+  "summary": { "target": "청년", "benefit": null, "deadline": null, "documents": [] },
+  "conditions": {
+    "age": { "status": "specified", "minAge": null, "maxAge": 45, "evidence": "공고일 기준 만 45세 이하인 자" },
+    "region": { "status": "specified", "regions": ["seoul"], "basis": "residence", "evidence": "서울특별시에 주민등록을 둔 자" },
+    "stage": { "status": "not_mentioned" },
+    "others": [{ "label": "재직", "description": "중소기업 재직자", "evidence": "중소기업에 재직 중인 자" }]
+  }
+}

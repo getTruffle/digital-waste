@@ -1,0 +1,152 @@
+package app.gettruffle.domain.analysis.repository
+
+import app.gettruffle.domain.analysis.entity.AnnouncementAnalysis
+import org.springframework.data.jpa.repository.JpaRepository
+import org.springframework.data.jpa.repository.Modifying
+import org.springframework.data.jpa.repository.Query
+import java.time.Instant
+import java.time.LocalDate
+import java.util.UUID
+
+// The queue reads announcement rows directly: enqueueing and ordering by deadline need the content hash and dates of
+// every open announcement, which would otherwise mean loading them all through the announcement service.
+interface AnnouncementAnalysisRepository : JpaRepository<AnnouncementAnalysis, UUID> {
+    // Closed announcements are left out: the daily call cap is spent on what people can still apply to.
+    @Modifying
+    @Query(
+        value = """
+            insert into announcement_analysis (
+                id, announcement_id, content_hash, prompt_version, status, attempts, flags, created_at, updated_at
+            )
+            select uuidv7(), a.id, a.content_hash, :promptVersion, 'PENDING', 0, cast(:flags as jsonb), :now, :now
+            from announcement a
+            where a.apply_end_date is null or a.apply_end_date >= :today
+            on conflict (announcement_id, content_hash, prompt_version) do nothing
+        """,
+        nativeQuery = true,
+    )
+    fun enqueue(
+        promptVersion: String,
+        flags: String,
+        today: LocalDate,
+        now: Instant,
+    ): Int
+
+    // Claims rows of the current content and prompt whose announcement is still open, nearest deadline first, and
+    // takes back runs whose lease ran out. The attempt count doubles as a fencing token for the later write.
+    @Query(
+        value = """
+            with picked as (
+                select aa.id
+                from announcement_analysis aa
+                join announcement a on a.id = aa.announcement_id and a.content_hash = aa.content_hash
+                where aa.prompt_version = :promptVersion
+                  and aa.attempts < :maxAttempts
+                  and (a.apply_end_date is null or a.apply_end_date >= :today)
+                  and (
+                      (aa.status = 'PENDING' and (aa.lease_until is null or aa.lease_until <= :now))
+                      or (aa.status = 'RUNNING' and aa.lease_until <= :now)
+                  )
+                order by a.apply_end_date asc nulls last, aa.created_at asc, aa.id asc
+                limit :limit
+                for update of aa skip locked
+            )
+            update announcement_analysis aa
+            set status = 'RUNNING', lease_until = :leaseUntil, attempts = aa.attempts + 1, updated_at = :now
+            from picked
+            where aa.id = picked.id
+            returning aa.id
+        """,
+        nativeQuery = true,
+    )
+    fun claim(
+        promptVersion: String,
+        limit: Int,
+        maxAttempts: Int,
+        today: LocalDate,
+        now: Instant,
+        leaseUntil: Instant,
+    ): List<UUID>
+
+    // A run that used its last attempt and then lost its lease (crash, restart) would otherwise stay RUNNING.
+    @Modifying
+    @Query(
+        value = """
+            update announcement_analysis
+            set status = 'FAILED', failure_reason = 'LEASE_EXPIRED', lease_until = null, completed_at = :now,
+                updated_at = :now
+            where status = 'RUNNING' and lease_until <= :now and attempts >= :maxAttempts
+        """,
+        nativeQuery = true,
+    )
+    fun expireExhausted(
+        maxAttempts: Int,
+        now: Instant,
+    ): Int
+
+    @Modifying
+    @Query(
+        value = """
+            update announcement_analysis
+            set status = 'SUCCEEDED', lease_until = null, failure_reason = null, last_error = null,
+                summary = cast(:summary as jsonb), conditions = cast(:conditions as jsonb), flags = cast(:flags as jsonb),
+                model = :model, input_tokens = :inputTokens, output_tokens = :outputTokens, latency_ms = :latencyMs,
+                completed_at = :now, updated_at = :now
+            where id = :id and status = 'RUNNING' and attempts = :attempts
+        """,
+        nativeQuery = true,
+    )
+    fun succeed(
+        id: UUID,
+        attempts: Int,
+        summary: String,
+        conditions: String,
+        flags: String,
+        model: String,
+        inputTokens: Int,
+        outputTokens: Int,
+        latencyMs: Int,
+        now: Instant,
+    ): Int
+
+    @Modifying
+    @Query(
+        value = """
+            update announcement_analysis
+            set status = 'PENDING', lease_until = :retryAt, failure_reason = :reason, last_error = :error,
+                model = :model, latency_ms = :latencyMs, updated_at = :now
+            where id = :id and status = 'RUNNING' and attempts = :attempts
+        """,
+        nativeQuery = true,
+    )
+    fun retryLater(
+        id: UUID,
+        attempts: Int,
+        reason: String,
+        error: String,
+        model: String?,
+        latencyMs: Int,
+        retryAt: Instant,
+        now: Instant,
+    ): Int
+
+    @Modifying
+    @Query(
+        value = """
+            update announcement_analysis
+            set status = 'FAILED', lease_until = null, failure_reason = :reason, last_error = :error,
+                model = :model, latency_ms = :latencyMs, completed_at = :now, updated_at = :now
+            where id = :id and status = 'RUNNING' and attempts = :attempts
+        """,
+        nativeQuery = true,
+    )
+    fun fail(
+        id: UUID,
+        attempts: Int,
+        reason: String,
+        error: String,
+        model: String?,
+        latencyMs: Int,
+        now: Instant,
+    ): Int
+}
