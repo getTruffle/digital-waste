@@ -58,11 +58,7 @@ class AnnouncementProfiles(
             loan = draft.loan,
             // Vocabulary values are lowercase words, so a comma-joined list is unambiguous.
             interestFields = draft.interestFields.joinToString(","),
-            regions =
-                draft.places
-                    .map { it.region }
-                    .distinct()
-                    .joinToString(","),
+            regions = draft.regions.joinToString(","),
             document = json.writeValueAsString(document),
             now = clock.instant(),
         )

@@ -122,7 +122,8 @@ data class ProfileInput(
 )
 
 // The common-format copy analysis builds from the original. Interest fields use the eligibility vocabulary's JSON
-// names and conditions follow its ExtractedConditions shape; both are stored as given.
+// names and conditions follow its ExtractedConditions shape; both are stored as given. Regions are the region filter
+// keys: the places that say where an announcement is open, empty when nothing does.
 data class ProfileDraft(
     val kind: AnnouncementKind,
     val applicantType: ApplicantType,
@@ -131,6 +132,7 @@ data class ProfileDraft(
     val loan: Boolean,
     val interestFields: List<String>,
     val places: List<Place>,
+    val regions: List<String>,
     val conditions: Map<String, Any?>,
     val sections: List<Section>,
 )

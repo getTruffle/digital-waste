@@ -10,6 +10,7 @@ import app.gettruffle.domain.announcement.dto.ProfileDraft
 import app.gettruffle.domain.announcement.dto.ProfileInput
 import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.announcement.service.AnnouncementProfiles
+import app.gettruffle.global.legal.LegalNotices
 import app.gettruffle.support.IntegrationTest
 import org.hamcrest.Matchers.containsInAnyOrder
 import org.junit.jupiter.api.Test
@@ -69,6 +70,18 @@ class AnnouncementFilterApiTest : IntegrationTest() {
     }
 
     @Test
+    fun `행사 개최지는 보여 주기만 하고 지역 필터로 거르지 않는다`() {
+        val heldInBusan = announcementWith(AnnouncementKind.EVENT, venues = listOf("busan"))
+
+        mockMvc.get("/api/v1/announcements?region=seoul").andExpect {
+            status { isOk() }
+            jsonPath("$.items[*].id") { value(containsInAnyOrder(heldInBusan.toString())) }
+            jsonPath("$.items[0].profile.places[0].region") { value("busan") }
+            jsonPath("$.items[0].profile.places[0].basis") { value("venue") }
+        }
+    }
+
+    @Test
     fun `필터끼리는 모두 맞아야 하고 모집 상태와 함께 쓸 수 있다`() {
         val match =
             announcementWith(AnnouncementKind.SUPPORT_PROGRAM, listOf("loan"), listOf("jeonnam_gwangju"))
@@ -88,6 +101,8 @@ class AnnouncementFilterApiTest : IntegrationTest() {
                 status { isOk() }
                 jsonPath("$.items[*].id") { value(containsInAnyOrder(match.toString())) }
                 jsonPath("$.items[0].profile.loan") { value(false) }
+                jsonPath("$.items[0].attribution.sourceName") { value("창업진흥원 K-Startup") }
+                jsonPath("$.items[0].notices.aiDisclaimer") { value(LegalNotices.AI_DISCLAIMER) }
             }
     }
 
@@ -113,6 +128,7 @@ class AnnouncementFilterApiTest : IntegrationTest() {
         fields: List<String> = emptyList(),
         regions: List<String> = emptyList(),
         applyEndDate: LocalDate? = LocalDate.parse("2026-12-31"),
+        venues: List<String> = emptyList(),
     ): UUID {
         val id = createAnnouncement(applyEndDate = applyEndDate)
         val input =
@@ -137,7 +153,8 @@ class AnnouncementFilterApiTest : IntegrationTest() {
                 linkKind = LinkKind.ANNOUNCEMENT,
                 loan = false,
                 interestFields = fields,
-                places = regions.map { Place(it, PlaceBasis.COVERAGE) },
+                places = regions.map { Place(it, PlaceBasis.COVERAGE) } + venues.map { Place(it, PlaceBasis.VENUE) },
+                regions = regions,
                 conditions = emptyMap(),
                 sections = emptyList(),
             )
