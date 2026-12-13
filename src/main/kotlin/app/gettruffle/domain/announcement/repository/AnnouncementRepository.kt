@@ -1,6 +1,7 @@
 package app.gettruffle.domain.announcement.repository
 
 import app.gettruffle.domain.announcement.dto.AnnouncementKind
+import app.gettruffle.domain.announcement.dto.MatchingRow
 import app.gettruffle.domain.announcement.dto.SitemapEntry
 import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.announcement.entity.Announcement
@@ -20,6 +21,20 @@ private const val PROFILE_FILTER = """
     (:filterKinds = false or p.kind in :kinds)
     and (:filterFields = false or array_intersects(p.interestFields, :fields))
     and (:filterRegions = false or array_intersects(p.regions, :regions) or array_length(p.regions) = 0)
+"""
+
+private const val MATCHING_SELECT = """
+    select a.id as id, a.source as source, a.apply_end_date as applyEndDate, a.content_hash as contentHash,
+           p.kind as kind, p.applicant_type as applicantType,
+           array_to_string(p.interest_fields, ',') as interestFields,
+           cast(p.document -> 'conditions' as text) as conditions
+    from announcement a
+    left join announcement_profile p on p.announcement_id = a.id
+"""
+
+private const val OPEN_ON_DAY = """
+    (a.apply_start_date is null or a.apply_start_date <= :today)
+    and (a.apply_end_date is null or a.apply_end_date >= :today)
 """
 
 private const val WITHOUT_CURRENT_PROFILE = """
@@ -126,6 +141,12 @@ interface AnnouncementRepository : JpaRepository<Announcement, UUID> {
         changedBefore: Instant,
         pageable: Pageable,
     ): Page<Announcement>
+
+    @Query(value = "$MATCHING_SELECT where $OPEN_ON_DAY", nativeQuery = true)
+    fun findOpenForMatching(today: LocalDate): List<MatchingRow>
+
+    @Query(value = "$MATCHING_SELECT where a.id = :id", nativeQuery = true)
+    fun findForMatching(id: UUID): MatchingRow?
 
     @Query(
         """

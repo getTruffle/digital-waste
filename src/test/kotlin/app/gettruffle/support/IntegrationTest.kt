@@ -88,6 +88,22 @@ abstract class IntegrationTest {
         return id
     }
 
+    protected fun createBookmark(
+        userId: UUID,
+        announcementId: UUID,
+        savedAt: Instant = DEFAULT_NOW,
+    ) {
+        val at = savedAt.atOffset(ZoneOffset.UTC)
+        jdbc.update(
+            "insert into bookmark (id, user_id, announcement_id, created_at, updated_at) values (?, ?, ?, ?, ?)",
+            UUID.randomUUID(),
+            userId,
+            announcementId,
+            at,
+            at,
+        )
+    }
+
     protected fun rows(table: String): Int =
         checkNotNull(jdbc.queryForObject("select count(*) from $table", Int::class.java))
 
@@ -99,6 +115,7 @@ abstract class IntegrationTest {
         rolling: Boolean = false,
         firstSeenAt: Instant = DEFAULT_NOW,
         bodyText: String = "공고 본문",
+        source: String = "K_STARTUP",
     ): UUID {
         val id = UUID.randomUUID()
         jdbc.update(
@@ -108,10 +125,11 @@ abstract class IntegrationTest {
                 original_url, body_text, source_hints, raw_payload, content_hash, first_seen_at, last_seen_at,
                 created_at, updated_at
             )
-            values (?, 'K_STARTUP', ?, ?, '창업진흥원', '사업화', ?, ?, ?, ?, ?, '{"schemaVersion":1}'::jsonb,
+            values (?, ?, ?, ?, '창업진흥원', '사업화', ?, ?, ?, ?, ?, '{"schemaVersion":1}'::jsonb,
                 '{}'::jsonb, ?, ?, ?, ?, ?)
             """.trimIndent(),
             id,
+            source,
             externalId,
             title,
             applyStartDate,

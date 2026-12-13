@@ -1,0 +1,124 @@
+package app.gettruffle.domain.matching.service
+
+import app.gettruffle.domain.analysis.dto.AnalyzedConditions
+import app.gettruffle.domain.announcement.dto.AnnouncementKind
+import app.gettruffle.domain.announcement.dto.ApplicantType
+import app.gettruffle.domain.announcement.dto.MatchingCandidate
+import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.eligibility.dto.AgeBand
+import app.gettruffle.domain.eligibility.dto.AgeCondition
+import app.gettruffle.domain.eligibility.dto.ApplicantProfile
+import app.gettruffle.domain.eligibility.dto.ConditionStatus
+import app.gettruffle.domain.eligibility.dto.ExtractedConditions
+import app.gettruffle.domain.eligibility.dto.Provenance
+import app.gettruffle.domain.eligibility.dto.Region
+import app.gettruffle.domain.eligibility.dto.RegionCondition
+import app.gettruffle.domain.eligibility.dto.StageCondition
+import app.gettruffle.domain.eligibility.dto.StartupStage
+import app.gettruffle.domain.eligibility.dto.Verdict
+import app.gettruffle.support.TEST_JSON
+import org.junit.jupiter.api.Test
+import java.util.UUID
+import kotlin.test.assertEquals
+
+class EligibilityInputsTest {
+    private val inputs = EligibilityInputs(TEST_JSON)
+    private val member = ApplicantProfile(AgeBand.AGE_30_34, Region.SEOUL, StartupStage.YEARS_1_TO_3)
+    private val hash = "0".repeat(64)
+    private val candidate =
+        MatchingCandidate(
+            UUID.randomUUID(),
+            Source.K_STARTUP,
+            null,
+            hash,
+            AnnouncementKind.SUPPORT_PROGRAM,
+            ApplicantType.INDIVIDUAL,
+            emptyList(),
+            null,
+            false,
+        )
+    private val notLimited =
+        ExtractedConditions(
+            age = AgeCondition(ConditionStatus.NOT_MENTIONED, provenance = Provenance.LLM),
+            region = RegionCondition(ConditionStatus.NOT_MENTIONED, provenance = Provenance.LLM),
+            stage = StageCondition(ConditionStatus.NOT_MENTIONED, provenance = Provenance.LLM),
+        )
+    private val upTo29 =
+        AnalyzedConditions(
+            hash,
+            notLimited.copy(
+                age =
+                    AgeCondition(
+                        ConditionStatus.SPECIFIED,
+                        maxAge = 29,
+                        evidence = "만 29세 이하인 자",
+                        provenance = Provenance.LLM,
+                    ),
+            ),
+            truncated = false,
+            organizationOnly = false,
+        )
+
+    @Test
+    fun `지금 공고의 완전한 본문 분석이 명확히 어긋날 때만 불가다`() {
+        assertEquals(Verdict.INELIGIBLE, inputs.evaluate(candidate, upTo29, member).verdict)
+        assertEquals(Verdict.NEEDS_CHECK, inputs.evaluate(candidate, upTo29.copy(truncated = true), member).verdict)
+        assertEquals(
+            Verdict.NEEDS_CHECK,
+            inputs.evaluate(candidate, upTo29.copy(contentHash = "1".repeat(64)), member).verdict,
+        )
+        assertEquals(
+            Verdict.NEEDS_CHECK,
+            inputs.evaluate(candidate, upTo29.copy(organizationOnly = true), member).verdict,
+        )
+    }
+
+    @Test
+    fun `AI 요약을 끈 출처는 분석 조건을 판정에 쓰지 않는다`() {
+        val result = inputs.evaluate(candidate.copy(summaryHidden = true), upTo29, member)
+
+        assertEquals(Verdict.NEEDS_CHECK, result.verdict)
+        assertEquals(null, result.reasons.first().evidence)
+    }
+
+    @Test
+    fun `개요뿐인 출처의 언급 없음은 충족으로 보지 않는다`() {
+        val analyzed = upTo29.copy(conditions = notLimited)
+
+        assertEquals(Verdict.ELIGIBLE, inputs.evaluate(candidate, analyzed, member).verdict)
+        assertEquals(
+            Verdict.NEEDS_CHECK,
+            inputs.evaluate(candidate.copy(source = Source.BIZINFO_EVENT), analyzed, member).verdict,
+        )
+        assertEquals(
+            Verdict.NEEDS_CHECK,
+            inputs.evaluate(candidate.copy(kind = AnnouncementKind.SCHOLARSHIP), analyzed, member).verdict,
+        )
+        assertEquals(
+            Verdict.NEEDS_CHECK,
+            inputs.evaluate(candidate.copy(applicantType = ApplicantType.ORGANIZATION), analyzed, member).verdict,
+        )
+    }
+
+    @Test
+    fun `저장된 출처 조건을 읽고 깨진 값이면 없는 것으로 본다`() {
+        val stored =
+            TEST_JSON.writeValueAsString(
+                ExtractedConditions(
+                    stage =
+                        StageCondition(
+                            ConditionStatus.SPECIFIED,
+                            listOf(StartupStage.PRE_FOUNDING),
+                            "K-Startup 업력 체크 항목: 예비창업자",
+                            Provenance.SOURCE,
+                        ),
+                ),
+            )
+
+        val read = inputs.evaluate(candidate.copy(sourceConditions = stored), null, member)
+        val broken = inputs.evaluate(candidate.copy(sourceConditions = """{"stage":"""), null, member)
+
+        assertEquals("창업 단계: 출처 정보만으로는 불가로 보지 않음 → 확인 필요", read.reasons[2].message)
+        assertEquals("창업 단계: 아직 AI 분석 전 → 확인 필요", broken.reasons[2].message)
+    }
+}

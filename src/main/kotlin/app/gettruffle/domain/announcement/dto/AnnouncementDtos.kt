@@ -119,3 +119,37 @@ enum class UpsertOutcome {
     UPDATED,
     UNCHANGED,
 }
+
+// Native projection for judging: only what the eligibility input needs, with the copy's source conditions as JSON
+// text instead of the whole document (sections included), since every open announcement is read per feed request.
+interface MatchingRow {
+    fun getId(): UUID
+
+    fun getSource(): String
+
+    fun getApplyEndDate(): LocalDate?
+
+    fun getContentHash(): String
+
+    fun getKind(): String?
+
+    fun getApplicantType(): String?
+
+    fun getInterestFields(): String?
+
+    fun getConditions(): String?
+}
+
+// One announcement as matching sees it. Profile-derived values are null until the common-format copy exists.
+// summaryHidden: the source's AI output must not be shown (D16), so its analysis is not used for verdicts either.
+data class MatchingCandidate(
+    val id: UUID,
+    val source: Source,
+    val applyEndDate: LocalDate?,
+    val contentHash: String,
+    val kind: AnnouncementKind?,
+    val applicantType: ApplicantType?,
+    val interestFields: List<String>,
+    val sourceConditions: String?,
+    val summaryHidden: Boolean,
+)

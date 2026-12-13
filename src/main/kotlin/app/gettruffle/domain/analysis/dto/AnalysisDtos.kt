@@ -66,3 +66,12 @@ data class AnalysisRun(
     val failed: Int,
     val limited: Boolean,
 )
+
+// The conditions of the analysis whose summary is also shown: contentHash tells whether it describes the current
+// text or an earlier one still being re-analysed.
+data class AnalyzedConditions(
+    val contentHash: String,
+    val conditions: ExtractedConditions,
+    val truncated: Boolean,
+    val organizationOnly: Boolean,
+)
