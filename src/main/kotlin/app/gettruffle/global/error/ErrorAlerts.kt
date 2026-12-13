@@ -21,8 +21,17 @@ class ErrorAlerts(
     ) {
         val now = clock.instant()
         val key = ex.javaClass.name
-        val sentAt = lastSent.compute(key) { _, previous -> if (isDue(previous, now)) now else previous }
-        if (sentAt != now) return
+        // Claimed inside the atomic compute: comparing times afterwards lets two calls at the same instant both send.
+        var claimed = false
+        lastSent.compute(key) { _, previous ->
+            if (isDue(previous, now)) {
+                claimed = true
+                now
+            } else {
+                previous
+            }
+        }
+        if (!claimed) return
         adminMail.send(
             "처리하지 못한 예외: ${ex.javaClass.simpleName}",
             """
