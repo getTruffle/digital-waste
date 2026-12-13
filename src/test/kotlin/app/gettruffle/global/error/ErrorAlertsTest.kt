@@ -7,6 +7,9 @@ import app.gettruffle.support.MutableClock
 import org.junit.jupiter.api.Test
 import java.time.Duration
 import java.time.Instant
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
@@ -43,11 +46,41 @@ class ErrorAlertsTest {
     }
 
     @Test
+    fun `같은 시각에 같은 종류가 두 번 와도 한 번만 보낸다`() {
+        alerts.report("스케줄 잡", IllegalStateException())
+        alerts.report("스케줄 잡", IllegalStateException())
+
+        assertEquals(1, mailer.all().size)
+    }
+
+    @Test
+    fun `여러 스레드가 동시에 같은 종류를 알려도 한 번만 보낸다`() {
+        val start = CountDownLatch(1)
+        val pool = Executors.newFixedThreadPool(THREADS)
+        try {
+            val calls =
+                (1..THREADS).map {
+                    pool.submit { start.await().also { alerts.report("HTTP 500", IllegalStateException()) } }
+                }
+            start.countDown()
+            calls.forEach { it.get(5, TimeUnit.SECONDS) }
+        } finally {
+            pool.shutdownNow()
+        }
+
+        assertEquals(1, mailer.all().size)
+    }
+
+    @Test
     fun `받는 사람이 없으면 보내지 않는다`() {
         val silent = ErrorAlerts(AdminMail(mailer, AdminProperties()), clock)
 
         silent.report("HTTP 500", IllegalStateException())
 
         assertTrue(mailer.all().isEmpty())
+    }
+
+    private companion object {
+        const val THREADS = 16
     }
 }
