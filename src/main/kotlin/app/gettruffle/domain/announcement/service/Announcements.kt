@@ -1,6 +1,7 @@
 package app.gettruffle.domain.announcement.service
 
 import app.gettruffle.domain.announcement.dto.AnnouncementDetailResponse
+import app.gettruffle.domain.announcement.dto.AnnouncementProfileResponse
 import app.gettruffle.domain.announcement.dto.AnnouncementStatus
 import app.gettruffle.domain.announcement.dto.AnnouncementSummaryResponse
 import app.gettruffle.domain.announcement.dto.SitemapEntry
@@ -22,6 +23,7 @@ import java.util.UUID
 @Service
 class Announcements(
     private val announcements: AnnouncementRepository,
+    private val profiles: AnnouncementProfiles,
     private val clock: Clock,
 ) {
     @Transactional(readOnly = true)
@@ -39,49 +41,56 @@ class Announcements(
                 AnnouncementStatus.OPEN -> announcements.findOpen(today, pageable)
                 AnnouncementStatus.CLOSED -> announcements.findClosed(today, pageable)
             }
-        return PageResponse.of(found) { it.toSummaryResponse(today) }
+        val profilesById = profiles.summaries(found.content.map { it.id })
+        return PageResponse.of(found) { it.toSummaryResponse(today, profilesById[it.id]) }
     }
 
     @Transactional(readOnly = true)
     fun get(id: UUID): AnnouncementDetailResponse {
         val announcement =
             announcements.findByIdOrNull(id) ?: throw BusinessException(AnnouncementErrorCode.ANNOUNCEMENT_NOT_FOUND)
-        return announcement.toDetailResponse(clock.todayInSeoul())
+        return announcement.toDetailResponse(clock.todayInSeoul(), profiles.detail(id))
     }
 
     @Transactional(readOnly = true)
     fun sitemap(): List<SitemapEntry> = announcements.findSitemap(PageRequest.of(0, SITEMAP_LIMIT))
 
-    private fun Announcement.toSummaryResponse(today: LocalDate) =
-        AnnouncementSummaryResponse(
-            id = id,
-            source = source,
-            title = title,
-            organization = organization,
-            category = category,
-            applyStartDate = applyStartDate,
-            applyEndDate = applyEndDate,
-            rolling = rolling,
-            status = AnnouncementStatus.of(applyStartDate, applyEndDate, today),
-            attribution = source.attribution(originalUrl),
-            notices = LegalNotices.ANNOUNCEMENT,
-        )
+    private fun Announcement.toSummaryResponse(
+        today: LocalDate,
+        profile: AnnouncementProfileResponse?,
+    ) = AnnouncementSummaryResponse(
+        id = id,
+        source = source,
+        title = title,
+        organization = organization,
+        category = category,
+        applyStartDate = applyStartDate,
+        applyEndDate = applyEndDate,
+        rolling = rolling,
+        status = AnnouncementStatus.of(applyStartDate, applyEndDate, today),
+        attribution = source.attribution(originalUrl),
+        notices = LegalNotices.ANNOUNCEMENT,
+        profile = profile,
+    )
 
-    private fun Announcement.toDetailResponse(today: LocalDate) =
-        AnnouncementDetailResponse(
-            id = id,
-            source = source,
-            title = title,
-            organization = organization,
-            category = category,
-            applyStartDate = applyStartDate,
-            applyEndDate = applyEndDate,
-            rolling = rolling,
-            status = AnnouncementStatus.of(applyStartDate, applyEndDate, today),
-            updatedAt = checkNotNull(updatedAt),
-            attribution = source.attribution(originalUrl),
-            notices = LegalNotices.ANNOUNCEMENT,
-        )
+    private fun Announcement.toDetailResponse(
+        today: LocalDate,
+        profile: AnnouncementProfileResponse?,
+    ) = AnnouncementDetailResponse(
+        id = id,
+        source = source,
+        title = title,
+        organization = organization,
+        category = category,
+        applyStartDate = applyStartDate,
+        applyEndDate = applyEndDate,
+        rolling = rolling,
+        status = AnnouncementStatus.of(applyStartDate, applyEndDate, today),
+        updatedAt = checkNotNull(updatedAt),
+        attribution = source.attribution(originalUrl),
+        notices = LegalNotices.ANNOUNCEMENT,
+        profile = profile,
+    )
 
     private companion object {
         // The sitemap protocol caps a single file at 50,000 URLs.

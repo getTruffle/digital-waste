@@ -1,0 +1,144 @@
+package app.gettruffle.domain.announcement.dto
+
+import com.fasterxml.jackson.annotation.JsonCreator
+import com.fasterxml.jackson.annotation.JsonValue
+import java.time.LocalDate
+import java.util.UUID
+
+enum class AnnouncementKind {
+    SUPPORT_PROGRAM,
+    EVENT,
+    SCHOLARSHIP,
+    PUBLIC_SERVICE,
+    ;
+
+    @JsonValue
+    fun json(): String = name.lowercase()
+}
+
+enum class ApplicantType {
+    INDIVIDUAL,
+    ORGANIZATION,
+    BOTH,
+    UNKNOWN,
+    ;
+
+    @JsonValue
+    fun json(): String = name.lowercase()
+}
+
+// EVENT_BASED: no registration deadline was given, so the event's last day closes it.
+enum class PeriodType {
+    DATED,
+    ROLLING,
+    UNDATED,
+    EVENT_BASED,
+    ;
+
+    @JsonValue
+    fun json(): String = name.lowercase()
+}
+
+// DATASET: the source has no page per announcement and the link opens the dataset it came from.
+enum class LinkKind {
+    ANNOUNCEMENT,
+    DATASET,
+    ;
+
+    @JsonValue
+    fun json(): String = name.lowercase()
+}
+
+// Where something takes place, never who may apply: the area an announcement is listed for, an event venue, or
+// where the delivering agency sits.
+enum class PlaceBasis {
+    COVERAGE,
+    VENUE,
+    AGENCY,
+    ;
+
+    @JsonValue
+    fun json(): String = name.lowercase()
+
+    companion object {
+        @JsonCreator
+        @JvmStatic
+        fun of(value: String): PlaceBasis = valueOf(value.uppercase())
+    }
+}
+
+enum class SectionKey {
+    PURPOSE,
+    TARGET,
+    EXCLUSION,
+    SELECTION,
+    BENEFIT,
+    HOW_TO_APPLY,
+    PERIOD,
+    DOCUMENTS,
+    OTHER,
+    ;
+
+    @JsonValue
+    fun json(): String = name.lowercase()
+
+    companion object {
+        @JsonCreator
+        @JvmStatic
+        fun of(value: String): SectionKey = valueOf(value.uppercase())
+    }
+}
+
+// The region is a province name from the eligibility vocabulary (or "nationwide"), kept as text so this domain does
+// not depend on eligibility.
+data class Place(
+    val region: String,
+    val basis: PlaceBasis,
+)
+
+data class Section(
+    val key: SectionKey,
+    val label: String,
+    val text: String,
+)
+
+// The original fields analysis reads to build a profile.
+data class ProfileInput(
+    val id: UUID,
+    val source: Source,
+    val title: String,
+    val organization: String?,
+    val category: String?,
+    val applyStartDate: LocalDate?,
+    val applyEndDate: LocalDate?,
+    val rolling: Boolean,
+    val bodyText: String,
+    val sourceHints: Map<String, Any?>,
+    val contentHash: String,
+)
+
+// The common-format copy analysis builds from the original. Interest fields use the eligibility vocabulary's JSON
+// names and conditions follow its ExtractedConditions shape; both are stored as given.
+data class ProfileDraft(
+    val kind: AnnouncementKind,
+    val applicantType: ApplicantType,
+    val periodType: PeriodType,
+    val linkKind: LinkKind,
+    val loan: Boolean,
+    val interestFields: List<String>,
+    val places: List<Place>,
+    val conditions: Map<String, Any?>,
+    val sections: List<Section>,
+)
+
+// Truffle's own classification only. The sectioned body text stays internal (analysis input): the original is given
+// as a link, never republished.
+data class AnnouncementProfileResponse(
+    val kind: AnnouncementKind,
+    val applicantType: ApplicantType,
+    val interestFields: List<String>,
+    val places: List<Place>,
+    val periodType: PeriodType,
+    val linkKind: LinkKind,
+    val loan: Boolean,
+)

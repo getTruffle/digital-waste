@@ -98,6 +98,9 @@ app:
     from: ${MAIL_FROM:Truffle <no-reply@gettruffle.app>}
   admin:
     emails: ${APP_ADMIN_EMAILS:}
+  analysis:
+    profile:
+      enabled: true
   ingestion:
     enabled: true
     sources:
