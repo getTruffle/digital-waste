@@ -69,19 +69,49 @@ class SubsidyNormalizerTest {
     }
 
     @Test
-    fun `공식 호스트가 아닌 링크는 같은 모양의 규칙 링크로 바꾼다`() {
-        val draft = normalize { put("PBLANC_POPUP_URL", "http://evil.example/x?nttId=202632000000019500010B") }
+    fun `원문 링크는 피드 링크를 그대로 쓰지 않고 공고 id로 같은 모양을 다시 만든다`() {
+        val rule = Source.SUBSIDY.originalUrl("202632000000019500010B")
 
-        assertEquals(Source.SUBSIDY.originalUrl("202632000000019500010B"), draft.originalUrl)
+        assertEquals(row().path("PBLANC_POPUP_URL").asString(), rule)
+        val crafted = "https://www.bojo.go.kr/bojo.do?popShareUrl=https://evil.example/&nttId=202632000000019500010B"
+        assertEquals(rule, normalize { put("PBLANC_POPUP_URL", crafted) }.originalUrl)
     }
 
     @Test
-    fun `같은 공고가 여러 행이면 한 건으로 묶는다`() {
-        val node = row()
+    fun `수행기관이 여러 곳인 공고는 소관 부처를 기관으로 쓰고 행마다 다른 값은 정렬한 목록으로 둔다`() {
+        val seoul = agencyRow("D2", "서울 수행기관", "서울특별시", "서울 지원 내용")
+        val busan = agencyRow("D1", "부산 수행기관", "부산광역시", "부산 지원 내용")
 
-        val batch = SubsidyNormalizer.normalizeAll(listOf(node, node.deepCopy()), TEST_JSON)
+        val draft = SubsidyNormalizer.normalize(listOf(seoul, busan), TEST_JSON)
 
-        assertEquals(1, batch.drafts.size)
+        assertEquals("농촌진흥청", draft.organization)
+        assertEquals(listOf("부산 수행기관", "서울 수행기관"), draft.sourceHints["DLVPL_NM"])
+        assertEquals(listOf("부산광역시", "서울특별시"), draft.sourceHints["CTPRVN_NM"])
+        assertEquals("deliveryAgency", draft.sourceHints["regionBasis"])
+        assertEquals(2, draft.sourceHints["rowCount"])
+        assertFalse(draft.bodyText.contains("[지원 내용]"))
+        val payload = TEST_JSON.readTree(draft.rawPayload)
+        listOf("DLVPL_NM", "CTPRVN_NM", "SPORT_CN_DC", "DDTLBZ_ID").forEach { assertFalse(payload.has(it), it) }
+        assertEquals(draft, SubsidyNormalizer.normalize(listOf(busan, seoul), TEST_JSON))
+    }
+
+    @Test
+    fun `수행기관이 한 곳이면 그 기관을 쓰고 공고명이 없는데 세부사업명이 갈리면 실패다`() {
+        val single = SubsidyNormalizer.normalize(listOf(agencyRow("D1", "부산 수행기관", "부산광역시", "내용")), TEST_JSON)
+        assertEquals("부산 수행기관", single.organization)
+
+        val untitled =
+            listOf(agencyRow("D1", "가", "부산광역시", "내용"), agencyRow("D2", "나", "서울특별시", "내용")).map {
+                it.put("PBLANC_NM", "")
+            }
+        assertFailsWith<IllegalArgumentException> { SubsidyNormalizer.normalize(untitled, TEST_JSON) }
+    }
+
+    @Test
+    fun `행을 공고 id로 묶어 한 건으로 만든다`() {
+        val rows = listOf(agencyRow("D1", "가", "부산광역시", "내용"), agencyRow("D2", "나", "서울특별시", "내용"))
+
+        assertEquals(1, SubsidyNormalizer.normalizeAll(rows, TEST_JSON).drafts.size)
     }
 
     @Test
@@ -115,5 +145,20 @@ class SubsidyNormalizerTest {
             .single { SubsidyResponse.announcementId(it) == "202632000000019500010B" }
 
     private fun normalize(change: ObjectNode.() -> Unit): AnnouncementDraft =
-        SubsidyNormalizer.normalize(row().deepCopy().apply(change), TEST_JSON)
+        SubsidyNormalizer.normalize(listOf(row().deepCopy().apply(change)), TEST_JSON)
+
+    // One announcement delivered by several agencies arrives as one row per sub-project.
+    private fun agencyRow(
+        subProject: String,
+        agency: String,
+        region: String,
+        support: String,
+    ): ObjectNode =
+        row()
+            .deepCopy()
+            .put("DDTLBZ_ID", subProject)
+            .put("DDTLBZ_NM", "$agency 세부사업")
+            .put("DLVPL_NM", agency)
+            .put("CTPRVN_NM", region)
+            .put("SPORT_CN_DC", support)
 }

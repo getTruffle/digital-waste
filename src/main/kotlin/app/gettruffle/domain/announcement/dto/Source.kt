@@ -60,7 +60,8 @@ enum class Source(
         },
     ),
 
-    // The popup link carries the announcement id; the rule rebuilds the same link the feed gives.
+    // Always rebuilt from the announcement id in the feed's own shape: bojo.do opens whatever popShareUrl it is handed,
+    // so feed links are never passed through.
     SUBSIDY(
         sourceName = "기획예산처 국고보조금 공모사업",
         licenseNotice = "공공데이터포털 Open API (이용허락범위 제한 없음)",
