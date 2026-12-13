@@ -13,6 +13,7 @@ import app.gettruffle.domain.eligibility.dto.Region
 // agency is a local government; an association or foundation in Seoul often runs a national program.
 
 object SubsidyProfile : SourceProfile {
+    private const val AGENCIES_INCOMPLETE = "deliveryAgenciesIncomplete"
     private val SERVICE_CATEGORY = Regex("""^\d+\.\s*(.+)$""")
     private val FIELDS =
         mapOf(
@@ -44,7 +45,8 @@ object SubsidyProfile : SourceProfile {
 
     override fun places(input: ProfileInput): List<Place> {
         val agencies = SourceProfiles.hintList(input, "DLVPL_NM")
-        if (agencies.isEmpty()) return emptyList()
+        // Some rows name no agency, so the listed ones may not be all of them.
+        if (agencies.isEmpty() || input.sourceHints[AGENCIES_INCOMPLETE] == true) return emptyList()
         val regions = agencies.map { Region.leading(it) ?: return emptyList() }.distinct().sortedBy { it.ordinal }
         return regions.map { Place(it.json(), PlaceBasis.AGENCY) }
     }

@@ -108,6 +108,22 @@ class SubsidyNormalizerTest {
     }
 
     @Test
+    fun `수행기관 이름이 빈 행이 있으면 목록이 불완전하다고 표시하고 소관 부처를 기관으로 쓴다`() {
+        val named = agencyRow("D1", "경상남도 함안군", "경상남도", "내용")
+        val unnamed = agencyRow("D2", "", "", "내용")
+
+        val draft = SubsidyNormalizer.normalize(listOf(named, unnamed), TEST_JSON)
+
+        assertEquals(listOf("경상남도 함안군"), draft.sourceHints["DLVPL_NM"])
+        assertEquals(true, draft.sourceHints["deliveryAgenciesIncomplete"])
+        assertEquals("농촌진흥청", draft.organization)
+        // Complete lists carry no marker, so stored announcements keep their content hash.
+        val complete = SubsidyNormalizer.normalize(listOf(named), TEST_JSON)
+        assertFalse(complete.sourceHints.containsKey("deliveryAgenciesIncomplete"))
+        assertEquals("경상남도 함안군", complete.organization)
+    }
+
+    @Test
     fun `행을 공고 id로 묶어 한 건으로 만든다`() {
         val rows = listOf(agencyRow("D1", "가", "부산광역시", "내용"), agencyRow("D2", "나", "서울특별시", "내용"))
 

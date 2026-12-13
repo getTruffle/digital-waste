@@ -17,6 +17,7 @@ data class SubsidyBatch(
 
 object SubsidyNormalizer {
     private const val HINTS_SCHEMA_VERSION = 1
+    private const val AGENCIES_INCOMPLETE = "deliveryAgenciesIncomplete"
     private val SERVICE_CATEGORY = Regex("""^\d+\.\s*(.+)$""")
 
     // These differ between the sub-project rows of one announcement (one row per delivering agency), so no single row
@@ -88,7 +89,9 @@ object SubsidyNormalizer {
             source = Source.SUBSIDY,
             externalId = externalId,
             title = title,
-            organization = distinct(sorted, "DLVPL_NM").singleOrNull() ?: text(first, "JRSD_NM"),
+            organization =
+                distinct(sorted, "DLVPL_NM").singleOrNull()?.takeIf { agenciesComplete(sorted) }
+                    ?: text(first, "JRSD_NM"),
             category =
                 attributes.firstNotNullOfOrNull {
                     SERVICE_CATEGORY
@@ -165,7 +168,10 @@ object SubsidyNormalizer {
             "regionBasis" to "deliveryAgency",
             "rowCount" to rows.size,
             "BSNSYEAR" to text(first, "BSNSYEAR"),
-        )
+        ).apply { if (!agenciesComplete(rows)) put(AGENCIES_INCOMPLETE, true) }
+
+    // The agency list drops blank names, so a row without one would leave the list looking complete.
+    private fun agenciesComplete(rows: List<JsonNode>) = rows.all { text(it, "DLVPL_NM") != null }
 
     // Only announcement-level fields are kept, and free text can carry officers' contacts, so strings are redacted.
     private fun payload(

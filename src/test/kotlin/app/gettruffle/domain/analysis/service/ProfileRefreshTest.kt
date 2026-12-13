@@ -4,8 +4,12 @@ import app.gettruffle.domain.analysis.config.AnalysisProperties
 import app.gettruffle.domain.analysis.dto.ProfileRun
 import app.gettruffle.domain.announcement.service.AnnouncementProfiles
 import app.gettruffle.domain.announcement.service.AnnouncementUpserts
+import app.gettruffle.domain.ingestion.client.SubsidyNormalizer
+import app.gettruffle.domain.ingestion.client.SubsidyResponse
 import app.gettruffle.global.error.ErrorAlerts
 import app.gettruffle.support.IntegrationTest
+import app.gettruffle.support.TEST_JSON
+import app.gettruffle.support.fixture
 import app.gettruffle.support.gov24Batch
 import app.gettruffle.support.kStartupBatch
 import org.junit.jupiter.api.Test
@@ -93,6 +97,43 @@ class ProfileRefreshTest : IntegrationTest() {
         val alert = mailer.sentTo("ops@gettruffle.app").single()
         assertTrue("MappingBroke" in alert.subject)
         assertTrue("공통 서식본 생성 (2건 실패)" in alert.text)
+    }
+
+    @Test
+    fun `수행기관 이름이 빈 행이 섞인 국고보조금은 수집부터 저장을 거쳐도 지역 필터 키가 비어 있다`() {
+        val rows = SubsidyResponse.parse(TEST_JSON, 200, fixture("subsidy/updated-20261118.json")).items
+        val id =
+            rows.firstNotNullOf { row ->
+                SubsidyResponse.announcementId(row)?.takeIf {
+                    "함안군" in
+                        row.path("DLVPL_NM").asString("")
+                }
+            }
+        val haman = rows.filter { SubsidyResponse.announcementId(it) == id }
+        val unnamed =
+            haman
+                .first()
+                .deepCopy()
+                .put("DDTLBZ_ID", "blank-agency")
+                .put("DLVPL_NM", "")
+        val draft = SubsidyNormalizer.normalize(haman + listOf(unnamed), TEST_JSON)
+        upserts.upsert(draft)
+
+        refresh.runOnce()
+
+        val row =
+            jdbc.queryForMap(
+                """
+                select cardinality(p.regions) as regions, jsonb_array_length(p.document -> 'places') as places,
+                       a.organization
+                from announcement_profile p join announcement a on a.id = p.announcement_id
+                where a.external_id = ?
+                """.trimIndent(),
+                draft.externalId,
+            )
+        assertEquals(0, row["regions"])
+        assertEquals(0, row["places"])
+        assertEquals("농촌진흥청", row["organization"])
     }
 
     @Test

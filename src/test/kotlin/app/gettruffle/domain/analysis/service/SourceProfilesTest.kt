@@ -255,6 +255,17 @@ class SourceProfilesTest {
     }
 
     @Test
+    fun `국고보조금 수행기관 목록이 불완전하면 지자체 이름만 있어도 지역을 비운다`() {
+        val haman = input(subsidy.single { "경상남도 함안군" in (it.sourceHints["DLVPL_NM"] as List<*>) })
+        val incomplete = haman.copy(sourceHints = haman.sourceHints + ("deliveryAgenciesIncomplete" to true))
+
+        val draft = SourceProfiles.build(incomplete, TEST_JSON)
+
+        assertEquals(emptyList(), draft.places)
+        assertEquals(emptyList(), draft.regions)
+    }
+
+    @Test
     fun `본문은 표준 절로 나뉜다`() {
         val sections = build(gov24.byId("142000000099")).sections
 
