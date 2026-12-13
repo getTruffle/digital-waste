@@ -136,3 +136,9 @@ app:
         # The API rejects pages above 100 rows (result code 10).
         page-size: 100
         max-pages: 30
+      subsidy:
+        enabled: true
+        base-url: https://apis.data.go.kr/1051000/MoefOpenAPI2025
+        api-key: ${DATA_GO_KR_API_KEY:}
+        page-size: 1000
+        max-pages: 5

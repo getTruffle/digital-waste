@@ -200,6 +200,7 @@ class KStartupSourceTest {
                         settings(),
                         settings(),
                         settings(),
+                        settings(),
                     ),
             ),
         )

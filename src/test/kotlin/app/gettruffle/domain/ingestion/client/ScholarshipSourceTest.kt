@@ -161,7 +161,16 @@ class ScholarshipSourceTest {
             IngestionProperties(
                 enabled = false,
                 retryDelay = Duration.ofMillis(1),
-                sources = IngestionProperties.Sources(settings, settings, settings, settings, settings, settings),
+                sources =
+                    IngestionProperties.Sources(
+                        settings,
+                        settings,
+                        settings,
+                        settings,
+                        settings,
+                        settings,
+                        settings,
+                    ),
             )
         return ScholarshipSource(builder.build(), settings, IngestionClients.retryTemplate(properties), TEST_JSON)
     }

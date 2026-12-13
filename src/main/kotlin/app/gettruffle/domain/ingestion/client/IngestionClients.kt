@@ -8,6 +8,7 @@ import org.springframework.core.retry.RetryTemplate
 import org.springframework.http.client.SimpleClientHttpRequestFactory
 import org.springframework.web.client.RestClient
 import tools.jackson.databind.json.JsonMapper
+import java.time.Clock
 
 @Configuration(proxyBeanMethods = false)
 class IngestionClients(
@@ -47,6 +48,15 @@ class IngestionClients(
     fun socialEnterpriseSource(json: JsonMapper): SocialEnterpriseSource {
         val settings = properties.sources.socialEnterprise
         return SocialEnterpriseSource(publicApi(settings.baseUrl), settings, retryTemplate(properties), json)
+    }
+
+    @Bean
+    fun subsidySource(
+        json: JsonMapper,
+        clock: Clock,
+    ): SubsidySource {
+        val settings = properties.sources.subsidy
+        return SubsidySource(publicApi(settings.baseUrl), settings, retryTemplate(properties), json, clock)
     }
 
     private fun publicApi(baseUrl: String): RestClient {
