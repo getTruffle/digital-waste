@@ -31,6 +31,12 @@ class IngestionClients(
         return ScholarshipSource(publicApi(settings.baseUrl), settings, retryTemplate(properties), json)
     }
 
+    @Bean
+    fun gov24Source(json: JsonMapper): Gov24Source {
+        val settings = properties.sources.gov24
+        return Gov24Source(publicApi(settings.baseUrl), settings, retryTemplate(properties), json)
+    }
+
     private fun publicApi(baseUrl: String): RestClient {
         val requestFactory =
             SimpleClientHttpRequestFactory().apply {

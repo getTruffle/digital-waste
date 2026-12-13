@@ -35,6 +35,14 @@ enum class Source(
             "https://www.data.go.kr/data/$dataset/fileData.do"
         },
     ),
+    GOV24(
+        sourceName = "행정안전부 대한민국 공공서비스(혜택) 정보",
+        licenseNotice = "공공데이터포털 Open API (이용허락범위 제한 없음)",
+        officialHosts = setOf("plus.gov.kr"),
+        urlRule = {
+            "https://plus.gov.kr/portal/benefitV2/benefitTotalSrvcList/benefitSrvcDtl?bnefType=all&svcId=${encode(it)}"
+        },
+    ),
     ;
 
     fun originalUrl(externalId: String): String = urlRule(externalId)

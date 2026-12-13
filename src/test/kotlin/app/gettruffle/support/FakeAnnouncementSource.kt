@@ -5,6 +5,8 @@ import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.ingestion.client.AnnouncementSource
 import app.gettruffle.domain.ingestion.client.BizinfoNormalizer
 import app.gettruffle.domain.ingestion.client.BizinfoResponse
+import app.gettruffle.domain.ingestion.client.Gov24Normalizer
+import app.gettruffle.domain.ingestion.client.Gov24Response
 import app.gettruffle.domain.ingestion.client.KStartupNormalizer
 import app.gettruffle.domain.ingestion.client.KStartupResponse
 import app.gettruffle.domain.ingestion.client.ScholarshipDataset
@@ -130,4 +132,16 @@ fun scholarshipBatch(
         }
     }
     return SourceBatch(drafts, rejected, paths.size)
+}
+
+// Same for the three stored Gov24 first pages, joined and scoped the way Gov24Source does.
+fun gov24Batch(apiCalls: Int = 3): SourceBatch {
+    val (services, details, conditions) =
+        listOf(
+            "gov24/service-list-page1.json",
+            "gov24/service-detail-page1.json",
+            "gov24/support-conditions-page1.json",
+        ).map { Gov24Response.parse(TEST_JSON, 200, fixture(it)).items }
+    val batch = Gov24Normalizer.normalizeAll(services, details, conditions, TEST_JSON)
+    return SourceBatch(batch.drafts, batch.rejected.map { it.serviceId }, apiCalls)
 }
