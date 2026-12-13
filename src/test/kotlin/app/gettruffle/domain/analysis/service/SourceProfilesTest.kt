@@ -1,0 +1,217 @@
+package app.gettruffle.domain.analysis.service
+
+import app.gettruffle.domain.announcement.dto.AnnouncementDraft
+import app.gettruffle.domain.announcement.dto.AnnouncementKind
+import app.gettruffle.domain.announcement.dto.ApplicantType
+import app.gettruffle.domain.announcement.dto.LinkKind
+import app.gettruffle.domain.announcement.dto.PeriodType
+import app.gettruffle.domain.announcement.dto.Place
+import app.gettruffle.domain.announcement.dto.PlaceBasis
+import app.gettruffle.domain.announcement.dto.ProfileDraft
+import app.gettruffle.domain.announcement.dto.ProfileInput
+import app.gettruffle.domain.announcement.dto.SectionKey
+import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.eligibility.dto.InterestField
+import app.gettruffle.domain.ingestion.client.ScholarshipDataset
+import app.gettruffle.support.TEST_JSON
+import app.gettruffle.support.bizinfoBatch
+import app.gettruffle.support.bizinfoEventBatch
+import app.gettruffle.support.gov24Batch
+import app.gettruffle.support.kStartupBatch
+import app.gettruffle.support.scholarshipBatch
+import app.gettruffle.support.socialEnterpriseBatch
+import app.gettruffle.support.subsidyBatch
+import org.junit.jupiter.api.Test
+import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class SourceProfilesTest {
+    private val kStartup = kStartupBatch("kstartup/announcements-open-all.json").drafts
+    private val bizinfo = bizinfoBatch("bizinfo/announcements-all.json").drafts
+    private val events = bizinfoEventBatch("bizinfo-event/events-page1.json").drafts
+    private val scholarships =
+        scholarshipBatch(
+            ScholarshipDataset.UNIVERSITY,
+            "scholarship/university-page1.json",
+            "scholarship/university-page2.json",
+        ).drafts + scholarshipBatch(ScholarshipDataset.HIGH_SCHOOL, "scholarship/high-school-page1.json").drafts
+    private val overseas = scholarshipBatch(ScholarshipDataset.OVERSEAS, "scholarship/overseas-page1.json").drafts
+    private val gov24 = gov24Batch().drafts
+    private val socialEnterprise = socialEnterpriseBatch("social-enterprise/announcements-page1.json").drafts
+    private val subsidy = subsidyBatch("subsidy/updated-20261007.json", "subsidy/updated-20261118.json").drafts
+
+    @Test
+    fun `모든 출처의 저장된 응답이 공통 서식으로 빠짐없이 옮겨진다`() {
+        val all = kStartup + bizinfo + events + scholarships + overseas + gov24 + socialEnterprise + subsidy
+        val vocabulary = InterestField.entries.map { it.json() }.toSet()
+
+        val drafts = all.map { build(it) }
+
+        assertEquals(all.size, drafts.size)
+        assertTrue(drafts.all { vocabulary.containsAll(it.interestFields) })
+        assertTrue(drafts.all { it.conditions["schemaVersion"] == 1 })
+        assertTrue(drafts.all { it.sections.isNotEmpty() })
+    }
+
+    @Test
+    fun `K-Startup은 신청 대상·분류·지원 지역을 옮기고 모든 나이 구간이면 나이 제한 없음이다`() {
+        val draft = build(kStartup.byId("179986"))
+
+        assertEquals(AnnouncementKind.SUPPORT_PROGRAM, draft.kind)
+        assertEquals(ApplicantType.BOTH, draft.applicantType)
+        assertEquals(listOf("facility_incubation"), draft.interestFields)
+        assertEquals(listOf(Place("nationwide", PlaceBasis.COVERAGE)), draft.places)
+        assertEquals(PeriodType.DATED, draft.periodType)
+        assertEquals(condition(draft, "age")["status"], "not_mentioned")
+        assertEquals(condition(draft, "age")["provenance"], "source")
+        assertEquals(condition(draft, "region")["status"], "not_mentioned")
+        // The 10-year bucket only partly covers the last stage, so the stage stays unknown.
+        assertNull(draft.conditions["stage"])
+    }
+
+    @Test
+    fun `K-Startup 업력 구간이 단계와 맞으면 허용 단계로, 일부만 걸치면 비워 둔다`() {
+        val seoul = build(kStartup.byId("179975"))
+        assertEquals(listOf("pre_founding", "under_1_year", "years_1_to_3"), condition(seoul, "stage")["allowed"])
+        assertEquals(listOf("seoul"), condition(seoul, "region")["regions"])
+        assertEquals("specified", condition(seoul, "region")["status"])
+
+        val incheon = build(kStartup.byId("179935"))
+        assertEquals(ApplicantType.INDIVIDUAL, incheon.applicantType)
+        assertEquals(listOf("pre_founding"), condition(incheon, "stage")["allowed"])
+
+        assertNull(build(kStartup.byId("179983")).conditions["stage"])
+        assertEquals(AnnouncementKind.EVENT, build(kStartup.byId("179950")).kind)
+        assertNull(build(kStartup.byId("179985")).conditions["age"])
+    }
+
+    @Test
+    fun `기업마당은 분야를 관심 분야로, 모든 시도 해시태그를 전국으로 옮긴다`() {
+        val drafts = bizinfo.map { build(it) }
+
+        assertTrue(drafts.all { it.kind == AnnouncementKind.SUPPORT_PROGRAM })
+        assertTrue(drafts.any { it.places == listOf(Place("nationwide", PlaceBasis.COVERAGE)) })
+        assertTrue(drafts.all { draft -> draft.places.all { it.basis == PlaceBasis.COVERAGE } })
+        assertTrue(drafts.none { it.applicantType == ApplicantType.INDIVIDUAL })
+        assertTrue(drafts.all { it.conditions["age"] == null && it.conditions["region"] == null })
+        val export = bizinfo.first { it.category == "수출" }
+        assertTrue("global" in build(export).interestFields)
+    }
+
+    @Test
+    fun `행사정보는 행사로, 지역은 개최지로, 행사일로 닫은 마감은 행사일 기준으로 둔다`() {
+        val drafts = events.map { build(it) }
+
+        assertTrue(drafts.all { it.kind == AnnouncementKind.EVENT && "event_network" in it.interestFields })
+        assertTrue(drafts.all { draft -> draft.places.all { it.basis == PlaceBasis.VENUE } })
+        assertEquals(PeriodType.EVENT_BASED, build(events.byId("EVEN_000000000069977")).periodType)
+        assertEquals(PeriodType.DATED, build(events.byId("EVEN_000000000069976")).periodType)
+        assertEquals(PeriodType.ROLLING, build(events.byId("EVEN_000000000069206")).periodType)
+    }
+
+    @Test
+    fun `장학금은 데이터셋 링크이고 대출만 대출로 표시하며 해외유학은 날짜 없음이다`() {
+        val drafts = scholarships.map { it to build(it) }
+        val loans = drafts.filter { (_, draft) -> draft.loan }.map { (original, _) -> original.title }
+
+        assertTrue(
+            drafts.all { (_, draft) ->
+                draft.kind == AnnouncementKind.SCHOLARSHIP &&
+                    draft.linkKind == LinkKind.DATASET
+            },
+        )
+        assertTrue(drafts.all { (_, draft) -> draft.applicantType == ApplicantType.INDIVIDUAL })
+        assertEquals(7, loans.size)
+        assertTrue("일반 상환 학자금대출" in loans && "대여학자금" in loans)
+        assertTrue(loans.none { "이자" in it || "연체" in it || "상환지원" in it })
+        assertTrue(drafts.filter { (_, draft) -> draft.loan }.all { (_, draft) -> "loan" in draft.interestFields })
+        assertTrue(overseas.map { build(it) }.all { it.periodType == PeriodType.UNDATED })
+    }
+
+    @Test
+    fun `보조금24는 상시 서비스이고 사용자 구분으로 신청 주체를, 지원유형으로 대출을 정한다`() {
+        val fund = build(gov24.byId("142000000099"))
+        assertEquals(AnnouncementKind.PUBLIC_SERVICE, fund.kind)
+        assertEquals(ApplicantType.ORGANIZATION, fund.applicantType)
+        assertTrue(fund.loan)
+        assertEquals(listOf("commercialization", "loan", "youth_jobs"), fund.interestFields.sorted())
+        assertEquals(emptyList(), fund.places)
+
+        val counselling = build(gov24.byId("135200005045"))
+        assertEquals(ApplicantType.INDIVIDUAL, counselling.applicantType)
+        assertEquals("not_mentioned", condition(counselling, "age")["status"])
+        assertEquals("JA0110=0, JA0111=120", condition(counselling, "age")["evidence"])
+    }
+
+    @Test
+    fun `보조금24 지방 기관은 기관 이름의 시도를 수행기관 소재지로 둔다`() {
+        val local =
+            input(gov24.byId("142000000099")).let {
+                it.copy(organization = "서울특별시 강남구", sourceHints = it.sourceHints + ("소관기관유형" to "시군구"))
+            }
+
+        assertEquals(listOf(Place("seoul", PlaceBasis.AGENCY)), SourceProfiles.build(local, TEST_JSON).places)
+    }
+
+    @Test
+    fun `사회적기업진흥원은 행사·교육만인 공고를 행사로, 소셜벤처 대상은 개인도 신청 가능으로 본다`() {
+        val drafts = socialEnterprise.map { it to build(it) }
+
+        assertTrue(drafts.any { (_, draft) -> draft.kind == AnnouncementKind.EVENT })
+        assertTrue(drafts.any { (_, draft) -> draft.kind == AnnouncementKind.SUPPORT_PROGRAM })
+        drafts.forEach { (original, draft) ->
+            val targets = original.sourceHints["pbancTrgtCdNm"] as? String ?: ""
+            if ("소셜벤처" in targets) assertEquals(ApplicantType.BOTH, draft.applicantType, original.externalId)
+        }
+        assertTrue(drafts.all { (_, draft) -> draft.places.all { it.basis == PlaceBasis.COVERAGE } })
+    }
+
+    @Test
+    fun `국고보조금은 수행기관 소재지 목록과 서비스 분류만 옮기고 신청 주체는 모름이다`() {
+        val drafts = subsidy.map { build(it) }
+
+        assertTrue(drafts.all { it.applicantType == ApplicantType.UNKNOWN })
+        assertTrue(drafts.all { draft -> draft.places.all { it.basis == PlaceBasis.AGENCY } })
+        assertTrue(drafts.all { it.conditions["age"] == null && it.conditions["region"] == null })
+    }
+
+    @Test
+    fun `본문은 표준 절로 나뉜다`() {
+        val sections = build(gov24.byId("142000000099")).sections
+
+        assertEquals(SectionKey.PURPOSE, sections.first().key)
+        assertTrue(sections.any { it.key == SectionKey.TARGET && it.label == "지원 대상" })
+        assertTrue(sections.any { it.key == SectionKey.DOCUMENTS && it.label == "구비 서류" })
+    }
+
+    private fun List<AnnouncementDraft>.byId(id: String) = single { it.externalId == id }
+
+    private fun build(draft: AnnouncementDraft): ProfileDraft = SourceProfiles.build(input(draft), TEST_JSON)
+
+    private fun condition(
+        draft: ProfileDraft,
+        name: String,
+    ): Map<*, *> = draft.conditions[name] as Map<*, *>
+
+    private fun input(draft: AnnouncementDraft) =
+        ProfileInput(
+            id = UUID.randomUUID(),
+            source = draft.source,
+            title = draft.title,
+            organization = draft.organization,
+            category = draft.category,
+            applyStartDate = draft.applyStartDate,
+            applyEndDate = draft.applyEndDate,
+            rolling = draft.rolling,
+            bodyText = draft.bodyText,
+            sourceHints = draft.sourceHints,
+            contentHash = "0".repeat(64),
+        )
+
+    @Test
+    fun `출처마다 매핑기가 있다`() {
+        Source.entries.forEach { SourceProfiles.of(it) }
+    }
+}

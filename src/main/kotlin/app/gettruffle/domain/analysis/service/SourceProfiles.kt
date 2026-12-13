@@ -1,0 +1,133 @@
+package app.gettruffle.domain.analysis.service
+
+import app.gettruffle.domain.announcement.dto.AnnouncementKind
+import app.gettruffle.domain.announcement.dto.ApplicantType
+import app.gettruffle.domain.announcement.dto.LinkKind
+import app.gettruffle.domain.announcement.dto.PeriodType
+import app.gettruffle.domain.announcement.dto.Place
+import app.gettruffle.domain.announcement.dto.PlaceBasis
+import app.gettruffle.domain.announcement.dto.ProfileDraft
+import app.gettruffle.domain.announcement.dto.ProfileInput
+import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.eligibility.dto.ExtractedConditions
+import app.gettruffle.domain.eligibility.dto.InterestField
+import app.gettruffle.domain.eligibility.dto.Region
+import tools.jackson.core.type.TypeReference
+import tools.jackson.databind.json.JsonMapper
+
+// How one source's original fields map onto the common format. Only what the source states outright is mapped;
+// everything else stays unknown for the AI analysis to fill.
+interface SourceProfile {
+    val linkKind: LinkKind get() = LinkKind.ANNOUNCEMENT
+
+    fun kind(input: ProfileInput): AnnouncementKind
+
+    fun applicantType(input: ProfileInput): ApplicantType
+
+    fun interestFields(input: ProfileInput): Set<InterestField>
+
+    fun places(input: ProfileInput): List<Place>
+
+    fun loan(input: ProfileInput): Boolean = false
+
+    fun conditions(input: ProfileInput): ExtractedConditions = ExtractedConditions()
+}
+
+object SourceProfiles {
+    // Bump when any mapping changes; every stored copy is then rebuilt from the original.
+    const val VERSION = 1
+    const val NATIONWIDE = "nationwide"
+
+    // Repayable money. Help for people who already borrowed (interest, arrears, credit recovery, repayment support) is
+    // a subsidy, not a loan.
+    private val LOAN_TITLE = Regex("대출|융자|대여학자금")
+    private val LOAN_RELIEF = Regex("이자|연체|신용회복|상환지원|원금상환")
+    private val MAP = object : TypeReference<Map<String, Any?>>() {}
+
+    fun build(
+        input: ProfileInput,
+        json: JsonMapper,
+    ): ProfileDraft {
+        val profile = of(input.source)
+        val loan =
+            profile.loan(input) ||
+                (LOAN_TITLE.containsMatchIn(input.title) && !LOAN_RELIEF.containsMatchIn(input.title))
+        val interestFields = profile.interestFields(input) + if (loan) setOf(InterestField.LOAN) else emptySet()
+        return ProfileDraft(
+            kind = profile.kind(input),
+            applicantType = profile.applicantType(input),
+            periodType = periodType(input),
+            linkKind = profile.linkKind,
+            loan = loan,
+            interestFields = interestFields.sortedBy { it.ordinal }.map { it.json() },
+            places = profile.places(input).distinct(),
+            conditions = json.convertValue(profile.conditions(input), MAP),
+            sections = ProfileSections.of(input.bodyText),
+        )
+    }
+
+    fun of(source: Source): SourceProfile =
+        when (source) {
+            Source.K_STARTUP -> KStartupProfile
+            Source.BIZINFO -> BizinfoProfile
+            Source.BIZINFO_EVENT -> BizinfoEventProfile
+            Source.KOSAF_SCHOLARSHIP -> ScholarshipProfile
+            Source.GOV24 -> Gov24Profile
+            Source.SOCIAL_ENTERPRISE -> SocialEnterpriseProfile
+            Source.SUBSIDY -> SubsidyProfile
+        }
+
+    private fun periodType(input: ProfileInput): PeriodType =
+        when {
+            input.rolling -> PeriodType.ROLLING
+            input.applyStartDate == null && input.applyEndDate == null -> PeriodType.UNDATED
+            hint(input, "deadlineBasis") == "eventEnd" -> PeriodType.EVENT_BASED
+            else -> PeriodType.DATED
+        }
+
+    fun hint(
+        input: ProfileInput,
+        key: String,
+    ): String? = (input.sourceHints[key] as? String)?.trim()?.takeIf { it.isNotEmpty() }
+
+    fun hintList(
+        input: ProfileInput,
+        key: String,
+    ): List<String> =
+        (input.sourceHints[key] as? List<*>).orEmpty().mapNotNull {
+            (it as? String)?.trim()?.ifEmpty { null }
+        }
+
+    fun tokens(
+        raw: String?,
+        separator: Regex,
+    ): List<String> =
+        raw
+            .orEmpty()
+            .split(separator)
+            .map { it.trim() }
+            .filter { it.isNotEmpty() }
+
+    // Province names to places; "nationwide" when the source says so or lists every province. Unknown names are
+    // dropped rather than guessed.
+    fun places(
+        names: List<String>,
+        basis: PlaceBasis,
+    ): List<Place> {
+        if (names.any { it == Region.NATIONWIDE }) return listOf(Place(NATIONWIDE, basis))
+        val regions = names.mapNotNull { Region.parse(it) }.toSet()
+        if (regions.size == Region.entries.size) return listOf(Place(NATIONWIDE, basis))
+        return regions.sortedBy { it.ordinal }.map { Place(it.json(), basis) }
+    }
+
+    fun applicant(
+        individual: Boolean,
+        organization: Boolean,
+    ): ApplicantType =
+        when {
+            individual && organization -> ApplicantType.BOTH
+            individual -> ApplicantType.INDIVIDUAL
+            organization -> ApplicantType.ORGANIZATION
+            else -> ApplicantType.UNKNOWN
+        }
+}

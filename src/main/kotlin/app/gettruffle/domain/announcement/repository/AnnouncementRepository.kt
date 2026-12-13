@@ -53,6 +53,22 @@ interface AnnouncementRepository : JpaRepository<Announcement, UUID> {
         pageable: Pageable,
     ): Page<Announcement>
 
+    // Announcements whose common-format copy is missing or was built from other content or an older mapping.
+    @Query(
+        """
+        select a from Announcement a
+        where not exists (
+            select 1 from AnnouncementProfile p
+            where p.announcementId = a.id and p.contentHash = a.contentHash and p.profileVersion = :profileVersion
+        )
+        order by a.firstSeenAt asc, a.id asc
+        """,
+    )
+    fun findWithoutCurrentProfile(
+        profileVersion: Int,
+        pageable: Pageable,
+    ): List<Announcement>
+
     @Query(
         """
         select new app.gettruffle.domain.announcement.dto.SitemapEntry(a.id, a.updatedAt)

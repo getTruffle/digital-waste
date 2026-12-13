@@ -5,6 +5,9 @@ springdoc:
 app:
   admin:
     emails: ops@gettruffle.app
+  analysis:
+    profile:
+      enabled: false
   ingestion:
     enabled: false
     retry-delay: 1ms
