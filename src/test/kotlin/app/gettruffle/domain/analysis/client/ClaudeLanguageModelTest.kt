@@ -1,0 +1,150 @@
+package app.gettruffle.domain.analysis.client
+
+import app.gettruffle.domain.analysis.config.AnalysisProperties
+import app.gettruffle.support.TEST_JSON
+import app.gettruffle.support.fixture
+import com.anthropic.client.okhttp.AnthropicOkHttpClient
+import com.sun.net.httpserver.HttpServer
+import org.junit.jupiter.api.AfterEach
+import org.junit.jupiter.api.Test
+import tools.jackson.databind.JsonNode
+import java.net.InetSocketAddress
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+// Runs the real SDK against a local server that answers with stored Claude responses, so no test reaches the API.
+class ClaudeLanguageModelTest {
+    private val server = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+    private var status = 200
+    private var body = fixture("anthropic/message.json")
+    private var received: JsonNode? = null
+
+    init {
+        server.createContext("/v1/messages") { exchange ->
+            received = TEST_JSON.readTree(exchange.requestBody.readAllBytes())
+            val bytes = body.toByteArray()
+            exchange.responseHeaders.add("content-type", "application/json")
+            exchange.sendResponseHeaders(status, bytes.size.toLong())
+            exchange.responseBody.use { it.write(bytes) }
+        }
+        server.start()
+    }
+
+    private val settings = AnalysisProperties.Anthropic(apiKey = "test-key", model = "claude-haiku-5-5", effort = "low")
+    private val model =
+        ClaudeLanguageModel(
+            AnalysisProperties(model = AnalysisProperties.Model(ClaudeLanguageModel.PROVIDER, settings)),
+            TEST_JSON,
+            AnthropicOkHttpClient
+                .builder()
+                .apiKey("test-key")
+                .baseUrl("http://127.0.0.1:${server.address.port}")
+                .maxRetries(0)
+                .build(),
+        )
+
+    @AfterEach
+    fun stop() = server.stop(0)
+
+    @Test
+    fun `답의 JSON 텍스트와 모델, 캐시를 포함한 입력 토큰과 출력 토큰을 돌려준다`() {
+        val stored = TEST_JSON.readTree(body)
+
+        val response = model.complete(request())
+
+        val usage = stored.path("usage")
+        val input =
+            usage.path("input_tokens").asInt() + usage.path("cache_creation_input_tokens").asInt() +
+                usage.path("cache_read_input_tokens").asInt()
+        assertEquals(stored.path("model").asString(), response.model)
+        assertEquals(input, response.inputTokens)
+        assertEquals(usage.path("output_tokens").asInt(), response.outputTokens)
+        assertTrue(TEST_JSON.readTree(response.text).has("summary"))
+    }
+
+    @Test
+    fun `시스템 프롬프트는 캐시하고 스키마는 구조화 출력으로 보내되 API가 받지 않는 제약만 뺀다`() {
+        model.complete(request())
+
+        val sent = checkNotNull(received)
+        assertEquals("claude-haiku-5-5", sent.path("model").asString())
+        assertEquals(8_000, sent.path("max_tokens").asInt())
+        assertEquals(
+            "ephemeral",
+            sent
+                .path("system")
+                .path(0)
+                .path("cache_control")
+                .path("type")
+                .asString(),
+        )
+        assertEquals(
+            "공고 본문",
+            sent
+                .path("messages")
+                .path(0)
+                .path("content")
+                .asString(),
+        )
+        assertEquals("low", sent.path("output_config").path("effort").asString())
+        val schema = sent.path("output_config").path("format").path("schema")
+        assertEquals(
+            "json_schema",
+            sent
+                .path("output_config")
+                .path("format")
+                .path("type")
+                .asString(),
+        )
+        val field = schema.path("properties").path("pattern")
+        assertEquals("string", field.path("type").asString())
+        assertFalse(field.has("maxLength"))
+        assertFalse(schema.path("properties").path("age").has("minimum"))
+        assertEquals(false, schema.path("additionalProperties").asBoolean())
+    }
+
+    @Test
+    fun `잘린 답은 실패로 돌려 다시 시도하게 한다`() {
+        body = body.replace("\"end_turn\"", "\"max_tokens\"")
+
+        assertFailsWith<LanguageModelException> { model.complete(request()) }
+    }
+
+    @Test
+    fun `인증 오류와 서버 오류는 상태 코드만 담은 실패가 된다`() {
+        status = 401
+        body = fixture("anthropic/error-unauthorized.json")
+
+        val unauthorized = assertFailsWith<LanguageModelException> { model.complete(request()) }
+
+        assertEquals("Claude answered 401", unauthorized.message)
+        status = 500
+        assertEquals(
+            "Claude answered 500",
+            assertFailsWith<LanguageModelException> { model.complete(request()) }.message,
+        )
+    }
+
+    @Test
+    fun `Claude를 고르면 키가 있어야 하고 설정 문자열에 키가 드러나지 않는다`() {
+        assertFailsWith<IllegalArgumentException> { AnalysisProperties.Model(ClaudeLanguageModel.PROVIDER) }
+        assertFalse("test-key" in settings.toString())
+        assertFailsWith<IllegalArgumentException> { AnalysisProperties.Anthropic(apiKey = "k", effort = "extreme") }
+    }
+
+    // A property named like a keyword ("pattern") must survive while real keywords go.
+    private fun request() =
+        ModelRequest(
+            system = "공고에서 조건을 뽑는다",
+            input = "공고 본문",
+            outputSchema =
+                """
+                {"type":"object","additionalProperties":false,"required":["pattern","age"],
+                 "properties":{"pattern":{"type":"string","maxLength":5},
+                   "age":{"type":"integer","minimum":0,"maximum":100}}}
+                """.trimIndent(),
+            maxOutputTokens = 8_000,
+        )
+}
