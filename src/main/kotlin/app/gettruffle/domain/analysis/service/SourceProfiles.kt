@@ -35,15 +35,16 @@ interface SourceProfile {
 
 object SourceProfiles {
     // Bump when any mapping changes; every stored copy is then rebuilt from the original.
-    const val VERSION = 2
+    const val VERSION = 3
     const val NATIONWIDE = "nationwide"
 
-    // Applying leads to new borrowing: a loan, a guarantee-backed loan or a loan with subsidised interest (an
-    // interest-free loan included). Help with debt already held, fee, insurance and appraisal subsidies and
-    // investment-linked R&D grants are not loans.
-    private val LOAN_TITLE = Regex("대출|융자|대여학자금|이차보전|이자차액|보증(?!금|료|수수료|연계|용|보험|기업)")
+    // Applying leads to new borrowing: a loan, a guarantee-backed loan or a loan with subsidised interest (local
+    // interest support nearly always comes with a new loan). Student-loan interest aid, help with debt in arrears,
+    // fee, insurance and appraisal subsidies and investment-linked R&D grants are not loans.
+    private val LOAN_TITLE =
+        Regex("대출|융자|대여학자금|이차보전|이자|(특례|협약|특별|특화|평가|기술|자금)보증(?!기금|재단|수수료|료)|보증(사업|지원)")
     private val NOT_A_LOAN =
-        Regex("(?<!무)이자(?!차액)|연체|신용회복|상환지원|원금상환|투[ㆍ·]?융자|담보대출연계|보증료|수수료|보험")
+        Regex("학자금.{0,5}이자|연체|신용회복|상환지원|원금상환|투[ㆍ·]?융자|담보대출연계|보증료|수수료|보험")
     private val MAP = object : TypeReference<Map<String, Any?>>() {}
 
     fun build(
