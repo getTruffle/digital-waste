@@ -7,6 +7,8 @@ import java.time.Duration
 @ConfigurationProperties("app.ingestion")
 data class IngestionProperties(
     val enabled: Boolean,
+    // Off by default; set it for a first run so collection does not wait for the 05:00 schedule.
+    val runOnStartup: Boolean = false,
     val connectTimeout: Duration = Duration.ofSeconds(3),
     val readTimeout: Duration = Duration.ofSeconds(30),
     val maxRetries: Long = 3,

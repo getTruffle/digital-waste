@@ -9,6 +9,7 @@ import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Test
 import tools.jackson.databind.JsonNode
 import java.net.InetSocketAddress
+import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -136,6 +137,14 @@ class ClaudeLanguageModelTest {
         assertFailsWith<IllegalArgumentException> { AnalysisProperties.Model(ClaudeLanguageModel.PROVIDER) }
         assertFalse("test-key" in settings.toString())
         assertFailsWith<IllegalArgumentException> { AnalysisProperties.Anthropic(apiKey = "k", effort = "extreme") }
+    }
+
+    @Test
+    fun `점유 유효 시간은 한 실행이 차례로 부르는 호출의 최대 대기 시간보다 길어야 한다`() {
+        assertFailsWith<IllegalArgumentException> {
+            AnalysisProperties(concurrency = 10, lease = Duration.ofMinutes(15))
+        }
+        AnalysisProperties(concurrency = 10, lease = Duration.ofMinutes(20))
     }
 
     // A property named like a keyword ("pattern") must survive while real keywords go.
