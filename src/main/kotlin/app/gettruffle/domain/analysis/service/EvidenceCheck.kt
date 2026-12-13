@@ -1,6 +1,7 @@
 package app.gettruffle.domain.analysis.service
 
 import app.gettruffle.domain.analysis.dto.AnalysisOutput
+import app.gettruffle.domain.eligibility.dto.AgeCondition
 import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
 import app.gettruffle.domain.eligibility.dto.Region
@@ -22,7 +23,22 @@ object EvidenceCheck {
     // A preference, extra points or a conditional route is not a limit; the words are read just past the quote too.
     private val PREFERENCE = Regex("우대|가점|가산|우선|조건부")
     private const val TRAILING_CHARS = 30
-    private const val PRE_FOUNDING_WORD = "예비"
+
+    // Words that open an exception or a second way in. Next to a limit they mean the range may be wider than the
+    // quote says, which the model is told to call ambiguous and sometimes does not. Read just before and after too,
+    // since a quote can stop short of "(... until 59)" or start after "the applicant or their guardian".
+    private const val LEADING_CHARS = 30
+    private val EXCEPTION = Regex("예외|연장|다만|단\\s*[,:]|불구하고")
+
+    // Another person's address, a school, or a planned move can stand in for the applicant's own residence.
+    private val SECOND_WAY = Regex("보호자|부모|친권자|배우자|가족|세대원|직계|재학|졸업|이전\\s*예정|설립\\s*예정|전입\\s*예정|이전\\s*[·/]\\s*설립")
+
+    // Pre-founding applicants may be included even when the quote does not say "pre-founding" outright.
+    private val PRE_FOUNDING_WORDS = Regex("예비|신규\\s*창업|창업\\s*예정|창업\\s*희망|창업\\s*준비")
+    private val AGE_NUMBER = Regex("(?<!\\d)(\\d{1,3})\\s*세")
+
+    // One or two digits only, so four-digit calendar years are not read as business ages.
+    private val YEAR_COUNT = Regex("(?<![\\d.])(\\d{1,2})\\s*년")
     private const val UNDER = "미만"
     private const val OVER = "초과"
 
@@ -63,12 +79,42 @@ object EvidenceCheck {
             return !PREFERENCE.containsMatchIn(around)
         }
 
+        // The quote with the words just before it on the same line (lead) and just after it (trail, where a "※ but ..."
+        // note on the next line still counts), found in the raw body so line breaks are known.
+        fun context(evidence: String?): Pair<String, String> {
+            val quote = normalize(evidence.orEmpty())
+            val words = quote.split(' ').filter { it.isNotEmpty() }
+            val match = Regex(words.joinToString("\\s+") { Regex.escape(it) }).find(source) ?: return quote to quote
+            val before =
+                source
+                    .substring(
+                        maxOf(0, match.range.first - LEADING_CHARS),
+                        match.range.first,
+                    ).substringAfterLast('\n')
+            val after =
+                source.substring(
+                    match.range.last + 1,
+                    minOf(
+                        source.length,
+                        match.range.last + 1 + TRAILING_CHARS,
+                    ),
+                )
+            return normalize(before + match.value) to normalize(before + match.value + after)
+        }
+
+        fun window(evidence: String?): String = context(evidence).second
+
         val conditions = output.conditions
         val age =
             conditions.age?.let {
                 val evidence = it.evidence.orEmpty()
+                val around = window(it.evidence)
+                val wider =
+                    EXCEPTION.containsMatchIn(around) ||
+                        AGE_NUMBER.findAll(around).any { m -> !inAgeRange(it, m, around) }
                 val backed =
-                    limit(it.evidence) && listOfNotNull(it.minAge, it.maxAge).all { n -> ageNumber(evidence, n) }
+                    limit(it.evidence) && !wider &&
+                        listOfNotNull(it.minAge, it.maxAge).all { n -> ageNumber(evidence, n) }
                 if (it.status != ConditionStatus.SPECIFIED || backed) {
                     it
                 } else {
@@ -80,8 +126,10 @@ object EvidenceCheck {
             conditions.region?.let {
                 val evidence = it.evidence.orEmpty()
                 val named = Region.entries.filter { region -> region.mentionedIn(evidence) }.toSet()
-                // Every listed province is named, and no named province is left out.
-                val backed = limit(it.evidence) && named == it.regions.toSet()
+                // Every listed province is named, no named province is left out, and nothing opens a second way.
+                val around = window(it.evidence)
+                val wider = SECOND_WAY.containsMatchIn(around) || EXCEPTION.containsMatchIn(around)
+                val backed = limit(it.evidence) && named == it.regions.toSet() && !wider
                 if (it.status != ConditionStatus.SPECIFIED || backed) {
                     it
                 } else {
@@ -97,7 +145,10 @@ object EvidenceCheck {
         val stage =
             conditions.stage?.let {
                 val evidence = it.evidence.orEmpty()
-                val preFoundingMissed = PRE_FOUNDING_WORD in evidence && StartupStage.PRE_FOUNDING !in it.allowed
+                val (sentence, around) = context(it.evidence)
+                // Only the quote's own line: the next line may use "pre-" for something else (a firm planning a switch).
+                val preFoundingMissed =
+                    PRE_FOUNDING_WORDS.containsMatchIn(sentence) && StartupStage.PRE_FOUNDING !in it.allowed
                 val founded = it.allowed.filter { stage -> stage != StartupStage.PRE_FOUNDING }
                 val boundary =
                     if (StartupStage.OVER_7_YEARS in founded) {
@@ -105,8 +156,14 @@ object EvidenceCheck {
                     } else {
                         founded.mapNotNull { stage -> UPPER_BOUND[stage] }.maxOrNull()
                     }
+                // A closed range ("within 7 years") with a larger business age nearby ("10 years for deep tech") is wider.
+                val closed = StartupStage.OVER_7_YEARS !in founded && boundary != null
+                val longer =
+                    closed && YEAR_COUNT.findAll(around).any { m -> m.groupValues[1].toInt() > checkNotNull(boundary) }
+                val wider = EXCEPTION.containsMatchIn(around) || longer
                 val backed =
-                    limit(it.evidence) && !preFoundingMissed && (boundary == null || number(evidence, boundary))
+                    limit(it.evidence) && !preFoundingMissed && !wider &&
+                        (boundary == null || number(evidence, boundary))
                 if (it.status != ConditionStatus.SPECIFIED || backed) {
                     it
                 } else {
@@ -156,6 +213,20 @@ object EvidenceCheck {
         evidence: String,
         value: Int,
     ) = Regex("(?<!\\d)$value(?!\\d)").containsMatchIn(evidence)
+
+    // An age near the quote must sit inside the extracted range, allowing the neighbour that "under" or "over" implies.
+    private fun inAgeRange(
+        condition: AgeCondition,
+        match: MatchResult,
+        around: String,
+    ): Boolean {
+        val value = match.groupValues[1].toInt()
+        val low = condition.minAge ?: 0
+        val high = condition.maxAge ?: Int.MAX_VALUE
+        return value in low..high ||
+            (UNDER in around && condition.maxAge != null && value == condition.maxAge + 1) ||
+            (OVER in around && condition.minAge != null && value == condition.minAge - 1)
+    }
 
     private fun normalize(text: String) = WHITESPACE.replace(text, " ").trim()
 }

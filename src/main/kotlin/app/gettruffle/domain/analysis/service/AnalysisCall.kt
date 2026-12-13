@@ -76,7 +76,7 @@ class AnalysisCall(
                 built.evidenceSource,
             )
         val others = SummaryCheck.others(checked.output.conditions.others, built.evidenceSource)
-        val deadline = output.summary.deadline
+        val deadline = summary.summary.deadline
         // An event-end deadline stands in for a missing registration deadline, so a different stated date is expected.
         val eventBased = input.sourceHints[DEADLINE_BASIS] == EVENT_END
         val flags =

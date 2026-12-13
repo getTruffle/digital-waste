@@ -3,6 +3,7 @@ package app.gettruffle.domain.analysis.service
 import app.gettruffle.domain.analysis.dto.AnalysisSummary
 import app.gettruffle.domain.eligibility.dto.OtherCondition
 import app.gettruffle.domain.eligibility.dto.Region
+import java.time.LocalDate
 
 data class SummaryResult(
     val summary: AnalysisSummary,
@@ -55,6 +56,9 @@ object SummaryCheck {
         val target = line(summary.target, "target")
         // A loan must not read as a grant: the benefit line has to say it is a loan.
         val benefit = line(summary.benefit, "benefit") { newLoan != true || LOAN_WORD.containsMatchIn(it) }
+        // A deadline counts only when the body itself states that day; the source's period fields are not the body.
+        val deadline = summary.deadline?.takeIf { dated(source, it) }
+        if (summary.deadline != null && deadline == null) failures += "deadline"
         val documentsTraced =
             summary.documents.all { document ->
                 compact(document).let { it.isNotEmpty() && it in text && !CONTACT.containsMatchIn(it) }
@@ -64,6 +68,7 @@ object SummaryCheck {
             summary.copy(
                 target = target,
                 benefit = benefit,
+                deadline = deadline,
                 documents = if (documentsTraced) summary.documents else emptyList(),
             ),
             failures,
@@ -101,6 +106,13 @@ object SummaryCheck {
             }
         return OthersResult(checked, failures)
     }
+
+    // Month and day with a dot, slash, dash or the Korean month word between them, as notices write dates.
+    private fun dated(
+        source: String,
+        date: LocalDate,
+    ): Boolean =
+        Regex("(?<!\\d)0?${date.monthValue}\\s*(?:\\.|월|/|-)\\s*0?${date.dayOfMonth}(?!\\d)").containsMatchIn(source)
 
     // A contact person, phone number or address; such text is not shown even when it is quoted word for word.
     fun mentionsContact(line: String): Boolean = CONTACT.containsMatchIn(compact(line))

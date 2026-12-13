@@ -41,4 +41,5 @@ class FakeLanguageModel : LanguageModel {
 // A body whose wording matches the evidence quoted in fixtures/llm/valid.json.
 const val ANALYSIS_BODY =
     "[지원 대상]\n공고일 기준 만 39세 이하인 예비창업자\n(사업자 등록을 하지 않은 예비창업자)\n\n" +
-        "[제외 대상]\n기준 중위소득 150% 초과 가구\n\n[지원 내용]\n최대 1억 원 사업화 자금\n\n[제출 서류]\n사업계획서, 신분증 사본"
+        "[제외 대상]\n기준 중위소득 150% 초과 가구\n\n[지원 내용]\n최대 1억 원 사업화 자금\n\n[제출 서류]\n사업계획서, 신분증 사본" +
+        "\n\n[접수 안내]\n12월 31일까지 온라인 접수"
