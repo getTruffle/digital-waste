@@ -18,6 +18,7 @@ import app.gettruffle.support.fixture
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.get
+import java.time.Duration
 import java.time.LocalDate
 import java.util.UUID
 
@@ -93,6 +94,24 @@ class AnnouncementSummaryApiTest : IntegrationTest() {
     }
 
     @Test
+    fun `바뀐 내용의 재분석이 끝내 실패하면 옛 요약을 내리고 AI 분석 전으로 둔다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+        worker.runOnce()
+        jdbc.update("update announcement set content_hash = ? where id = ?", "1".repeat(64), id)
+        fakeModel.responder = { throw IllegalStateException("model down") }
+
+        repeat(3) {
+            worker.runOnce()
+            clock.advance(Duration.ofMinutes(10))
+        }
+
+        mockMvc.get("/api/v1/announcements/$id").andExpect {
+            jsonPath("$.aiSummary.status") { value("not_analyzed") }
+            jsonPath("$.aiSummary.target") { value(null) }
+        }
+    }
+
+    @Test
     fun `대출 표시는 제목 규칙이나 근거가 확인된 분석 중 하나라도 대출이면 켠다`() {
         val body = "$ANALYSIS_BODY\n\n[지원 조건]\n연 2% 저금리 융자 지원"
         val id = createAnnouncement(bodyText = body)
@@ -101,7 +120,8 @@ class AnnouncementSummaryApiTest : IntegrationTest() {
             FakeLanguageModel.respond(
                 fixture("llm/valid.json")
                     .replace("\"newLoan\": false", "\"newLoan\": true")
-                    .replace("\"newLoanEvidence\": null", "\"newLoanEvidence\": \"연 2% 저금리 융자 지원\""),
+                    .replace("\"newLoanEvidence\": null", "\"newLoanEvidence\": \"연 2% 저금리 융자 지원\"")
+                    .replace("\"최대 1억 원 사업화 자금\"", "\"연 2% 저금리 융자 지원\""),
             )
         }
 

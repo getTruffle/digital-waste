@@ -1,48 +1,76 @@
 package app.gettruffle.domain.analysis.service
 
 import app.gettruffle.domain.analysis.dto.AnalysisSummary
+import app.gettruffle.domain.eligibility.dto.Region
 
 data class SummaryResult(
     val summary: AnalysisSummary,
     val failures: List<String>,
 )
 
-// The summary is the model's own wording, so only what can be traced back is kept: every amount or count in the
-// target and benefit lines must appear in the body with its unit, and every document name must appear as written.
-// A line that fails is dropped (shown as "not stated") rather than shown with a figure the announcement never gave.
+// The summary is the model's own wording, so a line is kept only when what it states can be traced to the body:
+// every figure as a whole token (a compound amount is one token, and a larger number never stands in for a smaller
+// one), amounts in Korean numerals, "free / full / exempt" claims and province names as written. A line naming a
+// contact person or number is dropped, and so is a benefit line of a loan that does not say so. The document list is
+// kept whole or not at all, so a partial list never looks complete. A dropped line reads as "check the original".
 object SummaryCheck {
     private val IGNORED = Regex("[\\s,]")
-    private val NUMBER = Regex("(\\d+(?:\\.\\d+)?)\\s*(천만|백만|억|만|천|원|%|퍼센트|명|개|년|개월|세|회)?")
+    private val FIGURE =
+        Regex(
+            "(?<![\\d.])\\d+(?:\\.\\d+)?" +
+                "(?:억(?:\\d+(?:천만|백만|만|천))?|천만|백만|만|천|원|%|퍼센트|개월|개사|개|명|팀|곳|건|년|일|주|시간|세|회|배|학점|달러)?" +
+                "(?![\\d.])",
+        )
+    private val KOREAN_AMOUNT = Regex("[일이삼사오육칠팔구십백천]+(?:억|만)")
+    private val CLAIM = Regex("무상|무료|전액|면제|상환의무없|갚지않")
+    private val CONTACT = Regex("\\d{2,4}-\\d{3,4}-\\d{4}|@|\\[이메일]|\\[휴대전화]|담당자|주무관|팀장|대리|문의|연락처")
+    private val LOAN_WORD = Regex("융자|대출")
 
     fun apply(
         summary: AnalysisSummary,
+        newLoan: Boolean?,
         source: String,
     ): SummaryResult {
         val text = compact(source)
+        val figures = FIGURE.findAll(text).map { it.value }.toSet()
         val failures = mutableListOf<String>()
 
-        fun traced(
-            line: String?,
-            name: String,
-        ): String? {
-            if (line == null) return null
-            val ok =
-                NUMBER.findAll(compact(line)).all { match ->
-                    val (digits, unit) = match.destructured
-                    "$digits$unit" in text
-                }
-            return if (ok) line else null.also { failures += name }
+        fun traced(line: String): Boolean {
+            val compactLine = compact(line)
+            return !CONTACT.containsMatchIn(compactLine) &&
+                FIGURE.findAll(compactLine).all { it.value in figures } &&
+                KOREAN_AMOUNT.findAll(compactLine).all { it.value in text } &&
+                CLAIM.findAll(compactLine).all { it.value in text } &&
+                Region.entries.filter { it.mentionedIn(line) }.all { it.mentionedIn(source) }
         }
 
-        val target = traced(summary.target, "target")
-        val benefit = traced(summary.benefit, "benefit")
-        val documents =
-            summary.documents.filterIndexed { index, document ->
-                val found = compact(document).let { it.isNotEmpty() && it in text }
-                if (!found) failures += "documents[$index]"
-                found
+        fun line(
+            value: String?,
+            name: String,
+            extra: (String) -> Boolean = { true },
+        ): String? {
+            if (value == null) return null
+            if (traced(value) && extra(value)) return value
+            failures += name
+            return null
+        }
+
+        val target = line(summary.target, "target")
+        // A loan must not read as a grant: the benefit line has to say it is a loan.
+        val benefit = line(summary.benefit, "benefit") { newLoan != true || LOAN_WORD.containsMatchIn(it) }
+        val documentsTraced =
+            summary.documents.all { document ->
+                compact(document).let { it.isNotEmpty() && it in text && !CONTACT.containsMatchIn(it) }
             }
-        return SummaryResult(summary.copy(target = target, benefit = benefit, documents = documents), failures)
+        if (!documentsTraced) failures += "documents"
+        return SummaryResult(
+            summary.copy(
+                target = target,
+                benefit = benefit,
+                documents = if (documentsTraced) summary.documents else emptyList(),
+            ),
+            failures,
+        )
     }
 
     private fun compact(text: String) = IGNORED.replace(text, "")

@@ -69,7 +69,12 @@ class AnalysisCall(
                 return CallOutcome.Failed(AnalysisFailureReason.INVALID_OUTPUT, e.problem, response, latency)
             }
         val checked = EvidenceCheck.apply(output, built.evidenceSource)
-        val summary = SummaryCheck.apply(checked.output.summary, built.evidenceSource)
+        val summary =
+            SummaryCheck.apply(
+                checked.output.summary,
+                checked.output.attributes.newLoan,
+                built.evidenceSource,
+            )
         val deadline = output.summary.deadline
         // An event-end deadline stands in for a missing registration deadline, so a different stated date is expected.
         val eventBased = input.sourceHints[DEADLINE_BASIS] == EVENT_END
