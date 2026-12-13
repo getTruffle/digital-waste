@@ -51,9 +51,9 @@ class FeedApiTest : IntegrationTest() {
     fun `피드는 모집 중 공고만 지원 가능·확인 필요·불가 순으로, 같은 판정 안에서는 관심 분야 일치와 마감 임박 순으로 준다`() {
         val userId = member()
         val eligible = createAnnouncement(title = "지원 가능", applyEndDate = LocalDate.parse("2026-12-31"))
-        analyse(eligible, open.copy(age = upTo39))
+        createAnalysis(eligible, open.copy(age = upTo39))
         val ineligible = createAnnouncement(title = "불가", applyEndDate = LocalDate.parse("2026-12-15"))
-        analyse(ineligible, open.copy(age = upTo29))
+        createAnalysis(ineligible, open.copy(age = upTo29))
         val soonest = createAnnouncement(title = "확인 필요 · 마감 임박", applyEndDate = LocalDate.parse("2026-12-20"))
         val interested = createAnnouncement(title = "확인 필요 · 관심 분야", applyEndDate = LocalDate.parse("2026-12-25"))
         profile(interested, interestFields = listOf("loan"))
@@ -95,7 +95,10 @@ class FeedApiTest : IntegrationTest() {
     fun `판정 상세는 조건마다 이유와 근거, 추가 확인 사항, 엔진 버전을 준다`() {
         val userId = member()
         val id = createAnnouncement()
-        analyse(id, open.copy(age = upTo39, others = listOf(OtherCondition("소득", "중위소득 150% 이하", "중위소득 150% 이하인 자"))))
+        createAnalysis(
+            id,
+            open.copy(age = upTo39, others = listOf(OtherCondition("소득", "중위소득 150% 이하", "중위소득 150% 이하인 자"))),
+        )
 
         mockMvc.get("/api/v1/me/feed/$id") { with(asUser(userId)) }.andExpect {
             status { isOk() }
@@ -133,7 +136,7 @@ class FeedApiTest : IntegrationTest() {
     fun `스텁 분석은 판정에 쓰지 않는다`() {
         val userId = member()
         val id = createAnnouncement()
-        analyse(id, open.copy(age = upTo29), model = "stub")
+        createAnalysis(id, open.copy(age = upTo29), model = "stub")
 
         mockMvc.get("/api/v1/me/feed/$id") { with(asUser(userId)) }.andExpect {
             jsonPath("$.verdict") { value("needs_check") }
@@ -145,7 +148,7 @@ class FeedApiTest : IntegrationTest() {
     fun `바뀌기 전 공고의 분석이면 불일치도 확인 필요로 낮춘다`() {
         val userId = member()
         val id = createAnnouncement()
-        analyse(id, open.copy(age = upTo29))
+        createAnalysis(id, open.copy(age = upTo29))
         jdbc.update("update announcement set content_hash = ? where id = ?", "1".repeat(64), id)
         jdbc.update(
             """
@@ -167,12 +170,12 @@ class FeedApiTest : IntegrationTest() {
     fun `개요뿐인 출처, 장학금, 사업자·기관 대상 공고는 지원 가능으로 내지 않는다`() {
         val userId = member()
         val bizinfo = createAnnouncement(source = "BIZINFO")
-        analyse(bizinfo, open)
+        createAnalysis(bizinfo, open)
         val scholarship = createAnnouncement(source = "KOSAF_SCHOLARSHIP")
-        analyse(scholarship, open)
+        createAnalysis(scholarship, open)
         profile(scholarship, kind = "SCHOLARSHIP")
         val organization = createAnnouncement()
-        analyse(organization, open)
+        createAnalysis(organization, open)
         profile(organization, applicantType = "ORGANIZATION")
 
         listOf(bizinfo, scholarship, organization).forEach { id ->
@@ -216,7 +219,7 @@ class FeedApiTest : IntegrationTest() {
     fun `프로필이 비어 있으면 공고가 정한 조건은 확인 필요다`() {
         val userId = createUser()
         val id = createAnnouncement()
-        analyse(id, open.copy(age = upTo39))
+        createAnalysis(id, open.copy(age = upTo39))
 
         mockMvc.get("/api/v1/me/feed/$id") { with(asUser(userId)) }.andExpect {
             jsonPath("$.verdict") { value("needs_check") }
@@ -236,34 +239,6 @@ class FeedApiTest : IntegrationTest() {
             userId,
         )
         return userId
-    }
-
-    // Written the way AnalysisQueue.succeed writes a real result.
-    private fun analyse(
-        announcementId: UUID,
-        conditions: ExtractedConditions,
-        model: String = "test-model",
-    ) {
-        val at = DEFAULT_NOW.atOffset(ZoneOffset.UTC)
-        jdbc.update(
-            """
-            insert into announcement_analysis (
-                id, announcement_id, content_hash, prompt_version, status, attempts, summary, conditions, flags, model,
-                completed_at, created_at, updated_at
-            )
-            select ?, a.id, a.content_hash, 'v2', 'SUCCEEDED', 1, cast(? as jsonb), cast(? as jsonb),
-                '{"truncated":false}'::jsonb, ?, ?, ?, ?
-            from announcement a where a.id = ?
-            """.trimIndent(),
-            UUID.randomUUID(),
-            """{"target":"청년","benefit":"지원","documents":[],"newLoan":false,"applicantType":"individual"}""",
-            json.writeValueAsString(conditions),
-            model,
-            at,
-            at,
-            at,
-            announcementId,
-        )
     }
 
     private fun profile(
