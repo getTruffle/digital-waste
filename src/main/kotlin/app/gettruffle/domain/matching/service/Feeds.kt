@@ -1,0 +1,97 @@
+package app.gettruffle.domain.matching.service
+
+import app.gettruffle.domain.analysis.service.AnalysisConditions
+import app.gettruffle.domain.announcement.dto.MatchingCandidate
+import app.gettruffle.domain.announcement.service.Announcements
+import app.gettruffle.domain.eligibility.dto.ApplicantProfile
+import app.gettruffle.domain.eligibility.dto.EligibilityResult
+import app.gettruffle.domain.eligibility.dto.Verdict
+import app.gettruffle.domain.matching.dto.FeedItemResponse
+import app.gettruffle.domain.matching.dto.VerdictDetailResponse
+import app.gettruffle.domain.user.service.Users
+import app.gettruffle.global.common.response.PageResponse
+import org.springframework.stereotype.Service
+import java.time.LocalDate
+import java.util.UUID
+
+// Verdicts are computed per request and never stored (01): the profile, the announcement and its analysis can each
+// change at any time, and a stored verdict would quietly go stale.
+@Service
+class Feeds(
+    private val users: Users,
+    private val announcements: Announcements,
+    private val analyses: AnalysisConditions,
+    private val inputs: EligibilityInputs,
+) {
+    private data class Judged(
+        val candidate: MatchingCandidate,
+        val result: EligibilityResult,
+        val interestMatch: Boolean,
+    )
+
+    // Every open announcement, ordered by verdict, then interest match, then nearest deadline (01).
+    fun feed(
+        userId: UUID,
+        verdict: Verdict?,
+        page: Int,
+        size: Int,
+    ): PageResponse<FeedItemResponse> {
+        val member = users.profile(userId)
+        val profile = ApplicantProfile(member.ageBand, member.region, member.startupStage)
+        val interests = member.interests.map { it.json() }.toSet()
+        val candidates = announcements.openForMatching()
+        val analyzed = analyses.current(candidates.map { it.id })
+        val judged =
+            candidates
+                .map {
+                    Judged(
+                        it,
+                        inputs.evaluate(it, analyzed[it.id], profile),
+                        it.interestFields.any(interests::contains),
+                    )
+                }.filter { verdict == null || it.result.verdict == verdict }
+                .sortedWith(ORDER)
+        val slice = judged.drop(page * size).take(size)
+        val summaries = announcements.summaries(slice.map { it.candidate.id })
+        val items =
+            slice.mapNotNull { item ->
+                summaries[item.candidate.id]?.let {
+                    FeedItemResponse(it, item.result.verdict, item.result.additionalCheckCount, item.interestMatch)
+                }
+            }
+        val totalPages = if (judged.isEmpty()) 0 else (judged.size + size - 1) / size
+        return PageResponse(items, page, size, judged.size.toLong(), totalPages)
+    }
+
+    // Any announcement, open or not, so a saved one that has closed can still explain its verdict.
+    fun detail(
+        userId: UUID,
+        announcementId: UUID,
+    ): VerdictDetailResponse {
+        val member = users.profile(userId)
+        val candidate = announcements.forMatching(announcementId)
+        val result =
+            inputs.evaluate(
+                candidate,
+                analyses.current(listOf(announcementId))[announcementId],
+                ApplicantProfile(member.ageBand, member.region, member.startupStage),
+            )
+        return VerdictDetailResponse(
+            announcement = announcements.summaries(listOf(announcementId)).getValue(announcementId),
+            verdict = result.verdict,
+            reasons = result.reasons,
+            additionalChecks = result.additionalChecks,
+            additionalCheckCount = result.additionalCheckCount,
+            engineVersion = result.engineVersion,
+        )
+    }
+
+    private companion object {
+        val VERDICT_RANK = mapOf(Verdict.ELIGIBLE to 0, Verdict.NEEDS_CHECK to 1, Verdict.INELIGIBLE to 2)
+        val ORDER: Comparator<Judged> =
+            compareBy<Judged> { VERDICT_RANK.getValue(it.result.verdict) }
+                .thenBy { !it.interestMatch }
+                .thenBy { it.candidate.applyEndDate ?: LocalDate.MAX }
+                .thenBy { it.candidate.id }
+    }
+}

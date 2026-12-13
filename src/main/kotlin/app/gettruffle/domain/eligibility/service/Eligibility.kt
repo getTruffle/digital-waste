@@ -9,6 +9,7 @@ import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.EligibilityResult
 import app.gettruffle.domain.eligibility.dto.EvaluationFlags
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
+import app.gettruffle.domain.eligibility.dto.Provenance
 import app.gettruffle.domain.eligibility.dto.RegionBasis
 import app.gettruffle.domain.eligibility.dto.RegionCondition
 import app.gettruffle.domain.eligibility.dto.StageCondition
@@ -90,27 +91,35 @@ object Eligibility {
             }
 
             text == null && source?.result == ConditionResult.MISMATCH -> {
-                unknown(key, "$name: 출처 정보만으로는 불가로 보지 않음 → 확인 필요", source.evidence)
+                unknown(key, "$name: 출처 정보만으로는 불가로 보지 않음 → 확인 필요", source.evidence, Provenance.SOURCE)
             }
 
             text == null -> {
-                reason(key, checkNotNull(source))
+                reason(key, checkNotNull(source), Provenance.SOURCE)
             }
 
             source == null || text.result == ConditionResult.UNKNOWN -> {
-                reason(key, text)
+                reason(key, text, Provenance.LLM)
             }
 
             source.result == ConditionResult.UNKNOWN -> {
-                reason(key, source)
+                reason(key, source, Provenance.SOURCE)
+            }
+
+            source.result == text.result && !text.specified && source.specified -> {
+                reason(key, source, Provenance.SOURCE)
             }
 
             source.result == text.result -> {
-                reason(key, if (!text.specified && source.specified) source else text)
+                reason(key, text, Provenance.LLM)
+            }
+
+            text.evidence != null -> {
+                unknown(key, "$name: 출처 체크 항목과 공고 본문이 다름 → 확인 필요", text.evidence, Provenance.LLM)
             }
 
             else -> {
-                unknown(key, "$name: 출처 체크 항목과 공고 본문이 다름 → 확인 필요", text.evidence ?: source.evidence)
+                unknown(key, "$name: 출처 체크 항목과 공고 본문이 다름 → 확인 필요", source.evidence, Provenance.SOURCE)
             }
         }
     }
@@ -293,16 +302,19 @@ object Eligibility {
             else -> "만 ${min}세 이상"
         }
 
+    // The text side is the AI analysis of the body, the source side the source's structured fields.
     private fun reason(
         key: ConditionKey,
         judged: Judged,
-    ) = ConditionReason(key, judged.result, judged.message, judged.evidence)
+        provenance: Provenance,
+    ) = ConditionReason(key, judged.result, judged.message, judged.evidence, provenance)
 
     private fun unknown(
         key: ConditionKey,
         message: String,
         evidence: String?,
-    ) = ConditionReason(key, ConditionResult.UNKNOWN, message, evidence)
+        provenance: Provenance? = null,
+    ) = ConditionReason(key, ConditionResult.UNKNOWN, message, evidence, provenance)
 
     private val NAMES =
         mapOf(

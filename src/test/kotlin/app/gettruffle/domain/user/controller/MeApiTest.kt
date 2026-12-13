@@ -114,6 +114,9 @@ class MeApiTest : IntegrationTest() {
         val staying = signUp("staying@example.com")
         updateProfile(leaving, """{"ageBand":"age_30_34","region":"seoul","startupStage":null,"interests":["loan"]}""")
         updateProfile(staying, """{"ageBand":"age_30_34","region":"busan","startupStage":null,"interests":["loan"]}""")
+        val announcementId = createAnnouncement()
+        createBookmark(leaving, announcementId)
+        createBookmark(staying, announcementId)
         clock.advance(Duration.ofMinutes(2))
         requestLink("leaving@example.com")
 
@@ -127,6 +130,7 @@ class MeApiTest : IntegrationTest() {
             "user_interest" to 1,
             "user_consent" to 3,
             "user_session" to 1,
+            "bookmark" to 1,
         ).forEach { (table, left) ->
             assertEquals(left, rows(table), table)
         }

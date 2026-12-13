@@ -75,6 +75,7 @@ class AnalysisCall(
                 checked.output.attributes.newLoan,
                 built.evidenceSource,
             )
+        val others = SummaryCheck.others(checked.output.conditions.others, built.evidenceSource)
         val deadline = output.summary.deadline
         // An event-end deadline stands in for a missing registration deadline, so a different stated date is expected.
         val eventBased = input.sourceHints[DEADLINE_BASIS] == EVENT_END
@@ -82,11 +83,17 @@ class AnalysisCall(
             AnalysisFlags(
                 truncated = built.truncated,
                 evidenceFailures = checked.failures,
-                summaryFailures = summary.failures,
+                summaryFailures = summary.failures + others.failures,
                 deadlineMismatch =
                     !eventBased && deadline != null && input.applyEndDate != null && deadline != input.applyEndDate,
             )
-        return CallOutcome.Succeeded(checked.output.copy(summary = summary.summary), flags, response, latency)
+        val conditions = checked.output.conditions.copy(others = others.others)
+        return CallOutcome.Succeeded(
+            checked.output.copy(summary = summary.summary, conditions = conditions),
+            flags,
+            response,
+            latency,
+        )
     }
 
     private companion object {

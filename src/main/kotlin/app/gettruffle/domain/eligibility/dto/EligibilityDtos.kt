@@ -1,5 +1,6 @@
 package app.gettruffle.domain.eligibility.dto
 
+import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonValue
 
 // Five-year bands with the common cut-offs (24, 29, 34, 39) as edges; the last band has no upper bound.
@@ -177,6 +178,8 @@ data class OtherCondition(
 
 // The analysis output shape. A null condition means nothing has been said about it yet, which differs from
 // NOT_MENTIONED (the text sets no such limit). Source fields only ever give SPECIFIED, never NOT_MENTIONED.
+// schemaVersion is written with every stored copy and skipped on reading, where it is always the constant.
+@JsonIgnoreProperties(value = ["schemaVersion"], allowGetters = true)
 data class ExtractedConditions(
     val age: AgeCondition? = null,
     val region: RegionCondition? = null,
@@ -240,11 +243,14 @@ data class EvaluationFlags(
     val studentOnly: Boolean = false,
 )
 
+// provenance: LLM means the evidence is a verified word-for-word quote of the announcement body; SOURCE means it is
+// a description of the source's structured field written by Truffle. Null when no condition stands behind the reason.
 data class ConditionReason(
     val condition: ConditionKey,
     val result: ConditionResult,
     val message: String,
     val evidence: String?,
+    val provenance: Provenance? = null,
 )
 
 data class EligibilityResult(

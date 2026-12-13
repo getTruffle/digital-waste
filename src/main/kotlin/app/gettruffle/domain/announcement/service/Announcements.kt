@@ -9,9 +9,13 @@ import app.gettruffle.domain.announcement.dto.AnnouncementKind
 import app.gettruffle.domain.announcement.dto.AnnouncementProfileResponse
 import app.gettruffle.domain.announcement.dto.AnnouncementStatus
 import app.gettruffle.domain.announcement.dto.AnnouncementSummaryResponse
+import app.gettruffle.domain.announcement.dto.ApplicantType
+import app.gettruffle.domain.announcement.dto.MatchingCandidate
+import app.gettruffle.domain.announcement.dto.MatchingRow
 import app.gettruffle.domain.announcement.dto.Place
 import app.gettruffle.domain.announcement.dto.ProvidedSummary
 import app.gettruffle.domain.announcement.dto.SitemapEntry
+import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.announcement.entity.Announcement
 import app.gettruffle.domain.announcement.exception.AnnouncementErrorCode
 import app.gettruffle.domain.announcement.repository.AnnouncementRepository
@@ -121,12 +125,58 @@ class Announcements(
         )
     }
 
+    // Open on today's date in Seoul, the same rule as the public "open" list.
+    @Transactional(readOnly = true)
+    fun openForMatching(): List<MatchingCandidate> =
+        announcements.findOpenForMatching(clock.todayInSeoul()).map {
+            it.toCandidate()
+        }
+
+    @Transactional(readOnly = true)
+    fun forMatching(id: UUID): MatchingCandidate =
+        announcements.findForMatching(id)?.toCandidate()
+            ?: throw BusinessException(AnnouncementErrorCode.ANNOUNCEMENT_NOT_FOUND)
+
+    @Transactional(readOnly = true)
+    fun requireExists(id: UUID) {
+        if (!announcements.existsById(id)) throw BusinessException(AnnouncementErrorCode.ANNOUNCEMENT_NOT_FOUND)
+    }
+
+    // List items for the given ids, in no particular order; ids that do not exist are left out.
+    @Transactional(readOnly = true)
+    fun summaries(ids: Collection<UUID>): Map<UUID, AnnouncementSummaryResponse> {
+        if (ids.isEmpty()) return emptyMap()
+        val found = announcements.findAllById(ids)
+        val today = clock.todayInSeoul()
+        val profilesById = profiles.summaries(found.map { it.id })
+        val summariesById = provided(found)
+        return found.associate {
+            val summary = summariesById[it.id]
+            it.id to it.toSummaryResponse(today, profilesById[it.id]?.withLoan(summary), aiSummary(it, summary))
+        }
+    }
+
     @Transactional(readOnly = true)
     fun sitemap(): List<SitemapEntry> = announcements.findSitemap(PageRequest.of(0, SITEMAP_LIMIT))
 
     // Summaries of switched-off sources are never fetched, so they cannot leak through another field.
     private fun provided(found: List<Announcement>): Map<UUID, ProvidedSummary> =
         summaries.summaries(found.filterNot { it.source in properties.summaryHiddenSources }.map { it.id })
+
+    private fun MatchingRow.toCandidate(): MatchingCandidate {
+        val source = Source.valueOf(getSource())
+        return MatchingCandidate(
+            id = getId(),
+            source = source,
+            applyEndDate = getApplyEndDate(),
+            contentHash = getContentHash(),
+            kind = getKind()?.let(AnnouncementKind::valueOf),
+            applicantType = getApplicantType()?.let(ApplicantType::valueOf),
+            interestFields = getInterestFields()?.split(',')?.filter { it.isNotEmpty() }.orEmpty(),
+            sourceConditions = getConditions(),
+            summaryHidden = source in properties.summaryHiddenSources,
+        )
+    }
 
     private fun aiSummary(
         announcement: Announcement,

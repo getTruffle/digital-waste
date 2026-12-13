@@ -1,0 +1,302 @@
+package app.gettruffle.domain.matching.controller
+
+import app.gettruffle.domain.eligibility.dto.AgeCondition
+import app.gettruffle.domain.eligibility.dto.ConditionStatus
+import app.gettruffle.domain.eligibility.dto.ExtractedConditions
+import app.gettruffle.domain.eligibility.dto.OtherCondition
+import app.gettruffle.domain.eligibility.dto.Provenance
+import app.gettruffle.domain.eligibility.dto.RegionCondition
+import app.gettruffle.domain.eligibility.dto.StageCondition
+import app.gettruffle.domain.eligibility.dto.StartupStage
+import app.gettruffle.domain.eligibility.service.Eligibility
+import app.gettruffle.global.legal.LegalNotices
+import app.gettruffle.support.DEFAULT_NOW
+import app.gettruffle.support.IntegrationTest
+import app.gettruffle.support.asUser
+import org.hamcrest.Matchers.contains
+import org.junit.jupiter.api.Test
+import org.springframework.test.web.servlet.get
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.util.UUID
+
+class FeedApiTest : IntegrationTest() {
+    private val open =
+        ExtractedConditions(
+            age = AgeCondition(ConditionStatus.NOT_MENTIONED, provenance = Provenance.LLM),
+            region = RegionCondition(ConditionStatus.NOT_MENTIONED, provenance = Provenance.LLM),
+            stage = StageCondition(ConditionStatus.NOT_MENTIONED, provenance = Provenance.LLM),
+        )
+    private val upTo39 =
+        AgeCondition(
+            ConditionStatus.SPECIFIED,
+            maxAge = 39,
+            evidence = "공고일 기준 만 39세 이하인 자",
+            provenance = Provenance.LLM,
+        )
+    private val upTo29 =
+        AgeCondition(
+            ConditionStatus.SPECIFIED,
+            maxAge = 29,
+            evidence = "공고일 기준 만 29세 이하인 자",
+            provenance = Provenance.LLM,
+        )
+
+    @Test
+    fun `로그인하지 않으면 피드는 401이다`() {
+        mockMvc.get("/api/v1/me/feed").andExpect { status { isUnauthorized() } }
+    }
+
+    @Test
+    fun `피드는 모집 중 공고만 지원 가능·확인 필요·불가 순으로, 같은 판정 안에서는 관심 분야 일치와 마감 임박 순으로 준다`() {
+        val userId = member()
+        val eligible = createAnnouncement(title = "지원 가능", applyEndDate = LocalDate.parse("2026-12-31"))
+        analyse(eligible, open.copy(age = upTo39))
+        val ineligible = createAnnouncement(title = "불가", applyEndDate = LocalDate.parse("2026-12-15"))
+        analyse(ineligible, open.copy(age = upTo29))
+        val soonest = createAnnouncement(title = "확인 필요 · 마감 임박", applyEndDate = LocalDate.parse("2026-12-20"))
+        val interested = createAnnouncement(title = "확인 필요 · 관심 분야", applyEndDate = LocalDate.parse("2026-12-25"))
+        profile(interested, interestFields = listOf("loan"))
+        createAnnouncement(title = "마감", applyEndDate = LocalDate.parse("2026-12-01"))
+        createAnnouncement(title = "예정", applyStartDate = LocalDate.parse("2026-12-20"))
+
+        mockMvc.get("/api/v1/me/feed") { with(asUser(userId)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalItems") { value(4) }
+            jsonPath(
+                "$.items[*].announcement.title",
+            ) { value(contains("지원 가능", "확인 필요 · 관심 분야", "확인 필요 · 마감 임박", "불가")) }
+            jsonPath("$.items[*].verdict") { value(contains("eligible", "needs_check", "needs_check", "ineligible")) }
+            jsonPath("$.items[1].interestMatch") { value(true) }
+            jsonPath("$.items[0].additionalCheckCount") { value(0) }
+            jsonPath("$.items[0].announcement.attribution.originalUrl") { exists() }
+            jsonPath("$.items[0].announcement.notices.aiDisclaimer") { value(LegalNotices.AI_DISCLAIMER) }
+            jsonPath("$.items[0].announcement.notices.unofficial") { value(LegalNotices.UNOFFICIAL) }
+        }
+        mockMvc.get("/api/v1/me/feed?verdict=ineligible") { with(asUser(userId)) }.andExpect {
+            jsonPath("$.items[*].announcement.id") { value(contains(ineligible.toString())) }
+        }
+        mockMvc.get("/api/v1/me/feed?page=1&size=3") { with(asUser(userId)) }.andExpect {
+            jsonPath("$.items[*].announcement.id") { value(contains(ineligible.toString())) }
+            jsonPath("$.totalPages") { value(2) }
+        }
+        check(soonest != eligible)
+    }
+
+    @Test
+    fun `알 수 없는 판정 값이나 범위 밖 페이지 크기는 400이다`() {
+        val userId = member()
+
+        mockMvc.get("/api/v1/me/feed?verdict=maybe") { with(asUser(userId)) }.andExpect { status { isBadRequest() } }
+        mockMvc.get("/api/v1/me/feed?size=101") { with(asUser(userId)) }.andExpect { status { isBadRequest() } }
+    }
+
+    @Test
+    fun `판정 상세는 조건마다 이유와 근거, 추가 확인 사항, 엔진 버전을 준다`() {
+        val userId = member()
+        val id = createAnnouncement()
+        analyse(id, open.copy(age = upTo39, others = listOf(OtherCondition("소득", "중위소득 150% 이하", "중위소득 150% 이하인 자"))))
+
+        mockMvc.get("/api/v1/me/feed/$id") { with(asUser(userId)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.verdict") { value("eligible") }
+            jsonPath("$.reasons[0].condition") { value("age") }
+            jsonPath("$.reasons[0].result") { value("match") }
+            jsonPath("$.reasons[0].message") { value("나이: 공고 '만 39세 이하' · 회원님 30~34세 → 충족") }
+            jsonPath("$.reasons[0].evidence") { value("공고일 기준 만 39세 이하인 자") }
+            jsonPath("$.reasons[0].provenance") { value("llm") }
+            jsonPath("$.reasons[1].message") { value("지역: 공고 본문에 명시된 제한 없음 → 충족") }
+            jsonPath("$.additionalChecks[0].label") { value("소득") }
+            jsonPath("$.additionalCheckCount") { value(1) }
+            jsonPath("$.engineVersion") { value(Eligibility.VERSION) }
+            jsonPath("$.announcement.notices.aiDisclaimer") { value(LegalNotices.AI_DISCLAIMER) }
+        }
+    }
+
+    @Test
+    fun `없는 공고의 판정 상세는 404이고 마감된 공고는 판정을 보여 준다`() {
+        val userId = member()
+        val closed = createAnnouncement(applyEndDate = LocalDate.parse("2026-12-01"))
+
+        mockMvc.get("/api/v1/me/feed/${UUID.randomUUID()}") { with(asUser(userId)) }.andExpect {
+            status { isNotFound() }
+            jsonPath("$.code") { value("ANNOUNCEMENT_NOT_FOUND") }
+        }
+        mockMvc.get("/api/v1/me/feed/$closed") { with(asUser(userId)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.verdict") { value("needs_check") }
+            jsonPath("$.reasons[0].message") { value("나이: 아직 AI 분석 전 → 확인 필요") }
+        }
+    }
+
+    @Test
+    fun `스텁 분석은 판정에 쓰지 않는다`() {
+        val userId = member()
+        val id = createAnnouncement()
+        analyse(id, open.copy(age = upTo29), model = "stub")
+
+        mockMvc.get("/api/v1/me/feed/$id") { with(asUser(userId)) }.andExpect {
+            jsonPath("$.verdict") { value("needs_check") }
+            jsonPath("$.reasons[0].message") { value("나이: 아직 AI 분석 전 → 확인 필요") }
+        }
+    }
+
+    @Test
+    fun `바뀌기 전 공고의 분석이면 불일치도 확인 필요로 낮춘다`() {
+        val userId = member()
+        val id = createAnnouncement()
+        analyse(id, open.copy(age = upTo29))
+        jdbc.update("update announcement set content_hash = ? where id = ?", "1".repeat(64), id)
+        jdbc.update(
+            """
+            insert into announcement_analysis (id, announcement_id, content_hash, prompt_version, status, attempts, flags, created_at, updated_at)
+            values (?, ?, ?, 'v2', 'PENDING', 0, '{}'::jsonb, now(), now())
+            """.trimIndent(),
+            UUID.randomUUID(),
+            id,
+            "1".repeat(64),
+        )
+
+        mockMvc.get("/api/v1/me/feed/$id") { with(asUser(userId)) }.andExpect {
+            jsonPath("$.verdict") { value("needs_check") }
+            jsonPath("$.reasons[0].message") { value("나이: 공고 '만 29세 이하' · 회원님 30~34세 (바뀌기 전 공고 기준이라 다시 확인) → 확인 필요") }
+        }
+    }
+
+    @Test
+    fun `개요뿐인 출처, 장학금, 사업자·기관 대상 공고는 지원 가능으로 내지 않는다`() {
+        val userId = member()
+        val bizinfo = createAnnouncement(source = "BIZINFO")
+        analyse(bizinfo, open)
+        val scholarship = createAnnouncement(source = "KOSAF_SCHOLARSHIP")
+        analyse(scholarship, open)
+        profile(scholarship, kind = "SCHOLARSHIP")
+        val organization = createAnnouncement()
+        analyse(organization, open)
+        profile(organization, applicantType = "ORGANIZATION")
+
+        listOf(bizinfo, scholarship, organization).forEach { id ->
+            mockMvc.get("/api/v1/me/feed/$id") { with(asUser(userId)) }.andExpect {
+                jsonPath("$.verdict") { value("needs_check") }
+            }
+        }
+        mockMvc.get("/api/v1/me/feed/$scholarship") { with(asUser(userId)) }.andExpect {
+            jsonPath("$.reasons[3].condition") { value("student") }
+        }
+        mockMvc.get("/api/v1/me/feed/$organization") { with(asUser(userId)) }.andExpect {
+            jsonPath("$.reasons[3].condition") { value("applicant") }
+        }
+    }
+
+    @Test
+    fun `출처 체크 항목만으로는 불가가 되지 않는다`() {
+        val userId = member()
+        val id = createAnnouncement()
+        profile(
+            id,
+            conditions =
+                ExtractedConditions(
+                    stage =
+                        StageCondition(
+                            ConditionStatus.SPECIFIED,
+                            listOf(StartupStage.PRE_FOUNDING),
+                            "K-Startup 업력 체크 항목: 예비창업자",
+                            Provenance.SOURCE,
+                        ),
+                ),
+        )
+
+        mockMvc.get("/api/v1/me/feed/$id") { with(asUser(userId)) }.andExpect {
+            jsonPath("$.verdict") { value("needs_check") }
+            jsonPath("$.reasons[2].message") { value("창업 단계: 출처 정보만으로는 불가로 보지 않음 → 확인 필요") }
+        }
+    }
+
+    @Test
+    fun `프로필이 비어 있으면 공고가 정한 조건은 확인 필요다`() {
+        val userId = createUser()
+        val id = createAnnouncement()
+        analyse(id, open.copy(age = upTo39))
+
+        mockMvc.get("/api/v1/me/feed/$id") { with(asUser(userId)) }.andExpect {
+            jsonPath("$.verdict") { value("needs_check") }
+            jsonPath("$.reasons[0].message") { value("나이: 공고 '만 39세 이하' · 프로필에 나이대 없음 → 확인 필요") }
+        }
+    }
+
+    private fun member(): UUID {
+        val userId = createUser()
+        jdbc.update(
+            "update app_user set age_band = 'AGE_30_34', region = 'SEOUL', startup_stage = 'YEARS_1_TO_3' where id = ?",
+            userId,
+        )
+        jdbc.update(
+            "insert into user_interest (id, user_id, interest, created_at, updated_at) values (?, ?, 'LOAN', now(), now())",
+            UUID.randomUUID(),
+            userId,
+        )
+        return userId
+    }
+
+    // Written the way AnalysisQueue.succeed writes a real result.
+    private fun analyse(
+        announcementId: UUID,
+        conditions: ExtractedConditions,
+        model: String = "test-model",
+    ) {
+        val at = DEFAULT_NOW.atOffset(ZoneOffset.UTC)
+        jdbc.update(
+            """
+            insert into announcement_analysis (
+                id, announcement_id, content_hash, prompt_version, status, attempts, summary, conditions, flags, model,
+                completed_at, created_at, updated_at
+            )
+            select ?, a.id, a.content_hash, 'v2', 'SUCCEEDED', 1, cast(? as jsonb), cast(? as jsonb),
+                '{"truncated":false}'::jsonb, ?, ?, ?, ?
+            from announcement a where a.id = ?
+            """.trimIndent(),
+            UUID.randomUUID(),
+            """{"target":"청년","benefit":"지원","documents":[],"newLoan":false,"applicantType":"individual"}""",
+            json.writeValueAsString(conditions),
+            model,
+            at,
+            at,
+            at,
+            announcementId,
+        )
+    }
+
+    private fun profile(
+        announcementId: UUID,
+        kind: String = "SUPPORT_PROGRAM",
+        applicantType: String = "INDIVIDUAL",
+        interestFields: List<String> = emptyList(),
+        conditions: ExtractedConditions = ExtractedConditions(),
+    ) {
+        val document =
+            json.writeValueAsString(
+                mapOf(
+                    "schemaVersion" to 2,
+                    "places" to emptyList<Any>(),
+                    "conditions" to conditions,
+                    "sections" to emptyList<Any>(),
+                ),
+            )
+        jdbc.update(
+            """
+            insert into announcement_profile (
+                id, announcement_id, profile_version, content_hash, kind, applicant_type, period_type, link_kind, loan,
+                interest_fields, regions, document, created_at, updated_at
+            )
+            select ?, a.id, 1, a.content_hash, ?, ?, 'DATED', 'ANNOUNCEMENT', false, ?::varchar[], '{}', cast(? as jsonb), now(), now()
+            from announcement a where a.id = ?
+            """.trimIndent(),
+            UUID.randomUUID(),
+            kind,
+            applicantType,
+            "{${interestFields.joinToString(",")}}",
+            document,
+            announcementId,
+        )
+    }
+}

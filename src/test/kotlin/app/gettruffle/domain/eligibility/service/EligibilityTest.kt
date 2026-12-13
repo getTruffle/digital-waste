@@ -238,6 +238,9 @@ class EligibilityTest {
         val agreed = Eligibility.evaluate(notLimited, sourceMember, member).reasons[2]
         assertEquals("창업 단계: 공고 '창업 1년 이상 3년 미만' · 회원님 창업 1년 이상 3년 미만 → 충족", agreed.message)
         assertEquals("K-Startup 업력 체크 항목: 2년미만,3년미만", agreed.evidence)
+        assertEquals(Provenance.SOURCE, agreed.provenance)
+        assertEquals(Provenance.LLM, Eligibility.evaluate(ambiguous, sourceMember, member).reasons[2].provenance)
+        assertEquals(null, Eligibility.evaluate(null, null, member).reasons[2].provenance)
         assertEquals("나이: 공고 본문에 명시된 제한 없음 → 충족", Eligibility.evaluate(notLimited, null, member).reasons[0].message)
     }
 

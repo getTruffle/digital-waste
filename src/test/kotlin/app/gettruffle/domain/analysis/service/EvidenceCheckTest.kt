@@ -2,6 +2,7 @@ package app.gettruffle.domain.analysis.service
 
 import app.gettruffle.domain.analysis.dto.AnalysisOutput
 import app.gettruffle.domain.eligibility.dto.ConditionStatus
+import app.gettruffle.domain.eligibility.dto.OtherCondition
 import app.gettruffle.domain.eligibility.dto.Region
 import app.gettruffle.support.ANALYSIS_BODY
 import app.gettruffle.support.TEST_JSON
@@ -119,6 +120,35 @@ class EvidenceCheckTest {
 
         assertEquals(emptyList(), EvidenceCheck.apply(openEnded, body).failures)
         assertEquals(listOf("stage"), EvidenceCheck.apply(wrongFloor, body).failures)
+    }
+
+    @Test
+    fun `연락처가 든 근거는 보이지 않는다 - 조건은 모호함으로, 추가 확인은 근거만 뺀다`() {
+        val body = "$ANALYSIS_BODY\n\n만 39세 이하 신청자는 담당자 032-890-8083으로 확인\n\n소득 확인 서류는 담당자 032-890-8083 문의"
+        val age = with(valid, "age", "evidence" to "만 39세 이하 신청자는 담당자 032-890-8083으로 확인")
+        val other =
+            valid.copy(
+                conditions =
+                    valid.conditions.copy(
+                        others = listOf(OtherCondition("소득", "소득 확인 서류 필요", "소득 확인 서류는 담당자 032-890-8083 문의")),
+                    ),
+            )
+
+        val ageResult = EvidenceCheck.apply(age, body)
+        val otherResult = EvidenceCheck.apply(other, body)
+
+        assertEquals(
+            ConditionStatus.AMBIGUOUS,
+            ageResult.output.conditions.age
+                ?.status,
+        )
+        assertEquals(1, otherResult.output.conditions.others.size)
+        assertNull(
+            otherResult.output.conditions.others
+                .single()
+                .evidence,
+        )
+        assertEquals(listOf("others[0].evidence"), otherResult.failures)
     }
 
     @Test

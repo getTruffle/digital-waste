@@ -95,6 +95,11 @@ data class ProfileResponse(
     val interests: List<InterestField>,
 )
 
+data class SavedBookmark(
+    val announcementId: UUID,
+    val savedAt: Instant,
+)
+
 data class UpdateNotificationSettingsRequest(
     val digest: Boolean,
     val reminder: Boolean,
