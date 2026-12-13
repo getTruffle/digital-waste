@@ -1,6 +1,8 @@
 package app.gettruffle.domain.announcement.controller
 
 import app.gettruffle.domain.announcement.dto.AnnouncementDetailResponse
+import app.gettruffle.domain.announcement.dto.AnnouncementFilter
+import app.gettruffle.domain.announcement.dto.AnnouncementKind
 import app.gettruffle.domain.announcement.dto.AnnouncementStatus
 import app.gettruffle.domain.announcement.dto.AnnouncementSummaryResponse
 import app.gettruffle.domain.announcement.dto.SitemapEntry
@@ -8,6 +10,7 @@ import app.gettruffle.domain.announcement.service.Announcements
 import app.gettruffle.global.common.response.PageResponse
 import jakarta.validation.constraints.Max
 import jakarta.validation.constraints.Min
+import jakarta.validation.constraints.Size
 import org.springframework.http.CacheControl
 import org.springframework.http.ResponseEntity
 import org.springframework.web.bind.annotation.GetMapping
@@ -26,9 +29,18 @@ class AnnouncementController(
     @GetMapping
     fun list(
         @RequestParam(required = false) status: AnnouncementStatus?,
+        @RequestParam(required = false) @Size(max = MAX_VALUES) kind: List<AnnouncementKind>?,
+        @RequestParam(required = false) @Size(max = MAX_VALUES) interestField: List<
+            @Size(max = 30)
+            String,
+        >?,
+        @RequestParam(required = false) @Size(max = 30) region: String?,
         @RequestParam(defaultValue = "0") @Min(0) page: Int,
         @RequestParam(defaultValue = "20") @Min(1) @Max(100) size: Int,
-    ): ResponseEntity<PageResponse<AnnouncementSummaryResponse>> = cached(announcements.list(status, page, size))
+    ): ResponseEntity<PageResponse<AnnouncementSummaryResponse>> {
+        val filter = AnnouncementFilter(kind.orEmpty().toSet(), interestField.orEmpty().toSet(), region)
+        return cached(announcements.list(status, filter, page, size))
+    }
 
     @GetMapping("/sitemap")
     fun sitemap(): ResponseEntity<List<SitemapEntry>> = cached(announcements.sitemap())
@@ -42,5 +54,6 @@ class AnnouncementController(
 
     private companion object {
         val PUBLIC_CACHE: CacheControl = CacheControl.maxAge(Duration.ofMinutes(5)).cachePublic()
+        const val MAX_VALUES = 20
     }
 }

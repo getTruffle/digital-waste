@@ -1,5 +1,6 @@
 package app.gettruffle.domain.announcement.repository
 
+import app.gettruffle.domain.announcement.dto.AnnouncementKind
 import app.gettruffle.domain.announcement.dto.SitemapEntry
 import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.announcement.entity.Announcement
@@ -12,44 +13,80 @@ import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
+// Public list filters on the common-format copy. Each filter is off unless its flag is set, so an announcement whose copy
+// is not built yet still lists when no filter is given. A region also matches nationwide and place-less copies.
+private const val PROFILE_JOIN = "left join AnnouncementProfile p on p.announcementId = a.id"
+private const val PROFILE_FILTER = """
+    (:filterKinds = false or p.kind in :kinds)
+    and (:filterFields = false or array_intersects(p.interestFields, :fields))
+    and (:filterRegions = false or array_intersects(p.regions, :regions) or array_length(p.regions) = 0)
+"""
+
 interface AnnouncementRepository : JpaRepository<Announcement, UUID> {
-    @Query("select a from Announcement a order by a.firstSeenAt desc, a.id desc")
-    fun findLatest(pageable: Pageable): Page<Announcement>
+    @Query("select a from Announcement a $PROFILE_JOIN where $PROFILE_FILTER order by a.firstSeenAt desc, a.id desc")
+    fun findLatest(
+        filterKinds: Boolean,
+        kinds: Collection<AnnouncementKind>,
+        filterFields: Boolean,
+        fields: Array<String>,
+        filterRegions: Boolean,
+        regions: Array<String>,
+        pageable: Pageable,
+    ): Page<Announcement>
 
     @Query(
         """
-        select a from Announcement a
-        where a.applyStartDate > :today
+        select a from Announcement a $PROFILE_JOIN
+        where a.applyStartDate > :today and $PROFILE_FILTER
         order by a.applyStartDate asc, a.id desc
         """,
     )
     fun findUpcoming(
         today: LocalDate,
+        filterKinds: Boolean,
+        kinds: Collection<AnnouncementKind>,
+        filterFields: Boolean,
+        fields: Array<String>,
+        filterRegions: Boolean,
+        regions: Array<String>,
         pageable: Pageable,
     ): Page<Announcement>
 
     @Query(
         """
-        select a from Announcement a
+        select a from Announcement a $PROFILE_JOIN
         where (a.applyStartDate is null or a.applyStartDate <= :today)
           and (a.applyEndDate is null or a.applyEndDate >= :today)
+          and $PROFILE_FILTER
         order by a.applyEndDate asc nulls last, a.id desc
         """,
     )
     fun findOpen(
         today: LocalDate,
+        filterKinds: Boolean,
+        kinds: Collection<AnnouncementKind>,
+        filterFields: Boolean,
+        fields: Array<String>,
+        filterRegions: Boolean,
+        regions: Array<String>,
         pageable: Pageable,
     ): Page<Announcement>
 
     @Query(
         """
-        select a from Announcement a
-        where a.applyEndDate < :today
+        select a from Announcement a $PROFILE_JOIN
+        where a.applyEndDate < :today and $PROFILE_FILTER
         order by a.applyEndDate desc, a.id desc
         """,
     )
     fun findClosed(
         today: LocalDate,
+        filterKinds: Boolean,
+        kinds: Collection<AnnouncementKind>,
+        filterFields: Boolean,
+        fields: Array<String>,
+        filterRegions: Boolean,
+        regions: Array<String>,
         pageable: Pageable,
     ): Page<Announcement>
 

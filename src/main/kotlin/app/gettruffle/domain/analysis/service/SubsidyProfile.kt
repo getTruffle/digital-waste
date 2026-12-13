@@ -6,9 +6,12 @@ import app.gettruffle.domain.announcement.dto.Place
 import app.gettruffle.domain.announcement.dto.PlaceBasis
 import app.gettruffle.domain.announcement.dto.ProfileInput
 import app.gettruffle.domain.eligibility.dto.InterestField
+import app.gettruffle.domain.eligibility.dto.Region
 
-// Common attributes are beneficiary classification tags and the provinces are where delivering agencies sit; neither
-// is an eligibility condition. Most announcements are filed by organisations, which the text analysis decides (D28).
+// Common attributes are beneficiary classification tags, not eligibility conditions. Most announcements are filed by
+// organisations, which the text analysis decides (D28). An agency's seat says where a program is open only when the
+// agency is a local government; an association or foundation in Seoul often runs a national program.
+
 object SubsidyProfile : SourceProfile {
     private val SERVICE_CATEGORY = Regex("""^\d+\.\s*(.+)$""")
     private val FIELDS =
@@ -39,6 +42,10 @@ object SubsidyProfile : SourceProfile {
             }.mapNotNull { FIELDS[it] }
             .toSet()
 
-    override fun places(input: ProfileInput): List<Place> =
-        SourceProfiles.places(SourceProfiles.hintList(input, "CTPRVN_NM"), PlaceBasis.AGENCY)
+    override fun places(input: ProfileInput): List<Place> {
+        val agencies = SourceProfiles.hintList(input, "DLVPL_NM")
+        if (agencies.isEmpty()) return emptyList()
+        val regions = agencies.map { Region.leading(it) ?: return emptyList() }.distinct().sortedBy { it.ordinal }
+        return regions.map { Place(it.json(), PlaceBasis.AGENCY) }
+    }
 }

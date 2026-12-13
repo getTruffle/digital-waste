@@ -40,6 +40,13 @@ class AnnouncementProfile(
     val linkKind: LinkKind,
     @Column(nullable = false)
     val loan: Boolean,
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(nullable = false, columnDefinition = "varchar(30)[]")
+    val interestFields: List<String>,
+    // Distinct place regions, "nationwide" included; empty when the source gives no place.
+    @JdbcTypeCode(SqlTypes.ARRAY)
+    @Column(nullable = false, columnDefinition = "varchar(30)[]")
+    val regions: List<String>,
     @JdbcTypeCode(SqlTypes.JSON)
     @Column(nullable = false)
     val document: Map<String, Any?>,

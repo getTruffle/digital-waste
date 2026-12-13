@@ -94,7 +94,11 @@ enum class SectionKey {
 data class Place(
     val region: String,
     val basis: PlaceBasis,
-)
+) {
+    companion object {
+        const val NATIONWIDE = "nationwide"
+    }
+}
 
 data class Section(
     val key: SectionKey,
@@ -118,7 +122,8 @@ data class ProfileInput(
 )
 
 // The common-format copy analysis builds from the original. Interest fields use the eligibility vocabulary's JSON
-// names and conditions follow its ExtractedConditions shape; both are stored as given.
+// names and conditions follow its ExtractedConditions shape; both are stored as given. Regions are the region filter
+// keys: the places that say where an announcement is open, empty when nothing does.
 data class ProfileDraft(
     val kind: AnnouncementKind,
     val applicantType: ApplicantType,
@@ -127,8 +132,17 @@ data class ProfileDraft(
     val loan: Boolean,
     val interestFields: List<String>,
     val places: List<Place>,
+    val regions: List<String>,
     val conditions: Map<String, Any?>,
     val sections: List<Section>,
+)
+
+// Public list filters on the common-format copy: values within one filter are alternatives, filters combine. Interest
+// fields and the region use the eligibility vocabulary's JSON names.
+data class AnnouncementFilter(
+    val kinds: Set<AnnouncementKind> = emptySet(),
+    val interestFields: Set<String> = emptySet(),
+    val region: String? = null,
 )
 
 // Truffle's own classification only. The sectioned body text stays internal (analysis input): the original is given

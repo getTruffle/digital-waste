@@ -34,9 +34,9 @@ interface SourceProfile {
 }
 
 object SourceProfiles {
-    // Bump when any mapping changes; every stored copy is then rebuilt from the original.
-    const val VERSION = 3
-    const val NATIONWIDE = "nationwide"
+    // Bump when any mapping or the stored shape changes; every stored copy is then rebuilt from the original.
+    const val VERSION = 5
+    const val NATIONWIDE = Place.NATIONWIDE
 
     // Applying leads to new borrowing: a loan, a guarantee-backed loan or a loan with subsidised interest (local
     // interest support nearly always comes with a new loan). Student-loan interest aid, help with debt in arrears,
@@ -47,6 +47,9 @@ object SourceProfiles {
         Regex("학자금.{0,5}이자|연체|신용회복|상환지원|원금상환|투[ㆍ·]?융자|담보대출연계|보증료|수수료|보험")
     private val MAP = object : TypeReference<Map<String, Any?>>() {}
 
+    // A venue says where an event is held, not where it is open, so it never narrows the region filter.
+    private val FILTER_BASES = setOf(PlaceBasis.COVERAGE, PlaceBasis.AGENCY)
+
     fun build(
         input: ProfileInput,
         json: JsonMapper,
@@ -56,6 +59,7 @@ object SourceProfiles {
             profile.loan(input) ||
                 (LOAN_TITLE.containsMatchIn(input.title) && !NOT_A_LOAN.containsMatchIn(input.title))
         val interestFields = profile.interestFields(input) + if (loan) setOf(InterestField.LOAN) else emptySet()
+        val places = profile.places(input).distinct()
         return ProfileDraft(
             kind = profile.kind(input),
             applicantType = profile.applicantType(input),
@@ -63,7 +67,8 @@ object SourceProfiles {
             linkKind = profile.linkKind,
             loan = loan,
             interestFields = interestFields.sortedBy { it.ordinal }.map { it.json() },
-            places = profile.places(input).distinct(),
+            places = places,
+            regions = places.filter { it.basis in FILTER_BASES }.map { it.region }.distinct(),
             conditions = json.convertValue(profile.conditions(input), MAP),
             sections = ProfileSections.of(input.bodyText),
         )

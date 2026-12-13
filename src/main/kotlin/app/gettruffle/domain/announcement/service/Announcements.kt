@@ -1,9 +1,12 @@
 package app.gettruffle.domain.announcement.service
 
 import app.gettruffle.domain.announcement.dto.AnnouncementDetailResponse
+import app.gettruffle.domain.announcement.dto.AnnouncementFilter
+import app.gettruffle.domain.announcement.dto.AnnouncementKind
 import app.gettruffle.domain.announcement.dto.AnnouncementProfileResponse
 import app.gettruffle.domain.announcement.dto.AnnouncementStatus
 import app.gettruffle.domain.announcement.dto.AnnouncementSummaryResponse
+import app.gettruffle.domain.announcement.dto.Place
 import app.gettruffle.domain.announcement.dto.SitemapEntry
 import app.gettruffle.domain.announcement.entity.Announcement
 import app.gettruffle.domain.announcement.exception.AnnouncementErrorCode
@@ -11,6 +14,7 @@ import app.gettruffle.domain.announcement.repository.AnnouncementRepository
 import app.gettruffle.global.common.response.PageResponse
 import app.gettruffle.global.common.time.todayInSeoul
 import app.gettruffle.global.error.BusinessException
+import app.gettruffle.global.error.CommonErrorCode
 import app.gettruffle.global.legal.LegalNotices
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.repository.findByIdOrNull
@@ -24,22 +28,72 @@ import java.util.UUID
 class Announcements(
     private val announcements: AnnouncementRepository,
     private val profiles: AnnouncementProfiles,
+    private val vocabulary: ProfileVocabulary,
     private val clock: Clock,
 ) {
     @Transactional(readOnly = true)
     fun list(
         status: AnnouncementStatus?,
+        filter: AnnouncementFilter,
         page: Int,
         size: Int,
     ): PageResponse<AnnouncementSummaryResponse> {
+        val known =
+            vocabulary.interestFields.containsAll(filter.interestFields) &&
+                (filter.region == null || filter.region in vocabulary.regions)
+        if (!known) throw BusinessException(CommonErrorCode.INVALID_INPUT)
         val today = clock.todayInSeoul()
         val pageable = PageRequest.of(page, size)
+        val filterKinds = filter.kinds.isNotEmpty()
+        val kinds = filter.kinds.ifEmpty { AnnouncementKind.entries.toSet() }
+        val filterFields = filter.interestFields.isNotEmpty()
+        val fields = filter.interestFields.toTypedArray()
+        val filterRegions = filter.region != null
+        val regions = listOfNotNull(filter.region, Place.NATIONWIDE).toTypedArray()
         val found =
             when (status) {
-                null -> announcements.findLatest(pageable)
-                AnnouncementStatus.UPCOMING -> announcements.findUpcoming(today, pageable)
-                AnnouncementStatus.OPEN -> announcements.findOpen(today, pageable)
-                AnnouncementStatus.CLOSED -> announcements.findClosed(today, pageable)
+                null -> {
+                    announcements.findLatest(filterKinds, kinds, filterFields, fields, filterRegions, regions, pageable)
+                }
+
+                AnnouncementStatus.UPCOMING -> {
+                    announcements.findUpcoming(
+                        today,
+                        filterKinds,
+                        kinds,
+                        filterFields,
+                        fields,
+                        filterRegions,
+                        regions,
+                        pageable,
+                    )
+                }
+
+                AnnouncementStatus.OPEN -> {
+                    announcements.findOpen(
+                        today,
+                        filterKinds,
+                        kinds,
+                        filterFields,
+                        fields,
+                        filterRegions,
+                        regions,
+                        pageable,
+                    )
+                }
+
+                AnnouncementStatus.CLOSED -> {
+                    announcements.findClosed(
+                        today,
+                        filterKinds,
+                        kinds,
+                        filterFields,
+                        fields,
+                        filterRegions,
+                        regions,
+                        pageable,
+                    )
+                }
             }
         val profilesById = profiles.summaries(found.content.map { it.id })
         return PageResponse.of(found) { it.toSummaryResponse(today, profilesById[it.id]) }

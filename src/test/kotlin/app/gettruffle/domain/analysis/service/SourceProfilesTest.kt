@@ -116,11 +116,25 @@ class SourceProfilesTest {
     }
 
     @Test
-    fun `행사정보는 행사로, 지역은 개최지로, 행사일로 닫은 마감은 행사일 기준으로 둔다`() {
+    fun `행사정보는 행사로, 제목의 지역 표시는 노출 지역으로, 개최지는 표시만, 행사일로 닫은 마감은 행사일 기준으로 둔다`() {
         val drafts = events.map { build(it) }
 
         assertTrue(drafts.all { it.kind == AnnouncementKind.EVENT && "event_network" in it.interestFields })
-        assertTrue(drafts.all { draft -> draft.places.all { it.basis == PlaceBasis.VENUE } })
+        assertTrue(drafts.all { draft -> draft.places.any { it.basis == PlaceBasis.VENUE } })
+        assertTrue(
+            drafts.all { draft ->
+                draft.regions == draft.places.filter { it.basis == PlaceBasis.COVERAGE }.map { it.region }
+            },
+        )
+        // Listed as nationwide though most are held in one or two provinces.
+        val nationwide = events.filter { it.title.startsWith("[전국]") }.map { build(it) }
+        assertEquals(42, nationwide.size)
+        assertTrue(nationwide.all { it.regions == listOf("nationwide") })
+        assertEquals(
+            listOf("seoul", "incheon", "gyeonggi"),
+            build(events.single { it.title.startsWith("[서울ㆍ인천ㆍ경기]") }).regions,
+        )
+        assertTrue(events.filter { it.title.startsWith("[비수도권]") }.all { build(it).regions.isEmpty() })
         assertEquals(PeriodType.EVENT_BASED, build(events.byId("EVEN_000000000069977")).periodType)
         assertEquals(PeriodType.DATED, build(events.byId("EVEN_000000000069976")).periodType)
         assertEquals(PeriodType.ROLLING, build(events.byId("EVEN_000000000069206")).periodType)
@@ -222,6 +236,22 @@ class SourceProfilesTest {
         assertTrue(drafts.all { it.applicantType == ApplicantType.UNKNOWN })
         assertTrue(drafts.all { draft -> draft.places.all { it.basis == PlaceBasis.AGENCY } })
         assertTrue(drafts.all { it.conditions["age"] == null && it.conditions["region"] == null })
+    }
+
+    @Test
+    fun `국고보조금은 수행기관이 모두 지자체일 때만 그 시도를 지역으로 둔다`() {
+        val byAgency = subsidy.associate { (it.sourceHints["DLVPL_NM"] as List<*>).joinToString() to build(it) }
+
+        // Seoul associations running national programs, and a foundation whose name carries no district.
+        val nonGovernment = byAgency.filterKeys { "협회" in it || "재단법인" in it }.values
+        assertEquals(3, nonGovernment.size)
+        assertTrue(nonGovernment.all { it.places.isEmpty() && it.regions.isEmpty() })
+        assertEquals(
+            listOf("gyeongnam"),
+            byAgency.entries
+                .single { "함안군" in it.key }
+                .value.regions,
+        )
     }
 
     @Test
