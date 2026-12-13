@@ -16,3 +16,7 @@ springdoc:
 app:
   web:
     cookie-secure: false
+  auth:
+    magic-link:
+      # No real mail server locally: links go to the log, and a Mailpit outage does not block sign-in.
+      log-links: true
