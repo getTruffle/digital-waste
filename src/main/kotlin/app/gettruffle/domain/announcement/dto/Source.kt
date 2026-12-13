@@ -40,6 +40,12 @@ enum class Source(
             "https://www.data.go.kr/data/$dataset/fileData.do"
         },
     ),
+    BIZINFO_EVENT(
+        sourceName = "기업마당 행사정보(중소벤처기업부)",
+        licenseNotice = "공공데이터포털 Open API (공공누리 제3유형: 출처표시, 변경금지)",
+        officialHosts = setOf("www.bizinfo.go.kr"),
+        urlRule = { "https://www.bizinfo.go.kr/web/lay1/bbs/S1T122C127/AX/210/view.do?eventInfoId=${encode(it)}" },
+    ),
     GOV24(
         sourceName = "행정안전부 대한민국 공공서비스(혜택) 정보",
         licenseNotice = "공공데이터포털 Open API (이용허락범위 제한 없음)",

@@ -37,6 +37,12 @@ class IngestionClients(
         return Gov24Source(publicApi(settings.baseUrl), settings, retryTemplate(properties), json)
     }
 
+    @Bean
+    fun bizinfoEventSource(json: JsonMapper): BizinfoEventSource {
+        val settings = properties.sources.bizinfoEvent
+        return BizinfoEventSource(publicApi(settings.baseUrl), settings, retryTemplate(properties), json)
+    }
+
     private fun publicApi(baseUrl: String): RestClient {
         val requestFactory =
             SimpleClientHttpRequestFactory().apply {
