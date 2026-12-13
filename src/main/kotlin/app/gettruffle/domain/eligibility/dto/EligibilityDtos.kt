@@ -158,7 +158,7 @@ data class OtherCondition(
 )
 
 // The analysis output shape. A null condition means nothing has been said about it yet, which differs from
-// NOT_MENTIONED (the source or the text states there is no such limit).
+// NOT_MENTIONED (the text sets no such limit). Source fields only ever give SPECIFIED, never NOT_MENTIONED.
 data class ExtractedConditions(
     val age: AgeCondition? = null,
     val region: RegionCondition? = null,

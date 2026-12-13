@@ -5,17 +5,16 @@ import app.gettruffle.domain.announcement.dto.ApplicantType
 import app.gettruffle.domain.announcement.dto.Place
 import app.gettruffle.domain.announcement.dto.PlaceBasis
 import app.gettruffle.domain.announcement.dto.ProfileInput
-import app.gettruffle.domain.eligibility.dto.AgeCondition
 import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
 import app.gettruffle.domain.eligibility.dto.InterestField
 import app.gettruffle.domain.eligibility.dto.Provenance
-import app.gettruffle.domain.eligibility.dto.Region
-import app.gettruffle.domain.eligibility.dto.RegionBasis
-import app.gettruffle.domain.eligibility.dto.RegionCondition
 import app.gettruffle.domain.eligibility.dto.StageCondition
 import app.gettruffle.domain.eligibility.dto.StartupStage
 
+// The support region and age buckets are not conditions: the region is sometimes the organiser's own seat (a Daegu
+// program listed as Seoul) and every bucket ticked does not mean no limit. Both stay in the hints for the text
+// analysis; the region also becomes a listed place.
 object KStartupProfile : SourceProfile {
     private val COMMA = Regex(",")
     private const val EVENT_CATEGORY = "행사ㆍ네트워크"
@@ -35,10 +34,6 @@ object KStartupProfile : SourceProfile {
             "글로벌" to setOf(InterestField.GLOBAL),
             "판로ㆍ해외진출" to setOf(InterestField.MARKET, InterestField.GLOBAL),
         )
-
-    // Ticking every age bucket means no age limit. Narrower ticks are coarser than the real limit (a 19-and-over
-    // program may tick only the 20~39 bucket), so they are left to the text analysis.
-    private val ALL_AGE_BUCKETS = setOf("만 20세 미만", "만 20세 이상 ~ 만 39세 이하", "만 40세 이상")
 
     // Business-age buckets inside each stage; a stage counts only when all of its buckets are ticked. The 10-year
     // bucket covers only part of the open-ended last stage, so its presence leaves the stage condition unknown.
@@ -62,39 +57,14 @@ object KStartupProfile : SourceProfile {
     override fun interestFields(input: ProfileInput) = FIELDS[category(input)].orEmpty()
 
     override fun places(input: ProfileInput): List<Place> =
-        SourceProfiles.places(regionTokens(input), PlaceBasis.COVERAGE)
+        SourceProfiles.places(
+            SourceProfiles.tokens(SourceProfiles.hint(input, "supt_regin"), COMMA),
+            PlaceBasis.COVERAGE,
+        )
 
     override fun loan(input: ProfileInput) = category(input) == LOAN_CATEGORY
 
-    override fun conditions(input: ProfileInput) =
-        ExtractedConditions(age = age(input), region = region(input), stage = stage(input))
-
-    private fun age(input: ProfileInput): AgeCondition? {
-        val raw = SourceProfiles.hint(input, "biz_trgt_age") ?: return null
-        if (SourceProfiles.tokens(raw, COMMA).toSet() != ALL_AGE_BUCKETS) return null
-        return AgeCondition(
-            ConditionStatus.NOT_MENTIONED,
-            evidence = "biz_trgt_age: $raw",
-            provenance = Provenance.SOURCE,
-        )
-    }
-
-    private fun region(input: ProfileInput): RegionCondition? {
-        val names = regionTokens(input)
-        if (names.isEmpty()) return null
-        val evidence = "supt_regin: ${names.joinToString(",")}"
-        if (Region.NATIONWIDE in names) {
-            return RegionCondition(ConditionStatus.NOT_MENTIONED, evidence = evidence, provenance = Provenance.SOURCE)
-        }
-        val regions = names.map { Region.parse(it) ?: return null }.distinct().sortedBy { it.ordinal }
-        return RegionCondition(
-            status = ConditionStatus.SPECIFIED,
-            regions = regions,
-            basis = RegionBasis.UNSPECIFIED,
-            evidence = evidence,
-            provenance = Provenance.SOURCE,
-        )
-    }
+    override fun conditions(input: ProfileInput) = ExtractedConditions(stage = stage(input))
 
     private fun stage(input: ProfileInput): StageCondition? {
         val raw = SourceProfiles.hint(input, "biz_enyy") ?: return null
@@ -114,9 +84,6 @@ object KStartupProfile : SourceProfile {
             provenance = Provenance.SOURCE,
         )
     }
-
-    private fun regionTokens(input: ProfileInput) =
-        SourceProfiles.tokens(SourceProfiles.hint(input, "supt_regin"), COMMA)
 
     // The category arrives HTML-decoded, but older rows may still carry the entity.
     private fun category(input: ProfileInput) = input.category?.replace("&amp;", "&")?.trim()

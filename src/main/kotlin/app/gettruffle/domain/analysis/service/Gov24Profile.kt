@@ -5,13 +5,11 @@ import app.gettruffle.domain.announcement.dto.ApplicantType
 import app.gettruffle.domain.announcement.dto.Place
 import app.gettruffle.domain.announcement.dto.PlaceBasis
 import app.gettruffle.domain.announcement.dto.ProfileInput
-import app.gettruffle.domain.eligibility.dto.AgeCondition
-import app.gettruffle.domain.eligibility.dto.ConditionStatus
-import app.gettruffle.domain.eligibility.dto.ExtractedConditions
 import app.gettruffle.domain.eligibility.dto.InterestField
-import app.gettruffle.domain.eligibility.dto.Provenance
 import app.gettruffle.domain.eligibility.dto.Region
 
+// Target ages (JA0110~JA0111) are not mapped: 0~120 is the portal's default rather than a statement, and narrower
+// ages lose exceptions the text carries. They stay in the hints for the text analysis.
 object Gov24Profile : SourceProfile {
     private val USER_SEPARATOR = Regex("""\|\|""")
     private val INDIVIDUALS = setOf("개인", "가구")
@@ -21,11 +19,6 @@ object Gov24Profile : SourceProfile {
     private const val STARTUP_WORD = "창업"
     private val SCHOLARSHIP_WORDS = listOf("장학", "학자금")
     private val WELFARE_FIELDS = setOf("생활안정", "보건·의료", "문화·환경", "보호·돌봄", "임신·출산")
-
-    // The portal writes 0~120 for "no age limit". Narrower ages lose exceptions the text carries (extra years for
-    // military service), so they are left to the text analysis.
-    private const val NO_MIN_AGE = 0
-    private const val NO_MAX_AGE = 120
 
     override fun kind(input: ProfileInput) = AnnouncementKind.PUBLIC_SERVICE
 
@@ -74,18 +67,4 @@ object Gov24Profile : SourceProfile {
     }
 
     override fun loan(input: ProfileInput) = SourceProfiles.hint(input, "지원유형")?.contains(LOAN_SUPPORT) == true
-
-    override fun conditions(input: ProfileInput): ExtractedConditions {
-        val flags = input.sourceHints["지원조건"] as? Map<*, *> ?: return ExtractedConditions()
-        val from = (flags["JA0110"] as? Number)?.toInt()
-        val to = (flags["JA0111"] as? Number)?.toInt()
-        if (from != NO_MIN_AGE || to != NO_MAX_AGE) return ExtractedConditions()
-        val age =
-            AgeCondition(
-                ConditionStatus.NOT_MENTIONED,
-                evidence = "JA0110=$from, JA0111=$to",
-                provenance = Provenance.SOURCE,
-            )
-        return ExtractedConditions(age = age)
-    }
 }

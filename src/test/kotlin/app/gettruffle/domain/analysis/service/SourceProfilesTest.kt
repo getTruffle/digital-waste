@@ -24,6 +24,7 @@ import app.gettruffle.support.subsidyBatch
 import org.junit.jupiter.api.Test
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -56,7 +57,7 @@ class SourceProfilesTest {
     }
 
     @Test
-    fun `K-Startup은 신청 대상·분류·지원 지역을 옮기고 모든 나이 구간이면 나이 제한 없음이다`() {
+    fun `K-Startup은 신청 대상·분류를 옮기고 지원 지역은 노출 지역으로만 둔다`() {
         val draft = build(kStartup.byId("179986"))
 
         assertEquals(AnnouncementKind.SUPPORT_PROGRAM, draft.kind)
@@ -64,19 +65,33 @@ class SourceProfilesTest {
         assertEquals(listOf("facility_incubation"), draft.interestFields)
         assertEquals(listOf(Place("nationwide", PlaceBasis.COVERAGE)), draft.places)
         assertEquals(PeriodType.DATED, draft.periodType)
-        assertEquals(condition(draft, "age")["status"], "not_mentioned")
-        assertEquals(condition(draft, "age")["provenance"], "source")
-        assertEquals(condition(draft, "region")["status"], "not_mentioned")
+        assertNull(draft.conditions["age"])
+        assertNull(draft.conditions["region"])
         // The 10-year bucket only partly covers the last stage, so the stage stays unknown.
         assertNull(draft.conditions["stage"])
+    }
+
+    @Test
+    fun `K-Startup 지원 지역과 나이 구간은 본문과 어긋날 수 있어 조건으로 옮기지 않는다`() {
+        // A Daegu cohort listed under the organiser's Seoul seat.
+        val daegu = build(kStartup.byId("179828"))
+        assertEquals(listOf(Place("seoul", PlaceBasis.COVERAGE)), daegu.places)
+        assertNull(daegu.conditions["region"])
+
+        // Every age bucket ticked and listed nationwide, while the text asks for 40-and-over Gyeonggi residents.
+        val midlife = build(kStartup.byId("177922"))
+        assertNull(midlife.conditions["age"])
+        assertNull(midlife.conditions["region"])
+
+        assertTrue(kStartup.map { build(it) }.all { it.conditions["age"] == null && it.conditions["region"] == null })
     }
 
     @Test
     fun `K-Startup 업력 구간이 단계와 맞으면 허용 단계로, 일부만 걸치면 비워 둔다`() {
         val seoul = build(kStartup.byId("179975"))
         assertEquals(listOf("pre_founding", "under_1_year", "years_1_to_3"), condition(seoul, "stage")["allowed"])
-        assertEquals(listOf("seoul"), condition(seoul, "region")["regions"])
-        assertEquals("specified", condition(seoul, "region")["status"])
+        assertEquals("specified", condition(seoul, "stage")["status"])
+        assertEquals("source", condition(seoul, "stage")["provenance"])
 
         val incheon = build(kStartup.byId("179935"))
         assertEquals(ApplicantType.INDIVIDUAL, incheon.applicantType)
@@ -141,8 +156,34 @@ class SourceProfilesTest {
 
         val counselling = build(gov24.byId("135200005045"))
         assertEquals(ApplicantType.INDIVIDUAL, counselling.applicantType)
-        assertEquals("not_mentioned", condition(counselling, "age")["status"])
-        assertEquals("JA0110=0, JA0111=120", condition(counselling, "age")["evidence"])
+        // 0~120 is the portal default, not a statement that anyone may apply.
+        assertTrue(gov24.map { build(it) }.all { it.conditions["age"] == null })
+    }
+
+    @Test
+    fun `대출 표시는 새로 돈을 빌리게 되는 공고만이고 이자·보증료·보험·평가 지원은 아니다`() {
+        val template = input(bizinfo.first())
+
+        fun loan(title: String) = SourceProfiles.build(template.copy(title = title), TEST_JSON).loan
+
+        listOf(
+            "[강원] 2026년 청년창업자금 무이자 대출지원 사업시행 변경 공고",
+            "[경기] 화성시 2026년 중소기업 특례보증 지원계획 공고",
+            "[충북] 2026년 사회적기업 육성자금 이차보전금 지원계획 공고",
+            "[경기] 안양시 2026년 소상공인 이자차액 보전금 지원계획 공고",
+            "2026년 중소기업 정책자금 융자계획 변경 공고",
+        ).forEach { assertTrue(loan(it), it) }
+        listOf(
+            "2026년 투ㆍ융자 연계 기술개발사업 지원계획 수정 공고(스케일업 팁스ㆍ글로벌 팁스ㆍ딥테크 챌린지 프로젝트)",
+            "[경남] 2026년 소상공인 상생보험 지원사업 (경남 민생회복대출 안심보험) 가입 희망자 모집 연장 공고",
+            "2026년 IP담보대출연계 지식재산평가지원사업 변경 공고",
+            "[강원] 속초시 2026년 소상공인 특례보증 수수료 지원 사업 공고",
+            "[광주] 2026년 평동산업단지 중소기업 보증료 지원사업 공고",
+            "[충남] 2026년 보증기업 위기극복 패키지 지원사업 모집 공고",
+            "[서울] 서초구 2026년 시중은행 협력자금 대출이자 지원 계획 공고",
+            "2026년 판교테크노밸리 입주기업 임대보증금 지원사업",
+            "학자금대출 장기연체자 지원사업",
+        ).forEach { assertFalse(loan(it), it) }
     }
 
     @Test

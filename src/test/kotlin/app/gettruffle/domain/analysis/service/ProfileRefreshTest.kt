@@ -79,9 +79,10 @@ class ProfileRefreshTest : IntegrationTest() {
         }
         mockMvc.get("/api/v1/announcements/$id").andExpect {
             status { isOk() }
-            jsonPath("$.profile.sections[0].key") { value("purpose") }
-            jsonPath("$.profile.sections[0].label") { value("공고 내용") }
+            jsonPath("$.profile.kind") { value("support_program") }
             jsonPath("$.profile.loan") { value(false) }
+            jsonPath("$.profile.sections") { doesNotExist() }
+            jsonPath("$.profile.conditions") { doesNotExist() }
         }
         mockMvc.get("/api/v1/announcements/$pending").andExpect {
             status { isOk() }

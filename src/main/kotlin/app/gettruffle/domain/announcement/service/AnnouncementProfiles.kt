@@ -1,11 +1,9 @@
 package app.gettruffle.domain.announcement.service
 
-import app.gettruffle.domain.announcement.dto.AnnouncementProfileDetailResponse
 import app.gettruffle.domain.announcement.dto.AnnouncementProfileResponse
 import app.gettruffle.domain.announcement.dto.Place
 import app.gettruffle.domain.announcement.dto.ProfileDraft
 import app.gettruffle.domain.announcement.dto.ProfileInput
-import app.gettruffle.domain.announcement.dto.Section
 import app.gettruffle.domain.announcement.entity.Announcement
 import app.gettruffle.domain.announcement.entity.AnnouncementProfile
 import app.gettruffle.domain.announcement.repository.AnnouncementProfileRepository
@@ -67,20 +65,8 @@ class AnnouncementProfiles(
     internal fun summaries(announcementIds: Collection<UUID>): Map<UUID, AnnouncementProfileResponse> =
         profiles.findAllByAnnouncementIdIn(announcementIds).associate { it.announcementId to it.toResponse() }
 
-    internal fun detail(announcementId: UUID): AnnouncementProfileDetailResponse? =
-        profiles.findByAnnouncementId(announcementId)?.let { profile ->
-            val summary = profile.toResponse()
-            AnnouncementProfileDetailResponse(
-                kind = summary.kind,
-                applicantType = summary.applicantType,
-                interestFields = summary.interestFields,
-                places = summary.places,
-                periodType = summary.periodType,
-                linkKind = summary.linkKind,
-                loan = summary.loan,
-                sections = json.convertValue(profile.document["sections"] ?: emptyList<Any>(), SECTIONS),
-            )
-        }
+    internal fun detail(announcementId: UUID): AnnouncementProfileResponse? =
+        profiles.findByAnnouncementId(announcementId)?.toResponse()
 
     private fun AnnouncementProfile.toResponse() =
         AnnouncementProfileResponse(
@@ -112,6 +98,5 @@ class AnnouncementProfiles(
         const val DOCUMENT_SCHEMA_VERSION = 1
         val STRINGS = object : TypeReference<List<String>>() {}
         val PLACES = object : TypeReference<List<Place>>() {}
-        val SECTIONS = object : TypeReference<List<Section>>() {}
     }
 }

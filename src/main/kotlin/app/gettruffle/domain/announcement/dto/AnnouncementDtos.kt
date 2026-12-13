@@ -65,7 +65,7 @@ data class AnnouncementDetailResponse(
     val updatedAt: Instant,
     val attribution: Attribution,
     val notices: Notices,
-    val profile: AnnouncementProfileDetailResponse?,
+    val profile: AnnouncementProfileResponse?,
 )
 
 data class SitemapEntry(

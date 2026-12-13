@@ -35,13 +35,15 @@ interface SourceProfile {
 
 object SourceProfiles {
     // Bump when any mapping changes; every stored copy is then rebuilt from the original.
-    const val VERSION = 1
+    const val VERSION = 2
     const val NATIONWIDE = "nationwide"
 
-    // Repayable money. Help for people who already borrowed (interest, arrears, credit recovery, repayment support) is
-    // a subsidy, not a loan.
-    private val LOAN_TITLE = Regex("대출|융자|대여학자금")
-    private val LOAN_RELIEF = Regex("이자|연체|신용회복|상환지원|원금상환")
+    // Applying leads to new borrowing: a loan, a guarantee-backed loan or a loan with subsidised interest (an
+    // interest-free loan included). Help with debt already held, fee, insurance and appraisal subsidies and
+    // investment-linked R&D grants are not loans.
+    private val LOAN_TITLE = Regex("대출|융자|대여학자금|이차보전|이자차액|보증(?!금|료|수수료|연계|용|보험|기업)")
+    private val NOT_A_LOAN =
+        Regex("(?<!무)이자(?!차액)|연체|신용회복|상환지원|원금상환|투[ㆍ·]?융자|담보대출연계|보증료|수수료|보험")
     private val MAP = object : TypeReference<Map<String, Any?>>() {}
 
     fun build(
@@ -51,7 +53,7 @@ object SourceProfiles {
         val profile = of(input.source)
         val loan =
             profile.loan(input) ||
-                (LOAN_TITLE.containsMatchIn(input.title) && !LOAN_RELIEF.containsMatchIn(input.title))
+                (LOAN_TITLE.containsMatchIn(input.title) && !NOT_A_LOAN.containsMatchIn(input.title))
         val interestFields = profile.interestFields(input) + if (loan) setOf(InterestField.LOAN) else emptySet()
         return ProfileDraft(
             kind = profile.kind(input),

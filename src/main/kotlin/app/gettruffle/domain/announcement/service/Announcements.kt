@@ -1,7 +1,6 @@
 package app.gettruffle.domain.announcement.service
 
 import app.gettruffle.domain.announcement.dto.AnnouncementDetailResponse
-import app.gettruffle.domain.announcement.dto.AnnouncementProfileDetailResponse
 import app.gettruffle.domain.announcement.dto.AnnouncementProfileResponse
 import app.gettruffle.domain.announcement.dto.AnnouncementStatus
 import app.gettruffle.domain.announcement.dto.AnnouncementSummaryResponse
@@ -76,7 +75,7 @@ class Announcements(
 
     private fun Announcement.toDetailResponse(
         today: LocalDate,
-        profile: AnnouncementProfileDetailResponse?,
+        profile: AnnouncementProfileResponse?,
     ) = AnnouncementDetailResponse(
         id = id,
         source = source,

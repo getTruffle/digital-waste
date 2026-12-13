@@ -131,6 +131,8 @@ data class ProfileDraft(
     val sections: List<Section>,
 )
 
+// Truffle's own classification only. The sectioned body text stays internal (analysis input): the original is given
+// as a link, never republished.
 data class AnnouncementProfileResponse(
     val kind: AnnouncementKind,
     val applicantType: ApplicantType,
@@ -139,15 +141,4 @@ data class AnnouncementProfileResponse(
     val periodType: PeriodType,
     val linkKind: LinkKind,
     val loan: Boolean,
-)
-
-data class AnnouncementProfileDetailResponse(
-    val kind: AnnouncementKind,
-    val applicantType: ApplicantType,
-    val interestFields: List<String>,
-    val places: List<Place>,
-    val periodType: PeriodType,
-    val linkKind: LinkKind,
-    val loan: Boolean,
-    val sections: List<Section>,
 )

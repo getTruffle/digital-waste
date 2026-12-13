@@ -32,6 +32,19 @@ class ProfileSectionsTest {
     }
 
     @Test
+    fun `처음 아는 머리글 앞의 본문은 버리지 않고 기타 절로 남긴다`() {
+        val body = "[새로운 항목]\n앞부분\n\n[지원 대상]\n청년"
+
+        assertEquals(
+            listOf(
+                Section(SectionKey.OTHER, "", "[새로운 항목]\n앞부분"),
+                Section(SectionKey.TARGET, "지원 대상", "청년"),
+            ),
+            ProfileSections.of(body),
+        )
+    }
+
+    @Test
     fun `머리글이 없으면 본문 전체를 한 절로 두고 빈 본문은 절이 없다`() {
         assertEquals(listOf(Section(SectionKey.OTHER, "", "그냥 본문")), ProfileSections.of("그냥 본문"))
         assertEquals(emptyList(), ProfileSections.of("  "))

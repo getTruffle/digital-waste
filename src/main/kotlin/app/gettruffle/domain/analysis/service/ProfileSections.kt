@@ -71,11 +71,15 @@ object ProfileSections {
                 )
             }
         }
-        return headers.mapIndexedNotNull { index, header ->
-            val end = headers.getOrNull(index + 1)?.range?.first ?: text.length
-            val content = text.substring(header.range.last + 1, end).trim()
-            val label = header.groupValues[1]
-            content.takeIf { it.isNotEmpty() }?.let { Section(KEYS[label] ?: SectionKey.OTHER, label, it) }
-        }
+        // Text before the first known header is kept rather than dropped, should a normalizer start with a new label.
+        val preface = text.substring(0, headers.first().range.first).trim()
+        val lead = if (preface.isEmpty()) emptyList() else listOf(Section(SectionKey.OTHER, "", preface))
+        return lead +
+            headers.mapIndexedNotNull { index, header ->
+                val end = headers.getOrNull(index + 1)?.range?.first ?: text.length
+                val content = text.substring(header.range.last + 1, end).trim()
+                val label = header.groupValues[1]
+                content.takeIf { it.isNotEmpty() }?.let { Section(KEYS[label] ?: SectionKey.OTHER, label, it) }
+            }
     }
 }
