@@ -77,14 +77,23 @@ object ScholarshipResponse {
             } catch (_: JacksonException) {
                 throw SourceFetchException("Scholarship OpenAPI document is not JSON", retryable = true)
             }
-        return paths
-            .properties()
-            .mapNotNull { (path, operation) ->
-                val summary = operation.path("get").path("summary").asString("")
-                val date = FILE_DATE.find(summary)?.groupValues?.get(1)
-                if (date != null && path.startsWith("/$namespace/")) date to path else null
-            }.maxByOrNull { it.first }
-            ?.second
-            ?: throw SourceFetchException("Scholarship OpenAPI document lists no dated endpoint for $namespace")
+        val latest =
+            paths
+                .properties()
+                .mapNotNull { (path, operation) ->
+                    val summary = operation.path("get").path("summary").asString("")
+                    val date = FILE_DATE.find(summary)?.groupValues?.get(1)
+                    if (date != null && path.startsWith("/$namespace/")) date to path else null
+                }.maxByOrNull { it.first }
+                ?.second
+                ?: throw SourceFetchException("Scholarship OpenAPI document lists no dated endpoint for $namespace")
+        // The path is external input expanded into the keyed request, so only the known shape passes.
+        if (!endpointShape(namespace).matches(latest)) {
+            throw SourceFetchException("Scholarship OpenAPI document lists an unexpected endpoint for $namespace")
+        }
+        return latest
     }
+
+    private fun endpointShape(namespace: String) =
+        Regex("""/${Regex.escape(namespace)}/uddi:[0-9a-f]{8}(-[0-9a-f]{4}){3}-[0-9a-f]{12}(_\d{1,14})?""")
 }

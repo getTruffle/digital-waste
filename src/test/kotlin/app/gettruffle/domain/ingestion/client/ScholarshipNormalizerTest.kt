@@ -61,6 +61,23 @@ class ScholarshipNormalizerTest {
         assertTrue(high.containsKey("홈페이지 주소"))
     }
 
+    // Free-text columns are stored verbatim, so a re-captured fixture must not bring in a contact person's details.
+    @Test
+    fun `저장한 응답에 이메일·휴대전화 번호가 없다`() {
+        val email = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
+        val mobile = Regex("""(?<![0-9A-Za-z_])01[016789]([-. ]?)[0-9]{3,4}\1[0-9]{4}(?![0-9])""")
+
+        listOf(
+            "scholarship/university-page1.json",
+            "scholarship/university-page2.json",
+            "scholarship/high-school-page1.json",
+        ).forEach { path ->
+            val text = fixture(path)
+            assertFalse(email.containsMatchIn(text), "email in $path")
+            assertFalse(mobile.containsMatchIn(text), "mobile number in $path")
+        }
+    }
+
     @Test
     fun `고등학생 장학금은 고등학생 데이터셋 페이지로 링크한다`() {
         assertTrue(highSchool.drafts.all { it.originalUrl == "https://www.data.go.kr/data/15116988/fileData.do" })

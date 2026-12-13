@@ -111,6 +111,20 @@ class ScholarshipSourceTest {
     }
 
     @Test
+    fun `명세의 최신 경로가 예상 형태가 아니면 키를 붙여 요청하지 않고 실패한다`() {
+        val document =
+            """{"paths":{"/15028252/v1/uddi:5f7d9941-264f-4e3b-be06-94e9e863a54e/../../other":""" +
+                """{"get":{"summary":"한국장학재단_학자금지원정보_20261201"}}}}"""
+        server.expect(requestTo(startsWith(SPEC))).andRespond(json(document, raw = true))
+
+        val failure = assertFailsWith<SourceFetchException> { source().fetch() }
+
+        server.verify()
+        assertEquals("Scholarship OpenAPI document lists an unexpected endpoint for 15028252/v1", failure.message)
+        assertEquals(1, failure.apiCalls)
+    }
+
+    @Test
     fun `가장 최근 날짜의 파일을 고른다`() {
         val endpoint =
             ScholarshipResponse.latestEndpoint(
