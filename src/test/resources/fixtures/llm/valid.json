@@ -1,0 +1,42 @@
+{
+  "schemaVersion": 2,
+  "summary": {
+    "target": "공고일 기준 만 39세 이하 예비창업자",
+    "benefit": "최대 1억 원 사업화 자금",
+    "deadline": "2026-12-31",
+    "documents": [
+      "사업계획서",
+      "신분증 사본"
+    ]
+  },
+  "attributes": {
+    "newLoan": false,
+    "newLoanEvidence": null,
+    "applicantType": "individual"
+  },
+  "conditions": {
+    "age": {
+      "status": "specified",
+      "minAge": null,
+      "maxAge": 39,
+      "evidence": "공고일 기준 만 39세 이하인 예비창업자"
+    },
+    "region": {
+      "status": "not_mentioned"
+    },
+    "stage": {
+      "status": "specified",
+      "allowed": [
+        "pre_founding"
+      ],
+      "evidence": "사업자 등록을 하지 않은 예비창업자"
+    },
+    "others": [
+      {
+        "label": "소득",
+        "description": "기준 중위소득 150% 초과 가구는 제외",
+        "evidence": "기준 중위소득 150% 초과 가구"
+      }
+    ]
+  }
+}

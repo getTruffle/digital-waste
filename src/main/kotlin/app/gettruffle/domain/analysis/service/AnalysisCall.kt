@@ -1,0 +1,96 @@
+package app.gettruffle.domain.analysis.service
+
+import app.gettruffle.domain.analysis.client.LanguageModel
+import app.gettruffle.domain.analysis.client.ModelRequest
+import app.gettruffle.domain.analysis.client.ModelResponse
+import app.gettruffle.domain.analysis.config.AnalysisProperties
+import app.gettruffle.domain.analysis.dto.AnalysisFailureReason
+import app.gettruffle.domain.analysis.dto.AnalysisFlags
+import app.gettruffle.domain.analysis.dto.AnalysisOutput
+import app.gettruffle.domain.announcement.dto.ProfileInput
+import org.springframework.stereotype.Component
+import tools.jackson.databind.json.JsonMapper
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+
+sealed interface CallOutcome {
+    val response: ModelResponse?
+    val latencyMs: Int
+
+    data class Succeeded(
+        val output: AnalysisOutput,
+        val flags: AnalysisFlags,
+        override val response: ModelResponse,
+        override val latencyMs: Int,
+    ) : CallOutcome
+
+    data class Failed(
+        val reason: AnalysisFailureReason,
+        val error: String,
+        override val response: ModelResponse?,
+        override val latencyMs: Int,
+    ) : CallOutcome
+}
+
+// One model call for one announcement: build the input, call outside any transaction, then validate and check
+// evidence. Nothing here writes to the database.
+@Component
+class AnalysisCall(
+    private val model: LanguageModel,
+    private val prompts: AnalysisPrompts,
+    private val properties: AnalysisProperties,
+    private val json: JsonMapper,
+    private val clock: Clock,
+) {
+    fun run(
+        input: ProfileInput,
+        promptVersion: String,
+    ): CallOutcome {
+        val prompt = prompts.get(promptVersion)
+        val built = AnalysisInputs.build(input, properties.maxInputChars, json)
+        val started = clock.instant()
+        val response =
+            try {
+                model.complete(ModelRequest(prompt.system, built.text, prompt.schema, properties.maxOutputTokens))
+            } catch (e: RuntimeException) {
+                return CallOutcome.Failed(
+                    AnalysisFailureReason.MODEL_ERROR,
+                    e.javaClass.simpleName,
+                    null,
+                    since(started),
+                )
+            }
+        val latency = since(started)
+        val output =
+            try {
+                AnalysisOutputs.parse(response.text, json, prompt.schemaVersion)
+            } catch (e: InvalidAnalysisOutput) {
+                return CallOutcome.Failed(AnalysisFailureReason.INVALID_OUTPUT, e.problem, response, latency)
+            }
+        val checked = EvidenceCheck.apply(output, built.evidenceSource)
+        val deadline = output.summary.deadline
+        // An event-end deadline stands in for a missing registration deadline, so a different stated date is expected.
+        val eventBased = input.sourceHints[DEADLINE_BASIS] == EVENT_END
+        val flags =
+            AnalysisFlags(
+                truncated = built.truncated,
+                evidenceFailures = checked.failures,
+                deadlineMismatch =
+                    !eventBased && deadline != null && input.applyEndDate != null && deadline != input.applyEndDate,
+            )
+        return CallOutcome.Succeeded(checked.output, flags, response, latency)
+    }
+
+    private companion object {
+        const val DEADLINE_BASIS = "deadlineBasis"
+        const val EVENT_END = "eventEnd"
+    }
+
+    private fun since(started: Instant) =
+        Duration
+            .between(started, clock.instant())
+            .toMillis()
+            .coerceIn(0, Int.MAX_VALUE.toLong())
+            .toInt()
+}

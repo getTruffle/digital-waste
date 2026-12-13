@@ -101,6 +101,11 @@ app:
   analysis:
     profile:
       enabled: true
+    worker:
+      enabled: true
+    model:
+      provider: stub
+    prompt-version: v2
   ingestion:
     enabled: true
     sources:

@@ -1,0 +1,293 @@
+package app.gettruffle.domain.analysis.service
+
+import app.gettruffle.domain.analysis.client.LanguageModelException
+import app.gettruffle.domain.analysis.client.StubLanguageModel
+import app.gettruffle.domain.analysis.config.AnalysisProperties
+import app.gettruffle.domain.analysis.dto.AnalysisRun
+import app.gettruffle.domain.announcement.service.AnnouncementOriginals
+import app.gettruffle.global.mail.AdminMail
+import app.gettruffle.support.ANALYSIS_BODY
+import app.gettruffle.support.FakeLanguageModel
+import app.gettruffle.support.IntegrationTest
+import app.gettruffle.support.fixture
+import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.core.io.ClassPathResource
+import java.sql.Timestamp
+import java.time.Duration
+import java.time.LocalDate
+import java.util.UUID
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+
+class AnalysisWorkerTest : IntegrationTest() {
+    @Autowired
+    private lateinit var worker: AnalysisWorker
+
+    @Autowired
+    private lateinit var queue: AnalysisQueue
+
+    @Autowired
+    private lateinit var usage: AnalysisUsageLedger
+
+    @Autowired
+    private lateinit var originals: AnnouncementOriginals
+
+    @Autowired
+    private lateinit var call: AnalysisCall
+
+    @Autowired
+    private lateinit var properties: AnalysisProperties
+
+    @Autowired
+    private lateinit var adminMail: AdminMail
+
+    @Test
+    fun `공고를 분석해 요약·조건·모델·토큰을 저장하고 같은 내용은 다시 분석하지 않는다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+
+        assertEquals(AnalysisRun(1, 1, 1, 0, 0, false), worker.runOnce())
+        assertEquals(AnalysisRun(0, 0, 0, 0, 0, false), worker.runOnce())
+
+        val row = analysis(id)
+        assertEquals("SUCCEEDED", row["status"])
+        assertEquals("v2", row["prompt_version"])
+        assertEquals(FakeLanguageModel.MODEL, row["model"])
+        assertEquals(1200, row["input_tokens"])
+        assertEquals(300, row["output_tokens"])
+        assertEquals(1, row["attempts"])
+        assertTrue("\"target\": \"공고일 기준 만 39세 이하 예비창업자\"" in row["summary"].toString())
+        assertTrue("\"applicantType\": \"individual\"" in row["summary"].toString())
+        assertTrue("\"schemaVersion\": 2" in row["summary"].toString())
+        assertTrue("\"maxAge\": 39" in row["conditions"].toString())
+        assertTrue("\"provenance\": \"llm\"" in row["conditions"].toString())
+        assertTrue("\"evidenceFailures\": []" in row["flags"].toString())
+        assertEquals(1, fakeModel.requests().size)
+        assertEquals(1, usage.today()?.calls)
+        assertEquals(1500, usage.today()?.let { it.inputTokens + it.outputTokens })
+    }
+
+    @Test
+    fun `모델에 보내는 입력은 공고 공개 필드로 만든 글과 활성 프롬프트뿐이다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+
+        worker.runOnce()
+
+        val request = fakeModel.requests().single()
+        val expected = AnalysisInputs.build(originals.find(listOf(id)).single(), properties.maxInputChars, json).text
+        assertEquals(expected, request.input)
+        assertEquals(ClassPathResource("prompts/analysis/v2.md").getContentAsString(Charsets.UTF_8), request.system)
+        assertEquals(
+            ClassPathResource("prompts/analysis/v2.schema.json").getContentAsString(Charsets.UTF_8),
+            request.outputSchema,
+        )
+    }
+
+    @Test
+    fun `원문에 없는 근거는 모호함으로 바꾸고 flags에 남긴다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+        fakeModel.responder = { FakeLanguageModel.respond(fixture("llm/invented-evidence.json")) }
+
+        worker.runOnce()
+
+        val row = analysis(id)
+        assertEquals("SUCCEEDED", row["status"])
+        assertTrue("\"evidenceFailures\": [\"age\", \"region\", \"others[0]\"]" in row["flags"].toString())
+        assertTrue("\"maxAge\": 45" !in row["conditions"].toString())
+    }
+
+    @Test
+    fun `깨진 출력은 두 배씩 늦춰 다시 시도하고 세 번째 실패에서 FAILED로 둔다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+        fakeModel.responder = { FakeLanguageModel.respond(fixture("llm/broken.json")) }
+
+        assertEquals(AnalysisRun(1, 1, 0, 1, 0, false), worker.runOnce())
+        assertEquals("PENDING", analysis(id)["status"])
+        assertEquals(0, worker.runOnce().claimed)
+
+        clock.advance(Duration.ofMinutes(1))
+        assertEquals(1, worker.runOnce().retried)
+        clock.advance(Duration.ofMinutes(1))
+        assertEquals(0, worker.runOnce().claimed)
+        clock.advance(Duration.ofMinutes(1))
+        assertEquals(1, worker.runOnce().failed)
+
+        val row = analysis(id)
+        assertEquals("FAILED", row["status"])
+        assertEquals("INVALID_OUTPUT", row["failure_reason"])
+        assertEquals("json", row["last_error"])
+        assertEquals(3, row["attempts"])
+        assertEquals(3, usage.today()?.calls)
+        clock.advance(Duration.ofHours(1))
+        assertEquals(0, worker.runOnce().claimed)
+    }
+
+    @Test
+    fun `모델 호출이 실패하면 예외 종류만 남기고 다시 시도한다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+        fakeModel.responder = { throw LanguageModelException("upstream 529") }
+
+        worker.runOnce()
+
+        val row = analysis(id)
+        assertEquals("PENDING", row["status"])
+        assertEquals("MODEL_ERROR", row["failure_reason"])
+        assertEquals("LanguageModelException", row["last_error"])
+        assertNull(row["model"])
+    }
+
+    @Test
+    fun `lease가 지난 실행은 다시 점유하고 마지막 시도였으면 FAILED로 끝낸다`() {
+        val resumed = createAnnouncement(bodyText = ANALYSIS_BODY)
+        val exhausted = createAnnouncement(bodyText = ANALYSIS_BODY)
+        queue.enqueue("v2")
+        markRunning(resumed, attempts = 1)
+        markRunning(exhausted, attempts = properties.maxAttempts)
+
+        val run = worker.runOnce()
+
+        assertEquals(1, run.succeeded)
+        assertEquals("SUCCEEDED", analysis(resumed)["status"])
+        assertEquals(2, analysis(resumed)["attempts"])
+        assertEquals("FAILED", analysis(exhausted)["status"])
+        assertEquals("LEASE_EXPIRED", analysis(exhausted)["failure_reason"])
+    }
+
+    @Test
+    fun `내용이 바뀌거나 프롬프트 버전이 오르면 새 행을 분석하고 이전 결과는 남긴다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+        worker.runOnce()
+
+        jdbc.update("update announcement set content_hash = ? where id = ?", "1".repeat(64), id)
+        assertEquals(AnalysisRun(1, 1, 1, 0, 0, false), worker.runOnce())
+
+        val raised = workerWith(properties.copy(promptVersion = "v99"))
+        assertEquals(AnalysisRun(1, 1, 1, 0, 0, false), raised.runOnce())
+
+        val rows =
+            jdbc.queryForList(
+                "select content_hash, prompt_version, status from announcement_analysis where announcement_id = ?",
+                id,
+            )
+        assertEquals(3, rows.size)
+        assertTrue(rows.all { it["status"] == "SUCCEEDED" })
+        assertEquals(setOf("v2", "v99"), rows.map { it["prompt_version"] }.toSet())
+    }
+
+    @Test
+    fun `마감된 공고는 분석하지 않고 마감이 가까운 공고부터 분석한다`() {
+        createAnnouncement(applyEndDate = TODAY.minusDays(1), bodyText = ANALYSIS_BODY)
+        val later = createAnnouncement(applyEndDate = TODAY.plusDays(30), bodyText = ANALYSIS_BODY)
+        val sooner = createAnnouncement(applyEndDate = TODAY.plusDays(3), bodyText = ANALYSIS_BODY)
+        val rolling = createAnnouncement(applyEndDate = null, rolling = true, bodyText = ANALYSIS_BODY)
+        val oneAtATime = workerWith(properties.copy(concurrency = 1))
+
+        assertEquals(3, oneAtATime.runOnce().enqueued)
+        assertEquals("SUCCEEDED", analysis(sooner)["status"])
+        assertEquals("PENDING", analysis(later)["status"])
+        oneAtATime.runOnce()
+        assertEquals("SUCCEEDED", analysis(later)["status"])
+        assertEquals("PENDING", analysis(rolling)["status"])
+        assertEquals(3, count("select count(*) from announcement_analysis"))
+    }
+
+    @Test
+    fun `하루 호출 상한에 닿으면 멈추고 관리자에게 하루 한 번 알린 뒤 다음 날 이어 간다`() {
+        val first = createAnnouncement(applyEndDate = TODAY.plusDays(3), bodyText = ANALYSIS_BODY)
+        val second = createAnnouncement(applyEndDate = TODAY.plusDays(5), bodyText = ANALYSIS_BODY)
+        val capped = workerWith(properties.copy(dailyCalls = 1))
+
+        assertEquals(1, capped.runOnce().succeeded)
+        assertTrue(capped.runOnce().limited)
+        assertTrue(capped.runOnce().limited)
+
+        val alert = mailer.sentTo("ops@gettruffle.app").single()
+        assertEquals("[Truffle 운영] 분석 일일 상한 도달", alert.subject)
+        assertTrue("호출: 1 / 1" in alert.text)
+        assertEquals("SUCCEEDED", analysis(first)["status"])
+        assertEquals("PENDING", analysis(second)["status"])
+
+        clock.advance(Duration.ofDays(1))
+        assertEquals(1, capped.runOnce().succeeded)
+        assertEquals("SUCCEEDED", analysis(second)["status"])
+    }
+
+    @Test
+    fun `실제 제공자로 바뀌면 스텁 결과를 다시 대기열에 넣어 분석한다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+        val stubbed =
+            workerWith(properties.copy(model = AnalysisProperties.Model(provider = StubLanguageModel.PROVIDER)))
+        fakeModel.responder = { StubLanguageModel().complete(it) }
+        stubbed.runOnce()
+        assertEquals(StubLanguageModel.MODEL, analysis(id)["model"])
+        stubbed.runOnce()
+        assertEquals(1, fakeModel.requests().size)
+        // The stub costs nothing, so it is not counted against the day's budget.
+        assertNull(usage.today())
+
+        fakeModel.reset()
+        val run = worker.runOnce()
+
+        assertEquals(1, run.succeeded)
+        assertEquals(FakeLanguageModel.MODEL, analysis(id)["model"])
+        assertEquals(1, count("select count(*) from announcement_analysis"))
+    }
+
+    @Test
+    fun `프롬프트 버전이 바뀌면 이전 버전의 스텁 결과는 지운다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+        fakeModel.responder = { StubLanguageModel().complete(it) }
+        workerWith(properties.copy(model = AnalysisProperties.Model(provider = StubLanguageModel.PROVIDER))).runOnce()
+        fakeModel.reset()
+
+        workerWith(properties.copy(promptVersion = "v99")).runOnce()
+
+        val rows =
+            jdbc.queryForList(
+                "select prompt_version, model from announcement_analysis where announcement_id = ?",
+                id,
+            )
+        assertEquals(listOf(mapOf("prompt_version" to "v99", "model" to FakeLanguageModel.MODEL)), rows)
+    }
+
+    private fun workerWith(changed: AnalysisProperties) =
+        AnalysisWorker(
+            queue,
+            usage,
+            originals,
+            call,
+            changed,
+            adminMail,
+            clock,
+        )
+
+    private fun markRunning(
+        announcementId: UUID,
+        attempts: Int,
+    ) {
+        jdbc.update(
+            "update announcement_analysis set status = 'RUNNING', attempts = ?, lease_until = ? where announcement_id = ?",
+            attempts,
+            Timestamp.from(clock.instant().minusSeconds(1)),
+            announcementId,
+        )
+    }
+
+    private fun analysis(announcementId: UUID): Map<String, Any?> =
+        jdbc.queryForMap(
+            """
+            select status, prompt_version, model, input_tokens, output_tokens, attempts, failure_reason, last_error,
+                   summary::text as summary, conditions::text as conditions, flags::text as flags
+            from announcement_analysis where announcement_id = ? order by created_at desc, id desc limit 1
+            """.trimIndent(),
+            announcementId,
+        )
+
+    private fun count(sql: String) = checkNotNull(jdbc.queryForObject(sql, Int::class.java))
+
+    private companion object {
+        // DEFAULT_NOW is 2026-12-14T00:00Z, which is the 14th in Seoul.
+        val TODAY: LocalDate = LocalDate.parse("2026-12-14")
+    }
+}

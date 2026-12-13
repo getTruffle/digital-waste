@@ -7,7 +7,6 @@ import app.gettruffle.domain.announcement.dto.ProfileBatch
 import app.gettruffle.domain.announcement.dto.ProfileCursor
 import app.gettruffle.domain.announcement.dto.ProfileDraft
 import app.gettruffle.domain.announcement.dto.ProfileInput
-import app.gettruffle.domain.announcement.entity.Announcement
 import app.gettruffle.domain.announcement.entity.AnnouncementProfile
 import app.gettruffle.domain.announcement.repository.AnnouncementProfileRepository
 import app.gettruffle.domain.announcement.repository.AnnouncementRepository
@@ -110,21 +109,6 @@ class AnnouncementProfiles(
             periodType = periodType,
             linkKind = linkKind,
             loan = loan,
-        )
-
-    private fun Announcement.toProfileInput() =
-        ProfileInput(
-            id = id,
-            source = source,
-            title = title,
-            organization = organization,
-            category = category,
-            applyStartDate = applyStartDate,
-            applyEndDate = applyEndDate,
-            rolling = rolling,
-            bodyText = bodyText,
-            sourceHints = sourceHints,
-            contentHash = contentHash,
         )
 
     private companion object {

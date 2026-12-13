@@ -129,7 +129,7 @@ data class ProfileBacklog(
     val sampleIds: List<UUID>,
 )
 
-// The original fields analysis reads to build a profile.
+// The original public fields analysis reads to build a profile or an LLM analysis.
 data class ProfileInput(
     val id: UUID,
     val source: Source,

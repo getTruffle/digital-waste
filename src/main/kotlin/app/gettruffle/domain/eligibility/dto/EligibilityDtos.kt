@@ -43,7 +43,15 @@ enum class Region(
     @JsonValue
     fun json(): String = name.lowercase()
 
+    // Whether the text names this province. The bare city name is skipped when the word for "city" follows it:
+    // Gyeonggi has a city by that name too.
+    fun mentionedIn(text: String): Boolean =
+        names.any { name ->
+            if (name == AMBIGUOUS_CITY) Regex("$name(?!시)").containsMatchIn(text) else name in text
+        }
+
     companion object {
+        private const val AMBIGUOUS_CITY = "광주"
         const val NATIONWIDE = "전국"
 
         // Longest names first so the merged province name wins over the old short one it starts with.

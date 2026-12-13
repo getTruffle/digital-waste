@@ -24,6 +24,7 @@ import java.util.UUID
     MutableClockConfiguration::class,
     FakeMailConfiguration::class,
     FakeIngestionConfiguration::class,
+    FakeAnalysisConfiguration::class,
 )
 abstract class IntegrationTest {
     @Autowired
@@ -45,6 +46,9 @@ abstract class IntegrationTest {
     protected lateinit var fakeSource: FakeAnnouncementSource
 
     @Autowired
+    protected lateinit var fakeModel: FakeLanguageModel
+
+    @Autowired
     private lateinit var authRateLimiter: AuthRateLimiter
 
     @BeforeEach
@@ -60,6 +64,7 @@ abstract class IntegrationTest {
         if (tables.isNotEmpty()) jdbc.execute("truncate table ${tables.joinToString()} cascade")
         mailer.clear()
         fakeSource.reset()
+        fakeModel.reset()
         authRateLimiter.reset()
         clock.set(DEFAULT_NOW)
     }
@@ -71,6 +76,7 @@ abstract class IntegrationTest {
         applyEndDate: LocalDate? = LocalDate.parse("2026-12-31"),
         rolling: Boolean = false,
         firstSeenAt: Instant = DEFAULT_NOW,
+        bodyText: String = "공고 본문",
     ): UUID {
         val id = UUID.randomUUID()
         jdbc.update(
@@ -80,7 +86,7 @@ abstract class IntegrationTest {
                 original_url, body_text, source_hints, raw_payload, content_hash, first_seen_at, last_seen_at,
                 created_at, updated_at
             )
-            values (?, 'K_STARTUP', ?, ?, '창업진흥원', '사업화', ?, ?, ?, ?, '공고 본문', '{"schemaVersion":1}'::jsonb,
+            values (?, 'K_STARTUP', ?, ?, '창업진흥원', '사업화', ?, ?, ?, ?, ?, '{"schemaVersion":1}'::jsonb,
                 '{}'::jsonb, ?, ?, ?, ?, ?)
             """.trimIndent(),
             id,
@@ -90,6 +96,7 @@ abstract class IntegrationTest {
             applyEndDate,
             rolling,
             "https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?schM=view&pbancSn=$externalId",
+            bodyText,
             "0".repeat(64),
             firstSeenAt.atOffset(ZoneOffset.UTC),
             firstSeenAt.atOffset(ZoneOffset.UTC),

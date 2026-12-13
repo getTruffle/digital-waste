@@ -1,0 +1,67 @@
+package app.gettruffle.domain.analysis.dto
+
+import app.gettruffle.domain.announcement.dto.ApplicantType
+import app.gettruffle.domain.eligibility.dto.ExtractedConditions
+import com.fasterxml.jackson.annotation.JsonValue
+import java.time.LocalDate
+
+enum class AnalysisStatus {
+    PENDING,
+    RUNNING,
+    SUCCEEDED,
+    FAILED,
+    ;
+
+    @JsonValue
+    fun json(): String = name.lowercase()
+}
+
+enum class AnalysisFailureReason {
+    MODEL_ERROR,
+    INVALID_OUTPUT,
+    LEASE_EXPIRED,
+    ;
+
+    @JsonValue
+    fun json(): String = name.lowercase()
+}
+
+// Facts the summary lines are rendered from; null when the announcement does not state them.
+data class AnalysisSummary(
+    val target: String?,
+    val benefit: String?,
+    val deadline: LocalDate?,
+    val documents: List<String>,
+)
+
+// What kind of announcement it is: whether applying means new borrowing (null when unclear) and who files it.
+data class AnalysisAttributes(
+    val newLoan: Boolean?,
+    val newLoanEvidence: String?,
+    val applicantType: ApplicantType,
+) {
+    companion object {
+        val UNKNOWN = AnalysisAttributes(newLoan = null, newLoanEvidence = null, applicantType = ApplicantType.UNKNOWN)
+    }
+}
+
+data class AnalysisOutput(
+    val summary: AnalysisSummary,
+    val attributes: AnalysisAttributes,
+    val conditions: ExtractedConditions,
+)
+
+data class AnalysisFlags(
+    val truncated: Boolean = false,
+    val evidenceFailures: List<String> = emptyList(),
+    val deadlineMismatch: Boolean = false,
+)
+
+data class AnalysisRun(
+    val enqueued: Int,
+    val claimed: Int,
+    val succeeded: Int,
+    val retried: Int,
+    val failed: Int,
+    val limited: Boolean,
+)

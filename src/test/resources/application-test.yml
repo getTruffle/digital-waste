@@ -8,6 +8,10 @@ app:
   analysis:
     profile:
       enabled: false
+    worker:
+      enabled: false
+    model:
+      provider: fake
   ingestion:
     enabled: false
     retry-delay: 1ms
