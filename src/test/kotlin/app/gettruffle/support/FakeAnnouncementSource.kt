@@ -14,6 +14,8 @@ import app.gettruffle.domain.ingestion.client.KStartupResponse
 import app.gettruffle.domain.ingestion.client.ScholarshipDataset
 import app.gettruffle.domain.ingestion.client.ScholarshipNormalizer
 import app.gettruffle.domain.ingestion.client.ScholarshipResponse
+import app.gettruffle.domain.ingestion.client.SocialEnterpriseNormalizer
+import app.gettruffle.domain.ingestion.client.SocialEnterpriseResponse
 import app.gettruffle.domain.ingestion.client.SourceBatch
 import app.gettruffle.domain.ingestion.client.SourceFetchException
 import org.springframework.boot.test.context.TestConfiguration
@@ -131,6 +133,22 @@ fun bizinfoEventBatch(
         runCatching { BizinfoEventNormalizer.normalize(node, TEST_JSON) }
             .onSuccess { drafts += it }
             .onFailure { rejected += node.path("eventInfoId").asString("?") }
+    }
+    return SourceBatch(drafts, rejected, apiCalls)
+}
+
+// Same for a stored social enterprise page.
+fun socialEnterpriseBatch(
+    path: String,
+    apiCalls: Int = 1,
+): SourceBatch {
+    val page = SocialEnterpriseResponse.parse(TEST_JSON, 200, fixture(path))
+    val drafts = mutableListOf<AnnouncementDraft>()
+    val rejected = mutableListOf<String>()
+    page.items.forEach { node ->
+        runCatching { SocialEnterpriseNormalizer.normalize(node, TEST_JSON) }
+            .onSuccess { drafts += it }
+            .onFailure { rejected += node.path("pbancKey").asString("?") }
     }
     return SourceBatch(drafts, rejected, apiCalls)
 }

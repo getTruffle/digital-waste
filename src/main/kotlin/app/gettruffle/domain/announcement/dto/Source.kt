@@ -46,6 +46,19 @@ enum class Source(
         officialHosts = setOf("www.bizinfo.go.kr"),
         urlRule = { "https://www.bizinfo.go.kr/web/lay1/bbs/S1T122C127/AX/210/view.do?eventInfoId=${encode(it)}" },
     ),
+
+    // The detail page is built from the key ("2026-U-202600092": year, kind, number); the feed's own application link
+    // points at many unverified hosts. The site disallows crawling, so it is only linked, never fetched.
+    SOCIAL_ENTERPRISE(
+        sourceName = "한국사회적기업진흥원 통합사업신청",
+        licenseNotice = "공공데이터포털 Open API (이용허락범위 제한 없음)",
+        officialHosts = setOf("www.seis.or.kr"),
+        urlRule = { key ->
+            val (kind, number) = key.split("-").let { it.getOrElse(1) { "" } to it.getOrElse(2) { "" } }
+            val kindParam = if (kind == "G" || kind.isBlank()) "" else "pbancGbCd=${encode(kind)}&"
+            "https://www.seis.or.kr/subPage.do?menuId=30400&tabId=view&${kindParam}itgrdAplyPbancSn=${encode(number)}"
+        },
+    ),
     GOV24(
         sourceName = "행정안전부 대한민국 공공서비스(혜택) 정보",
         licenseNotice = "공공데이터포털 Open API (이용허락범위 제한 없음)",

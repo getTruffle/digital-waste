@@ -19,3 +19,5 @@ app:
         enabled: false
       bizinfo-event:
         enabled: false
+      social-enterprise:
+        enabled: false

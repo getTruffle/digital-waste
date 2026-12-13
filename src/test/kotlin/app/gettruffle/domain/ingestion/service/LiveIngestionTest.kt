@@ -48,6 +48,7 @@ class LiveIngestionTest : IntegrationTest() {
                         scholarship = sources.scholarship.copy(enabled = true, apiKey = key),
                         gov24 = sources.gov24.copy(enabled = true, apiKey = key),
                         bizinfoEvent = sources.bizinfoEvent.copy(enabled = true, apiKey = key),
+                        socialEnterprise = sources.socialEnterprise.copy(enabled = true, apiKey = key),
                     ),
             )
         val clients = IngestionClients(live)
@@ -59,6 +60,7 @@ class LiveIngestionTest : IntegrationTest() {
                     clients.scholarshipSource(mapper),
                     clients.gov24Source(mapper),
                     clients.bizinfoEventSource(mapper),
+                    clients.socialEnterpriseSource(mapper),
                 ),
                 runs,
                 upserts,
@@ -103,8 +105,8 @@ class LiveIngestionTest : IntegrationTest() {
             distinct,
             duplicates,
         )
-        assertEquals(List(10) { "SUCCEEDED" }, results.map { it["status"] })
+        assertEquals(List(12) { "SUCCEEDED" }, results.map { it["status"] })
         assertEquals(total, distinct)
-        assertEquals(listOf(0, 0, 0, 0, 0), results.drop(5).map { it["created"] })
+        assertEquals(List(6) { 0 }, results.drop(6).map { it["created"] })
     }
 }
