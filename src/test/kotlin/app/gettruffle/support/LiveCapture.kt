@@ -1,5 +1,6 @@
 package app.gettruffle.support
 
+import app.gettruffle.domain.ingestion.service.Contacts
 import org.slf4j.LoggerFactory
 import org.springframework.web.client.RestClient
 import java.nio.charset.StandardCharsets.UTF_8
@@ -47,7 +48,7 @@ class LiveCapture(
         private val EMAIL_LOCAL_PART = Regex("""[A-Za-z0-9._%+-]+@(?=[A-Za-z0-9.-]+\.[A-Za-z]{2,})""")
 
         // Bounded on both sides so digits inside URLs and ids are left alone.
-        private val MOBILE_NUMBER = Regex("""(?<![\dA-Za-z])(?:\+82[- .]?|0)1[016789][- .]?\d{3,4}[- .]?\d{4}(?!\d)""")
+        private val MOBILE_NUMBER = Contacts.MOBILE
 
         fun mask(body: String): String =
             MOBILE_NUMBER.replace(EMAIL_LOCAL_PART.replace(body, "masked@"), "010-0000-0000")

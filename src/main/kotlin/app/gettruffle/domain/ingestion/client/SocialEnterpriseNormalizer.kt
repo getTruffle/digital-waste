@@ -11,10 +11,14 @@ import tools.jackson.databind.node.ObjectNode
 
 object SocialEnterpriseNormalizer {
     private const val HINTS_SCHEMA_VERSION = 1
-    private const val CONTENT = "content"
 
-    // The contact line often holds an officer's mobile number; it is unused and never stored.
-    private val DROPPED_FIELDS = listOf("pbancTel")
+    // Year, kind and number; the original link is built from it, so anything else is rejected.
+    private val KEY = Regex("""\d{4}-[PUG]-\d+""")
+
+    // The contact line often holds an officer's mobile number and the team name narrows it down. The HTML body can
+    // hide contacts in links (mail-tracking URLs, entities), and its plain text is already in the body, so the raw
+    // copy is dropped too.
+    private val DROPPED_FIELDS = listOf("pbancTel", "jrsdInstNm", "content")
 
     // Throws IllegalArgumentException when the item cannot become a valid announcement; the run counts it as failed.
     fun normalize(
@@ -23,7 +27,7 @@ object SocialEnterpriseNormalizer {
     ): AnnouncementDraft {
         val item = json.treeToValue(node, SocialEnterpriseItem::class.java)
         val externalId = item.pbancKey?.trim().orEmpty()
-        require(externalId.isNotEmpty()) { "pbancKey is missing" }
+        require(KEY.matches(externalId)) { "pbancKey is not year-kind-number" }
         return AnnouncementDraft(
             source = Source.SOCIAL_ENTERPRISE,
             externalId = externalId,
@@ -78,11 +82,6 @@ object SocialEnterpriseNormalizer {
 
     private fun payload(node: JsonNode): String {
         val item = requireNotNull(node as? ObjectNode) { "item is not an object" }
-        return item
-            .deepCopy()
-            .apply {
-                DROPPED_FIELDS.forEach { remove(it) }
-                path(CONTENT).takeIf { it.isString }?.let { put(CONTENT, Contacts.redact(it.asString())) }
-            }.toString()
+        return item.deepCopy().apply { DROPPED_FIELDS.forEach { remove(it) } }.toString()
     }
 }

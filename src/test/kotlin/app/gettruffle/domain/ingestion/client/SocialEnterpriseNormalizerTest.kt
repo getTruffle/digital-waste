@@ -2,6 +2,7 @@ package app.gettruffle.domain.ingestion.client
 
 import app.gettruffle.domain.announcement.dto.AnnouncementDraft
 import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.ingestion.service.Contacts
 import app.gettruffle.support.TEST_JSON
 import app.gettruffle.support.fixture
 import app.gettruffle.support.socialEnterpriseBatch
@@ -72,23 +73,28 @@ class SocialEnterpriseNormalizerTest {
 
     @Test
     fun `공고 키가 없거나 날짜가 깨지면 정규화하지 않는다`() {
-        assertFailsWith<IllegalArgumentException> { normalize(VILLAGE_EDUCATION) { put("pbancKey", " ") } }
+        listOf(" ", "abc", "2026-P", "2026-X-1", "26-P-1").forEach { key ->
+            assertFailsWith<IllegalArgumentException>(key) { normalize(VILLAGE_EDUCATION) { put("pbancKey", key) } }
+        }
         assertFailsWith<IllegalArgumentException> { normalize(VILLAGE_EDUCATION) { put("pbancEndYmd", "2026-02-30") } }
         assertFailsWith<IllegalArgumentException> { normalize(VILLAGE_EDUCATION) { put("pbancBgngYmd", "2026-12-31") } }
     }
 
     @Test
-    fun `담당 연락처는 저장하지 않고 본문 속 이메일·휴대전화는 자리표시로 바꾼다`() {
+    fun `담당 연락처·부서와 HTML 본문은 저장하지 않고 본문 속 연락처는 자리표시로 바꾼다`() {
+        // A mail-tracking link whose query carries "EMAIL_ID=hong@example.com" in base64, and an entity-encoded address.
+        val tracking = "https://trk.example/CheckNew.html?q=RU1BSUxfSUQ9aG9uZ0BleGFtcGxlLmNvbQ=="
         val draft =
             normalize(VILLAGE_EDUCATION) {
                 put("pbancTel", "010-1234-5678")
-                put("content", "<p>문의: hong@seoulsehub.kr / 010-9876-5432</p>")
+                put("jrsdInstNm", "성장지원팀")
+                put("content", "<p>문의: hong&#64;example.com / 010. 9876. 5432 <a href=\"$tracking\">신청</a></p>")
             }
 
-        assertTrue(draft.bodyText.endsWith("[공고 내용]\n문의: [이메일] / [휴대전화]"))
+        assertTrue(draft.bodyText.endsWith("[공고 내용]\n문의: [이메일] / [휴대전화] 신청"))
         val payload = TEST_JSON.readTree(draft.rawPayload)
-        assertFalse(payload.has("pbancTel"))
-        assertFalse(draft.rawPayload.contains("hong@seoulsehub.kr") || draft.rawPayload.contains("010-9876-5432"))
+        listOf("pbancTel", "jrsdInstNm", "content").forEach { assertFalse(payload.has(it), it) }
+        assertFalse(draft.rawPayload.contains("RU1BSUxf") || draft.rawPayload.contains("hong"))
         assertTrue(payload.has("aplyUrlAddr"))
     }
 
@@ -97,7 +103,7 @@ class SocialEnterpriseNormalizerTest {
     fun `저장한 응답의 이메일·휴대전화 번호는 가려져 있다`() {
         val text = fixture("social-enterprise/announcements-page1.json")
         val email = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
-        val mobile = Regex("""(?<![0-9A-Za-z_])01[016789]([-. ]?)[0-9]{3,4}\1[0-9]{4}(?![0-9])""")
+        val mobile = Contacts.MOBILE
 
         assertTrue(email.findAll(text).all { it.value.startsWith("masked@") })
         assertTrue(mobile.findAll(text).all { it.value == "010-0000-0000" })

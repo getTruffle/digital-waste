@@ -2,6 +2,7 @@ package app.gettruffle.domain.ingestion.client
 
 import app.gettruffle.domain.announcement.dto.AnnouncementDraft
 import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.ingestion.service.Contacts
 import app.gettruffle.support.TEST_JSON
 import app.gettruffle.support.fixture
 import org.junit.jupiter.api.Test
@@ -132,7 +133,7 @@ class Gov24NormalizerTest {
     @Test
     fun `저장한 응답의 이메일·휴대전화 번호는 가려져 있다`() {
         val email = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
-        val mobile = Regex("""(?<![0-9A-Za-z_])01[016789]([-. ]?)[0-9]{3,4}\1[0-9]{4}(?![0-9])""")
+        val mobile = Contacts.MOBILE
 
         FIXTURES.forEach { path ->
             val text = fixture(path)
