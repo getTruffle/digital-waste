@@ -106,10 +106,14 @@ class ClaudeLanguageModelTest {
     }
 
     @Test
-    fun `잘린 답은 실패로 돌려 다시 시도하게 한다`() {
+    fun `잘린 답은 끝나지 않았다고 표시하고 토큰은 그대로 돌려준다`() {
         body = body.replace("\"end_turn\"", "\"max_tokens\"")
 
-        assertFailsWith<LanguageModelException> { model.complete(request()) }
+        val response = model.complete(request())
+
+        assertFalse(response.finished)
+        assertEquals("max_tokens", response.stopReason)
+        assertTrue(response.outputTokens > 0)
     }
 
     @Test

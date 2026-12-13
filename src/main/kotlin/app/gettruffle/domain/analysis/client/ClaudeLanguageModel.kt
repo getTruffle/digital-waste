@@ -41,9 +41,9 @@ class ClaudeLanguageModel(
             } catch (failure: AnthropicException) {
                 throw LanguageModelException("Claude call failed: ${failure.javaClass.simpleName}", failure)
             }
-        // A cut-off or refused answer may not match the schema; it is retried like any other failed call.
+        // A cut-off or refused answer may not match the schema. It comes back unfinished rather than as an exception,
+        // so the call that was billed is still counted before it is retried.
         val stop = message.stopReason().orElse(null)
-        if (stop != StopReason.END_TURN) throw LanguageModelException("Claude stopped with $stop")
         val usage = message.usage()
         val cached = usage.cacheCreationInputTokens().orElse(0) + usage.cacheReadInputTokens().orElse(0)
         return ModelResponse(
@@ -57,6 +57,8 @@ class ClaudeLanguageModel(
             // Cached prompt tokens are input too, so the daily token cap sees the whole request.
             inputTokens = (usage.inputTokens() + cached).toInt(),
             outputTokens = usage.outputTokens().toInt(),
+            finished = stop == StopReason.END_TURN,
+            stopReason = stop?.toString(),
         )
     }
 

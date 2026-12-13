@@ -62,6 +62,14 @@ class AnalysisCall(
                 )
             }
         val latency = since(started)
+        if (!response.finished) {
+            return CallOutcome.Failed(
+                AnalysisFailureReason.INVALID_OUTPUT,
+                "answer stopped early: ${response.stopReason}",
+                response,
+                latency,
+            )
+        }
         val output =
             try {
                 AnalysisOutputs.parse(response.text, json, prompt.schemaVersion)

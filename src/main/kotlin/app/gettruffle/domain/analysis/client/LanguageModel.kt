@@ -12,11 +12,15 @@ data class ModelRequest(
     val maxOutputTokens: Int,
 )
 
+// finished is false when the model stopped before the end of its answer (output limit, refusal); the call is billed
+// all the same, so the tokens still reach the daily caps.
 data class ModelResponse(
     val text: String,
     val model: String,
     val inputTokens: Int,
     val outputTokens: Int,
+    val finished: Boolean = true,
+    val stopReason: String? = null,
 )
 
 // A provider call that failed (timeout, rate limit, server error); the worker retries it later.

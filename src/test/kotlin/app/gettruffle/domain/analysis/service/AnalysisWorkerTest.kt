@@ -125,6 +125,22 @@ class AnalysisWorkerTest : IntegrationTest() {
     }
 
     @Test
+    fun `끝까지 답하지 않은 응답은 다시 시도하되 쓴 토큰은 일일 상한에 센다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+        fakeModel.responder = {
+            FakeLanguageModel.respond(fixture("llm/valid.json")).copy(finished = false, stopReason = "max_tokens")
+        }
+
+        worker.runOnce()
+
+        val row = analysis(id)
+        assertEquals("PENDING", row["status"])
+        assertEquals("INVALID_OUTPUT", row["failure_reason"])
+        assertEquals(1200, usage.today()?.inputTokens)
+        assertEquals(300, usage.today()?.outputTokens)
+    }
+
+    @Test
     fun `모델 호출이 실패하면 예외 종류만 남기고 다시 시도한다`() {
         val id = createAnnouncement(bodyText = ANALYSIS_BODY)
         fakeModel.responder = { throw LanguageModelException("upstream 529") }
