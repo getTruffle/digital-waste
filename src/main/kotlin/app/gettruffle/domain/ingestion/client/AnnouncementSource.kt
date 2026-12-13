@@ -15,6 +15,10 @@ interface AnnouncementSource {
     // Days the daily schedule runs this source; slow-moving datasets are fetched weekly.
     val runOn: Set<DayOfWeek> get() = DayOfWeek.entries.toSet()
 
+    // An incremental source returns only recent changes, so an empty or small batch is normal and the volume guard
+    // does not apply; upserts never remove anything either way.
+    val incremental: Boolean get() = false
+
     fun fetch(): SourceBatch
 }
 

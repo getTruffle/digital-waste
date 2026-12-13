@@ -59,6 +59,18 @@ enum class Source(
             "https://www.seis.or.kr/subPage.do?menuId=30400&tabId=view&${kindParam}itgrdAplyPbancSn=${encode(number)}"
         },
     ),
+
+    // Always rebuilt from the announcement id in the feed's own shape: bojo.do opens whatever popShareUrl it is handed,
+    // so feed links are never passed through.
+    SUBSIDY(
+        sourceName = "기획예산처 국고보조금 공모사업",
+        licenseNotice = "공공데이터포털 Open API (이용허락범위 제한 없음)",
+        officialHosts = setOf("www.bojo.go.kr"),
+        urlRule = {
+            "https://www.bojo.go.kr/bojo.do?popShareUrl=/ia/getIA005100Popup.do?&bsnsyear=&wdrLcgvCode=" +
+                "&labSfrndCode=&manageBsnsId=&nttId=${encode(it)}&pid=POPUP&title=%EA%B3%B5%EB%AA%A8%EC%A0%95%EB%B3%B4"
+        },
+    ),
     GOV24(
         sourceName = "행정안전부 대한민국 공공서비스(혜택) 정보",
         licenseNotice = "공공데이터포털 Open API (이용허락범위 제한 없음)",

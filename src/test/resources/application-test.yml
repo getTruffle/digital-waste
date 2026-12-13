@@ -21,3 +21,5 @@ app:
         enabled: false
       social-enterprise:
         enabled: false
+      subsidy:
+        enabled: false

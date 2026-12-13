@@ -11,6 +11,7 @@ import app.gettruffle.support.draft
 import app.gettruffle.support.gov24Batch
 import app.gettruffle.support.kStartupBatch
 import app.gettruffle.support.socialEnterpriseBatch
+import app.gettruffle.support.subsidyBatch
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.DayOfWeek
@@ -156,6 +157,34 @@ class AnnouncementIngestionTest : IntegrationTest() {
         val alert = mailer.sentTo("ops@gettruffle.app").single()
         assertTrue(alert.subject.contains("이상치"))
         assertTrue(alert.text.contains("valid announcements dropped from 132 to 20"))
+    }
+
+    @Test
+    fun `증분 출처는 0건이거나 크게 줄어도 의심으로 보지 않고 반영한다`() {
+        fakeSource.incremental = true
+        fakeSource.next = SourceBatch(listOf(draft(externalId = "1"), draft(externalId = "2")), emptyList(), 1)
+        ingestion.runAll()
+        fakeSource.next = SourceBatch(emptyList(), emptyList(), 1)
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
+
+        assertEquals(listOf("SUCCEEDED", "SUCCEEDED"), runs().map { it.status })
+        assertEquals(2, count("select count(*) from announcement"))
+        assertTrue(mailer.all().isEmpty())
+    }
+
+    @Test
+    fun `국고보조금 응답도 두 번 수집해 중복이 없다`() {
+        fakeSource.source = Source.SUBSIDY
+        fakeSource.incremental = true
+        fakeSource.next = subsidyBatch("subsidy/updated-20261007.json", "subsidy/updated-20261118.json")
+
+        ingestion.runAll()
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
+
+        assertEquals(4, count("select count(*) from announcement where source = 'SUBSIDY'"))
+        assertEquals(listOf(Counts(4, 4, 0, 0, 2), Counts(4, 0, 0, 0, 2)), runs().map { it.counts })
     }
 
     @Test

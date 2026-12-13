@@ -18,6 +18,8 @@ import app.gettruffle.domain.ingestion.client.SocialEnterpriseNormalizer
 import app.gettruffle.domain.ingestion.client.SocialEnterpriseResponse
 import app.gettruffle.domain.ingestion.client.SourceBatch
 import app.gettruffle.domain.ingestion.client.SourceFetchException
+import app.gettruffle.domain.ingestion.client.SubsidyNormalizer
+import app.gettruffle.domain.ingestion.client.SubsidyResponse
 import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
@@ -54,6 +56,9 @@ class FakeAnnouncementSource : AnnouncementSource {
     override var runOn: Set<DayOfWeek> = DayOfWeek.entries.toSet()
 
     @Volatile
+    override var incremental = false
+
+    @Volatile
     var next = SourceBatch(emptyList(), emptyList(), 1)
 
     @Volatile
@@ -78,6 +83,7 @@ class FakeAnnouncementSource : AnnouncementSource {
         source = Source.K_STARTUP
         configured = true
         runOn = DayOfWeek.entries.toSet()
+        incremental = false
         next = SourceBatch(emptyList(), emptyList(), 1)
         failNext = null
         onFetch = {}
@@ -180,4 +186,11 @@ fun gov24Batch(apiCalls: Int = 3): SourceBatch {
         ).map { Gov24Response.parse(TEST_JSON, 200, fixture(it)).items }
     val batch = Gov24Normalizer.normalizeAll(services, details, conditions, TEST_JSON)
     return SourceBatch(batch.drafts, batch.rejected.map { it.serviceId }, apiCalls)
+}
+
+// Same for stored subsidy day pages, joined and scoped the way SubsidySource does.
+fun subsidyBatch(vararg paths: String): SourceBatch {
+    val rows = paths.flatMap { SubsidyResponse.parse(TEST_JSON, 200, fixture(it)).items }
+    val batch = SubsidyNormalizer.normalizeAll(rows, TEST_JSON)
+    return SourceBatch(batch.drafts, batch.rejectedIds, paths.size)
 }

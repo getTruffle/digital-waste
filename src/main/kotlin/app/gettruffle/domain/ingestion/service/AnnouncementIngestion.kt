@@ -82,11 +82,15 @@ class AnnouncementIngestion(
         try {
             val batch = source.fetch()
             val reason =
-                IngestionGuard.suspicion(
-                    batch.drafts.size,
-                    runs.lastValidCount(source.source),
-                    properties.dropThreshold,
-                )
+                if (source.incremental) {
+                    null
+                } else {
+                    IngestionGuard.suspicion(
+                        batch.drafts.size,
+                        runs.lastValidCount(source.source),
+                        properties.dropThreshold,
+                    )
+                }
             if (reason == null) {
                 apply(source.source, runId, batch, started)
             } else {
