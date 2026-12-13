@@ -2,6 +2,7 @@ package app.gettruffle.domain.ingestion.client
 
 import app.gettruffle.domain.announcement.dto.AnnouncementDraft
 import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.ingestion.service.Contacts
 import app.gettruffle.domain.ingestion.service.KoreanDates
 import app.gettruffle.domain.ingestion.service.PlainText
 import tools.jackson.databind.JsonNode
@@ -27,8 +28,8 @@ object Gov24Normalizer {
     // Contact lines are unused and may name the officer in charge; view counts would churn the payload.
     private val DROPPED_SERVICE_FIELDS = listOf("전화문의", "부서명", "조회수")
 
-    // The detail repeats the list's text, and its contact and longer application lines often carry officers' mail
-    // addresses, so only the fields the list lacks are kept.
+    // The detail repeats the list's text and its contact and longer application lines are mostly officers' contacts,
+    // so only the fields the list lacks are kept. Free text elsewhere can still hold contacts and is redacted.
     private val KEPT_DETAIL_FIELDS =
         listOf(
             "서비스목적",
@@ -89,7 +90,7 @@ object Gov24Normalizer {
             rolling = period.rolling,
             originalUrl = originalUrl(service.detailUrl, externalId),
             bodyText = body(service, detail),
-            sourceHints = hints(service, detail, conditionsNode),
+            sourceHints = hints(service, conditionsNode),
             rawPayload = payload(serviceNode, detailNode, conditionsNode, json),
         )
     }
@@ -137,13 +138,13 @@ object Gov24Normalizer {
             "신청 방법" to service.howToApply,
             "신청 기한" to service.deadline,
             "구비 서류" to detail?.documents,
-        ).mapNotNull { (label, raw) -> PlainText.orNull(raw)?.let { "[$label]\n$it" } }
+        ).mapNotNull { (label, raw) -> PlainText.orNull(raw)?.let { "[$label]\n${Contacts.redact(it)}" } }
             .joinToString("\n\n")
 
     // Structured eligibility flags are kept verbatim (codes as the portal names them); only set flags are listed.
+    // The online application link is unverified and not a condition, so it stays in the payload only.
     private fun hints(
         service: Gov24Service,
-        detail: Gov24Detail?,
         conditions: JsonNode?,
     ): Map<String, Any?> =
         linkedMapOf(
@@ -154,7 +155,6 @@ object Gov24Normalizer {
             "소관기관유형" to service.agencyType,
             "신청기한유형" to service.deadlineType,
             "신청기한" to service.deadline,
-            "온라인신청사이트URL" to detail?.onlineApplyUrl,
             "지원조건" to conditions?.let { flags(it) },
         )
 
@@ -171,16 +171,23 @@ object Gov24Normalizer {
         json: JsonMapper,
     ): String {
         val combined = json.createObjectNode()
-        combined.set(
-            "service",
-            (service.deepCopy() as ObjectNode).apply { DROPPED_SERVICE_FIELDS.forEach { remove(it) } },
-        )
+        val kept = (service.deepCopy() as ObjectNode).apply { DROPPED_SERVICE_FIELDS.forEach { remove(it) } }
+        combined.set("service", redacted(kept))
         detail?.let { node ->
-            val kept = json.createObjectNode()
-            KEPT_DETAIL_FIELDS.filter { node.has(it) }.forEach { kept.set(it, node.get(it)) }
-            combined.set("detail", kept)
+            val keptDetail = json.createObjectNode()
+            KEPT_DETAIL_FIELDS.filter { node.has(it) }.forEach { keptDetail.set(it, node.get(it)) }
+            combined.set("detail", redacted(keptDetail))
         }
         conditions?.let { combined.set("conditions", it) }
         return combined.toString()
+    }
+
+    private fun redacted(node: ObjectNode): ObjectNode {
+        node
+            .properties()
+            .filter { (_, value) -> value.isString }
+            .map { (name, value) -> name to Contacts.redact(value.asString()) }
+            .forEach { (name, text) -> node.put(name, text) }
+        return node
     }
 }

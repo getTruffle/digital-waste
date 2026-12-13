@@ -59,7 +59,7 @@ class Gov24NormalizerTest {
         assertEquals("소상공인||법인/시설/단체", hints["사용자구분"])
         assertEquals("접수기관별상이", hints["신청기한유형"])
         assertEquals("접수기관 별 상이", hints["신청기한"])
-        assertEquals("http://www.kosmes.or.kr", hints["온라인신청사이트URL"])
+        assertFalse(hints.containsKey("온라인신청사이트URL"))
         assertEquals(
             mapOf("JA1101" to "Y", "JA1102" to "Y", "JA1202" to "Y", "JA2101" to "Y", "JA2201" to "Y"),
             hints["지원조건"],
@@ -113,6 +113,21 @@ class Gov24NormalizerTest {
         assertEquals("Y", payload.path("conditions").path("JA1101").asString())
     }
 
+    @Test
+    fun `본문과 원본에 남은 이메일·휴대전화는 자리표시로 바꾼다`() {
+        val draft =
+            normalize(YOUTH_STARTUP_FUND, detailChange = { put("구비서류", "신청서를 apply.office@korea.kr로 제출") }) {
+                put("지원내용", "문의: hong.gildong@daum.net, 010-1234-5678 (대표 1588-0000)")
+            }
+
+        assertTrue(draft.bodyText.contains("[지원 내용]\n문의: [이메일], [휴대전화] (대표 1588-0000)"))
+        assertTrue(draft.bodyText.contains("[구비 서류]\n신청서를 [이메일]로 제출"))
+        assertFalse(draft.rawPayload.contains("@daum.net") || draft.rawPayload.contains("@korea.kr"))
+        assertFalse(draft.rawPayload.contains("010-1234-5678"))
+        val payload = TEST_JSON.readTree(draft.rawPayload)
+        assertEquals("문의: [이메일], [휴대전화] (대표 1588-0000)", payload.path("service").path("지원내용").asString())
+    }
+
     // Free-text columns are stored verbatim, so a re-captured fixture must keep contacts masked.
     @Test
     fun `저장한 응답의 이메일·휴대전화 번호는 가려져 있다`() {
@@ -130,10 +145,12 @@ class Gov24NormalizerTest {
 
     private fun normalize(
         id: String,
+        detailChange: ObjectNode.() -> Unit = {},
         change: ObjectNode.() -> Unit,
     ): AnnouncementDraft {
         val service = (byId(services).getValue(id).deepCopy() as ObjectNode).apply(change)
-        return Gov24Normalizer.normalize(service, byId(details)[id], byId(conditions)[id], TEST_JSON)
+        val detail = (byId(details).getValue(id).deepCopy() as ObjectNode).apply(detailChange)
+        return Gov24Normalizer.normalize(service, detail, byId(conditions)[id], TEST_JSON)
     }
 
     private fun assertPeriod(

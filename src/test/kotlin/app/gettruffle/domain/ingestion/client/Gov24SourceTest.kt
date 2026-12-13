@@ -15,6 +15,7 @@ import org.springframework.test.web.client.match.MockRestRequestMatchers.request
 import org.springframework.test.web.client.response.MockRestResponseCreators.withServerError
 import org.springframework.test.web.client.response.MockRestResponseCreators.withStatus
 import org.springframework.web.client.RestClient
+import tools.jackson.databind.node.ObjectNode
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -35,14 +36,11 @@ class Gov24SourceTest {
                             startsWith("$BASE_URL${operation.path}?"),
                             containsString("serviceKey=a%2Bb%2Fc%3D&"),
                             containsString("returnType=JSON"),
-                            containsString("&page=1&perPage=300"),
+                            containsString("&page=1&perPage=150"),
                         ),
                     ),
-                ).andRespond(json(path))
-            server
-                .expect(
-                    requestTo(allOf(startsWith("$BASE_URL${operation.path}?"), containsString("&page=2&perPage=300"))),
-                ).andRespond(json("gov24/service-list-empty.json"))
+                ).andRespond(body(cut(path, 0, PAGE)))
+            expectPage(operation, 2, cut(path, PAGE, TOTAL))
         }
 
         val batch = source().fetch()
@@ -51,6 +49,53 @@ class Gov24SourceTest {
         assertEquals(32, batch.drafts.size)
         assertEquals(emptyList(), batch.rejectedIds)
         assertEquals(6, batch.apiCalls)
+    }
+
+    @Test
+    fun `지원조건 목록이 덜 오면 기존 공고를 덮어쓰지 않도록 실행 전체가 실패한다`() {
+        PAGES.forEach { (operation, path) ->
+            expectPage(operation, 1, cut(path, 0, PAGE))
+            expectPage(
+                operation,
+                2,
+                if (operation ==
+                    Gov24Operation.CONDITIONS
+                ) {
+                    cut(path, 0, 0)
+                } else {
+                    cut(path, PAGE, TOTAL)
+                },
+            )
+        }
+
+        val failure = assertFailsWith<SourceFetchException> { source().fetch() }
+
+        server.verify()
+        assertEquals("Gov24 CONDITIONS returned 150 of 300", failure.message)
+        assertFalse(failure.retryable)
+        assertEquals(6, failure.apiCalls)
+    }
+
+    @Test
+    fun `목록끼리 서비스ID가 맞지 않으면 실패한다`() {
+        PAGES.forEach { (operation, path) ->
+            expectPage(operation, 1, cut(path, 0, PAGE))
+            expectPage(
+                operation,
+                2,
+                if (operation ==
+                    Gov24Operation.DETAILS
+                ) {
+                    cut(path, 0, PAGE)
+                } else {
+                    cut(path, PAGE, TOTAL)
+                },
+            )
+        }
+
+        val failure = assertFailsWith<SourceFetchException> { source().fetch() }
+
+        assertEquals("Gov24 lists do not match: 150 services lack details or conditions", failure.message)
     }
 
     @Test
@@ -105,12 +150,42 @@ class Gov24SourceTest {
     private fun json(
         path: String,
         status: Int = 200,
+    ) = body(fixture(path), status)
+
+    private fun body(
+        content: String,
+        status: Int = 200,
     ) = withStatus(HttpStatus.valueOf(status))
         .contentType(MediaType.APPLICATION_JSON)
-        .body(fixture(path))
+        .body(content)
+
+    private fun expectPage(
+        operation: Gov24Operation,
+        page: Int,
+        content: String,
+    ) {
+        server
+            .expect(requestTo(allOf(startsWith("$BASE_URL${operation.path}?"), containsString("&page=$page&"))))
+            .andRespond(body(content))
+    }
+
+    // The captured first page (300 services, total 10,873) is re-cut into pages whose total matches what they hold,
+    // so a run can see a complete set.
+    private fun cut(
+        path: String,
+        from: Int,
+        to: Int,
+    ): String {
+        val root = TEST_JSON.readTree(fixture(path)) as ObjectNode
+        val items = root.path("data").toList().subList(from, to)
+        root.put("totalCount", TOTAL)
+        root.put("currentCount", items.size)
+        root.set("data", TEST_JSON.createArrayNode().addAll(items))
+        return root.toString()
+    }
 
     private fun source(): Gov24Source {
-        val settings = IngestionProperties.SourceSettings(true, BASE_URL, API_KEY, 300)
+        val settings = IngestionProperties.SourceSettings(true, BASE_URL, API_KEY, PAGE)
         val properties =
             IngestionProperties(
                 enabled = false,
@@ -125,6 +200,8 @@ class Gov24SourceTest {
 
         // Characters that break when a key is encoded twice or not at all.
         const val API_KEY = "a+b/c="
+        const val PAGE = 150
+        const val TOTAL = 300
         val PAGES =
             listOf(
                 Gov24Operation.SERVICES to "gov24/service-list-page1.json",

@@ -43,7 +43,6 @@ data class Gov24Service(
 data class Gov24Detail(
     @JsonProperty("서비스목적") val purpose: String?,
     @JsonProperty("구비서류") val documents: String?,
-    @JsonProperty("온라인신청사이트URL") val onlineApplyUrl: String?,
 )
 
 object Gov24Response {
