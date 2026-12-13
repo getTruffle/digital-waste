@@ -34,9 +34,9 @@ interface SourceProfile {
 }
 
 object SourceProfiles {
-    // Bump when any mapping changes; every stored copy is then rebuilt from the original.
-    const val VERSION = 3
-    const val NATIONWIDE = "nationwide"
+    // Bump when any mapping or the stored shape changes; every stored copy is then rebuilt from the original.
+    const val VERSION = 4
+    const val NATIONWIDE = Place.NATIONWIDE
 
     // Applying leads to new borrowing: a loan, a guarantee-backed loan or a loan with subsidised interest (local
     // interest support nearly always comes with a new loan). Student-loan interest aid, help with debt in arrears,

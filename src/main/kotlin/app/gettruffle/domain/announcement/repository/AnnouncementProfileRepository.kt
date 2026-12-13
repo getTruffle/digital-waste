@@ -17,11 +17,11 @@ interface AnnouncementProfileRepository : JpaRepository<AnnouncementProfile, UUI
         value = """
             insert into announcement_profile (
                 id, announcement_id, profile_version, content_hash, kind, applicant_type, period_type, link_kind, loan,
-                document, created_at, updated_at
+                interest_fields, regions, document, created_at, updated_at
             )
             values (
                 :id, :announcementId, :profileVersion, :contentHash, :kind, :applicantType, :periodType, :linkKind, :loan,
-                cast(:document as jsonb), :now, :now
+                string_to_array(:interestFields, ','), string_to_array(:regions, ','), cast(:document as jsonb), :now, :now
             )
             on conflict (announcement_id) do update set
                 profile_version = excluded.profile_version,
@@ -31,6 +31,8 @@ interface AnnouncementProfileRepository : JpaRepository<AnnouncementProfile, UUI
                 period_type = excluded.period_type,
                 link_kind = excluded.link_kind,
                 loan = excluded.loan,
+                interest_fields = excluded.interest_fields,
+                regions = excluded.regions,
                 document = excluded.document,
                 updated_at = excluded.updated_at
         """,
@@ -46,6 +48,8 @@ interface AnnouncementProfileRepository : JpaRepository<AnnouncementProfile, UUI
         periodType: String,
         linkKind: String,
         loan: Boolean,
+        interestFields: String,
+        regions: String,
         document: String,
         now: Instant,
     ): Int

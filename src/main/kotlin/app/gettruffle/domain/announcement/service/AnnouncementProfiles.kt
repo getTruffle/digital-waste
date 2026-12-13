@@ -42,7 +42,6 @@ class AnnouncementProfiles(
         val document =
             linkedMapOf(
                 "schemaVersion" to DOCUMENT_SCHEMA_VERSION,
-                "interestFields" to draft.interestFields,
                 "places" to draft.places,
                 "conditions" to draft.conditions,
                 "sections" to draft.sections,
@@ -57,6 +56,13 @@ class AnnouncementProfiles(
             periodType = draft.periodType.name,
             linkKind = draft.linkKind.name,
             loan = draft.loan,
+            // Vocabulary values are lowercase words, so a comma-joined list is unambiguous.
+            interestFields = draft.interestFields.joinToString(","),
+            regions =
+                draft.places
+                    .map { it.region }
+                    .distinct()
+                    .joinToString(","),
             document = json.writeValueAsString(document),
             now = clock.instant(),
         )
@@ -72,7 +78,7 @@ class AnnouncementProfiles(
         AnnouncementProfileResponse(
             kind = kind,
             applicantType = applicantType,
-            interestFields = json.convertValue(document["interestFields"] ?: emptyList<Any>(), STRINGS),
+            interestFields = interestFields,
             places = json.convertValue(document["places"] ?: emptyList<Any>(), PLACES),
             periodType = periodType,
             linkKind = linkKind,
@@ -95,8 +101,7 @@ class AnnouncementProfiles(
         )
 
     private companion object {
-        const val DOCUMENT_SCHEMA_VERSION = 1
-        val STRINGS = object : TypeReference<List<String>>() {}
+        const val DOCUMENT_SCHEMA_VERSION = 2
         val PLACES = object : TypeReference<List<Place>>() {}
     }
 }

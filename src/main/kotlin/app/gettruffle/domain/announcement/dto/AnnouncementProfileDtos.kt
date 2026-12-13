@@ -94,7 +94,11 @@ enum class SectionKey {
 data class Place(
     val region: String,
     val basis: PlaceBasis,
-)
+) {
+    companion object {
+        const val NATIONWIDE = "nationwide"
+    }
+}
 
 data class Section(
     val key: SectionKey,
@@ -129,6 +133,14 @@ data class ProfileDraft(
     val places: List<Place>,
     val conditions: Map<String, Any?>,
     val sections: List<Section>,
+)
+
+// Public list filters on the common-format copy: values within one filter are alternatives, filters combine. Interest
+// fields and the region use the eligibility vocabulary's JSON names.
+data class AnnouncementFilter(
+    val kinds: Set<AnnouncementKind> = emptySet(),
+    val interestFields: Set<String> = emptySet(),
+    val region: String? = null,
 )
 
 // Truffle's own classification only. The sectioned body text stays internal (analysis input): the original is given
