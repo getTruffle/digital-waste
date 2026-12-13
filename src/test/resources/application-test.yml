@@ -17,3 +17,5 @@ app:
         enabled: false
       gov24:
         enabled: false
+      bizinfo-event:
+        enabled: false

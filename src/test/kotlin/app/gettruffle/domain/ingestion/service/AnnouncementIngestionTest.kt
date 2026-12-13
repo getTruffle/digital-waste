@@ -6,6 +6,7 @@ import app.gettruffle.domain.ingestion.client.SourceFetchException
 import app.gettruffle.domain.ingestion.dto.IngestionStart
 import app.gettruffle.support.IntegrationTest
 import app.gettruffle.support.bizinfoBatch
+import app.gettruffle.support.bizinfoEventBatch
 import app.gettruffle.support.draft
 import app.gettruffle.support.gov24Batch
 import app.gettruffle.support.kStartupBatch
@@ -52,6 +53,19 @@ class AnnouncementIngestionTest : IntegrationTest() {
         assertEquals(1056, count("select count(*) from announcement where source = 'BIZINFO'"))
         assertEquals(1056, count("select count(distinct external_id) from announcement"))
         assertEquals(listOf(Counts(1056, 1056, 0, 0, 2), Counts(1056, 0, 0, 0, 2)), runs().map { it.counts })
+    }
+
+    @Test
+    fun `기업마당 행사정보도 두 번 수집해 중복이 없다`() {
+        fakeSource.source = Source.BIZINFO_EVENT
+        fakeSource.next = bizinfoEventBatch("bizinfo-event/events-page1.json")
+
+        ingestion.runAll()
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
+
+        assertEquals(73, count("select count(*) from announcement where source = 'BIZINFO_EVENT'"))
+        assertEquals(listOf(Counts(73, 73, 0, 0, 1), Counts(73, 0, 0, 0, 1)), runs().map { it.counts })
     }
 
     @Test

@@ -15,6 +15,9 @@ enum class ScholarshipDataset(
 ) {
     UNIVERSITY("15028252/v1", Source.SCHOLARSHIP_UNIVERSITY_PREFIX, "university"),
     HIGH_SCHOOL("15116988/v1", Source.SCHOLARSHIP_HIGH_SCHOOL_PREFIX, "high_school"),
+
+    // Study-abroad scholarships carry no recruitment dates, so they stay undated.
+    OVERSEAS("15145372/v1", Source.SCHOLARSHIP_OVERSEAS_PREFIX, "overseas"),
 }
 
 object ScholarshipNormalizer {
@@ -56,6 +59,7 @@ object ScholarshipNormalizer {
         listOf(
             "지원 내역" to item.benefit,
             "성적 기준" to item.grades,
+            "언어 기준" to item.language,
             "소득 기준" to item.income,
             "특정 자격" to item.qualification,
             "지역 거주" to item.residence,
