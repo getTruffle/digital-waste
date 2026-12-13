@@ -8,25 +8,36 @@ import java.nio.charset.StandardCharsets
 enum class Source(
     val sourceName: String,
     val licenseNotice: String,
-    private val detailUrlPrefix: String,
     private val officialHosts: Set<String>,
+    private val urlRule: (String) -> String,
 ) {
     K_STARTUP(
         sourceName = "창업진흥원 K-Startup",
         licenseNotice = "공공데이터포털 Open API (이용허락범위 제한 없음)",
-        detailUrlPrefix = "https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?schM=view&pbancSn=",
         officialHosts = setOf("www.k-startup.go.kr"),
+        urlRule = { "https://www.k-startup.go.kr/web/contents/bizpbanc-ongoing.do?schM=view&pbancSn=${encode(it)}" },
     ),
     BIZINFO(
         sourceName = "기업마당(중소벤처기업부)",
         licenseNotice = "공공데이터포털 Open API (공공누리 제3유형: 출처표시, 변경금지)",
-        detailUrlPrefix = "https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=",
         officialHosts = setOf("www.bizinfo.go.kr"),
+        urlRule = { "https://www.bizinfo.go.kr/sii/siia/selectSIIA200Detail.do?pblancId=${encode(it)}" },
+    ),
+
+    // The dataset has no per-scholarship page and institution homepages are often http or blank, so the link points
+    // at the official dataset; the homepage stays in the hints.
+    KOSAF_SCHOLARSHIP(
+        sourceName = "한국장학재단 학자금지원정보",
+        licenseNotice = "공공데이터포털 파일데이터 (이용허락범위 제한 없음)",
+        officialHosts = setOf("www.data.go.kr"),
+        urlRule = { id ->
+            val dataset = if (id.startsWith(SCHOLARSHIP_HIGH_SCHOOL_PREFIX)) "15116988" else "15028252"
+            "https://www.data.go.kr/data/$dataset/fileData.do"
+        },
     ),
     ;
 
-    fun originalUrl(externalId: String): String =
-        detailUrlPrefix + URLEncoder.encode(externalId, StandardCharsets.UTF_8)
+    fun originalUrl(externalId: String): String = urlRule(externalId)
 
     // Click tracking will redirect to stored links, so only plain https URLs on the source's own hosts are accepted.
     fun isOfficialUrl(url: String): Boolean {
@@ -39,4 +50,11 @@ enum class Source(
 
     @JsonValue
     fun json(): String = name.lowercase()
+
+    companion object {
+        const val SCHOLARSHIP_UNIVERSITY_PREFIX = "u:"
+        const val SCHOLARSHIP_HIGH_SCHOOL_PREFIX = "h:"
+
+        private fun encode(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8)
+    }
 }

@@ -9,6 +9,7 @@ import org.springframework.core.retry.RetryTemplate
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
 import tools.jackson.databind.json.JsonMapper
+import java.time.DayOfWeek
 
 class BizinfoSource(
     private val rest: RestClient,
@@ -23,6 +24,8 @@ class BizinfoSource(
     override val enabled: Boolean get() = settings.enabled
 
     override val configured: Boolean get() = settings.configured
+
+    override val runOn: Set<DayOfWeek> get() = settings.runOn
 
     // The feed only carries announcements that have not closed, so no filter is needed.
     override fun fetch(): SourceBatch {

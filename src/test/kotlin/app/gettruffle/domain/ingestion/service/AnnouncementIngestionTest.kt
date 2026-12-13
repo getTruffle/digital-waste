@@ -10,6 +10,7 @@ import app.gettruffle.support.draft
 import app.gettruffle.support.kStartupBatch
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import java.time.DayOfWeek
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
@@ -50,6 +51,32 @@ class AnnouncementIngestionTest : IntegrationTest() {
         assertEquals(1056, count("select count(*) from announcement where source = 'BIZINFO'"))
         assertEquals(1056, count("select count(distinct external_id) from announcement"))
         assertEquals(listOf(Counts(1056, 1056, 0, 0, 2), Counts(1056, 0, 0, 0, 2)), runs().map { it.counts })
+    }
+
+    @Test
+    fun `주 1회 출처는 지정한 요일에만 매일 실행에 들어간다`() {
+        fakeSource.runOn = setOf(DayOfWeek.MONDAY)
+        fakeSource.next = SourceBatch(listOf(draft()), emptyList(), 1)
+
+        ingestion.runAll()
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
+        clock.advance(Duration.ofDays(6))
+        ingestion.runAll()
+
+        assertEquals(2, fakeSource.calls.get())
+        assertEquals(2, runs().size)
+    }
+
+    @Test
+    fun `수동 실행은 요일과 관계없이 시작한다`() {
+        fakeSource.runOn = setOf(DayOfWeek.SUNDAY)
+        fakeSource.next = SourceBatch(listOf(draft()), emptyList(), 1)
+
+        val result = ingestion.start(Source.K_STARTUP)
+
+        assertTrue(result is IngestionStart.Started)
+        assertEquals(1, fakeSource.calls.get())
     }
 
     @Test

@@ -7,6 +7,9 @@ import app.gettruffle.domain.ingestion.client.BizinfoNormalizer
 import app.gettruffle.domain.ingestion.client.BizinfoResponse
 import app.gettruffle.domain.ingestion.client.KStartupNormalizer
 import app.gettruffle.domain.ingestion.client.KStartupResponse
+import app.gettruffle.domain.ingestion.client.ScholarshipDataset
+import app.gettruffle.domain.ingestion.client.ScholarshipNormalizer
+import app.gettruffle.domain.ingestion.client.ScholarshipResponse
 import app.gettruffle.domain.ingestion.client.SourceBatch
 import app.gettruffle.domain.ingestion.client.SourceFetchException
 import org.springframework.boot.test.context.TestConfiguration
@@ -17,6 +20,7 @@ import org.springframework.core.task.SyncTaskExecutor
 import org.springframework.core.task.TaskExecutor
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.module.kotlin.KotlinModule
+import java.time.DayOfWeek
 import java.util.concurrent.atomic.AtomicInteger
 
 @TestConfiguration(proxyBeanMethods = false)
@@ -39,6 +43,9 @@ class FakeAnnouncementSource : AnnouncementSource {
 
     @Volatile
     override var configured = true
+
+    @Volatile
+    override var runOn: Set<DayOfWeek> = DayOfWeek.entries.toSet()
 
     @Volatile
     var next = SourceBatch(emptyList(), emptyList(), 1)
@@ -64,6 +71,7 @@ class FakeAnnouncementSource : AnnouncementSource {
     fun reset() {
         source = Source.K_STARTUP
         configured = true
+        runOn = DayOfWeek.entries.toSet()
         next = SourceBatch(emptyList(), emptyList(), 1)
         failNext = null
         onFetch = {}
@@ -105,4 +113,21 @@ fun bizinfoBatch(
             .onFailure { rejected += node.path("pblancId").asString("?") }
     }
     return SourceBatch(drafts, rejected, apiCalls)
+}
+
+// Same for stored scholarship pages of one dataset.
+fun scholarshipBatch(
+    dataset: ScholarshipDataset,
+    vararg paths: String,
+): SourceBatch {
+    val drafts = mutableListOf<AnnouncementDraft>()
+    val rejected = mutableListOf<String>()
+    paths.forEach { path ->
+        ScholarshipResponse.parse(TEST_JSON, 200, fixture(path)).items.forEach { node ->
+            runCatching { ScholarshipNormalizer.normalize(node, dataset, TEST_JSON) }
+                .onSuccess { drafts += it }
+                .onFailure { rejected += node.path("번호").asString("?") }
+        }
+    }
+    return SourceBatch(drafts, rejected, paths.size)
 }

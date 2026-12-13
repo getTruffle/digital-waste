@@ -13,3 +13,5 @@ app:
         enabled: false
       bizinfo:
         enabled: false
+      scholarship:
+        enabled: false

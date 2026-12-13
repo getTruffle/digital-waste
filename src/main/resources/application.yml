@@ -111,3 +111,10 @@ app:
         base-url: https://apis.data.go.kr/1421000/bizinfo
         api-key: ${DATA_GO_KR_API_KEY:}
         page-size: 1000
+      scholarship:
+        enabled: true
+        base-url: https://api.odcloud.kr/api
+        api-key: ${DATA_GO_KR_API_KEY:}
+        page-size: 1000
+        # The foundation republishes the data monthly; a weekly pull picks a new file up within a week.
+        run-on: MONDAY

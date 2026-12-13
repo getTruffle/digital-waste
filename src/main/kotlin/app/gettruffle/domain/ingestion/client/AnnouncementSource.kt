@@ -3,6 +3,7 @@ package app.gettruffle.domain.ingestion.client
 import app.gettruffle.domain.announcement.dto.AnnouncementDraft
 import app.gettruffle.domain.announcement.dto.Source
 import org.springframework.http.client.ClientHttpResponse
+import java.time.DayOfWeek
 
 interface AnnouncementSource {
     val source: Source
@@ -10,6 +11,9 @@ interface AnnouncementSource {
 
     // Enabled and holding whatever credentials it needs.
     val configured: Boolean
+
+    // Days the daily schedule runs this source; slow-moving datasets are fetched weekly.
+    val runOn: Set<DayOfWeek> get() = DayOfWeek.entries.toSet()
 
     fun fetch(): SourceBatch
 }

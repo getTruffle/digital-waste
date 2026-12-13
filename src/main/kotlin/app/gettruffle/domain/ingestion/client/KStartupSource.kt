@@ -9,6 +9,7 @@ import org.springframework.core.retry.RetryTemplate
 import org.springframework.web.client.RestClient
 import org.springframework.web.client.RestClientException
 import tools.jackson.databind.json.JsonMapper
+import java.time.DayOfWeek
 
 class KStartupSource(
     private val rest: RestClient,
@@ -23,6 +24,8 @@ class KStartupSource(
     override val enabled: Boolean get() = settings.enabled
 
     override val configured: Boolean get() = settings.configured
+
+    override val runOn: Set<DayOfWeek> get() = settings.runOn
 
     // Only announcements still recruiting are requested; closing is decided by date, never by absence.
     override fun fetch(): SourceBatch {
