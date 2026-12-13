@@ -17,6 +17,8 @@ import java.sql.Timestamp
 import java.time.Duration
 import java.time.LocalDate
 import java.util.UUID
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -271,6 +273,22 @@ class AnalysisWorkerTest : IntegrationTest() {
                 id,
             )
         assertEquals(listOf(mapOf("prompt_version" to "v99", "model" to FakeLanguageModel.MODEL)), rows)
+    }
+
+    @Test
+    fun `한 실행이 점유한 건은 차례로가 아니라 동시에 모델을 부른다`() {
+        repeat(3) { createAnnouncement(bodyText = ANALYSIS_BODY) }
+        val together = CountDownLatch(3)
+        fakeModel.responder = {
+            together.countDown()
+            check(together.await(5, TimeUnit.SECONDS)) { "calls did not overlap" }
+            FakeLanguageModel.respond(fixture("llm/valid.json"))
+        }
+
+        val run = workerWith(properties.copy(concurrency = 3)).runOnce()
+
+        assertEquals(AnalysisRun(3, 3, 3, 0, 0, false), run)
+        assertEquals(3, usage.today()?.calls)
     }
 
     private fun workerWith(changed: AnalysisProperties) =

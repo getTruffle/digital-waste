@@ -123,11 +123,14 @@ app:
       provider: anthropic
       anthropic:
         api-key: ${ANTHROPIC_API_KEY:}
+        # Low effort halves the thinking and the wait; on the golden set it kept zero narrowing and zero missed limits.
+        effort: low
+        # Calls run side by side, so a burst can meet the rate limit; the client waits as the API asks and tries again.
+        max-retries: 2
     # Sized for the first backlog of open announcements: a call is about 12k input and 1.5k output tokens, at most
-    # about $0.002 on Haiku 5.5, so a full day is at most about $6. A run works through its claims one after another,
-    # so the lease covers ten slow calls.
+    # about $0.002 on Haiku 5.5, so a full day is at most about $6. The lease covers one call with its retries.
     concurrency: 10
-    lease: 20m
+    lease: 10m
     daily-calls: 3000
     daily-tokens: 40000000
     # v4 adopted 2026-12-14: no narrowing extraction on the golden set, unlike v2.
