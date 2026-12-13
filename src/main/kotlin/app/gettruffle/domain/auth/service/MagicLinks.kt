@@ -35,12 +35,8 @@ class MagicLinks(
         val policy = properties.magicLink
         links.lockAddress(address)
         val now = clock.instant()
-        waitFor(address)?.let { seconds ->
-            throw BusinessException(
-                AuthErrorCode.AUTH_MAGIC_LINK_TOO_SOON,
-                "Wait $seconds seconds before asking for another link.",
-            )
-        }
+        // No remaining seconds in the answer: anyone could otherwise learn when an address last asked for a link.
+        if (isTooSoon(address)) throw BusinessException(AuthErrorCode.AUTH_MAGIC_LINK_TOO_SOON)
         if (links.countByEmailAndCreatedAtAfter(address, now.minus(DAY)) >= policy.dailyLimit) {
             throw BusinessException(AuthErrorCode.AUTH_MAGIC_LINK_DAILY_LIMIT)
         }
@@ -60,23 +56,12 @@ class MagicLinks(
         return MagicLinkResponse(address, policy.resendAfter.toSeconds(), policy.ttl.toSeconds())
     }
 
-    private fun waitFor(address: String): Long? {
-        val last = links.findFirstByEmailOrderByCreatedAtDesc(address) ?: return null
-        val wait =
-            Duration.between(
-                clock.instant(),
-                checkNotNull(last.createdAt).plus(properties.magicLink.resendAfter),
-            )
-        return if (wait.isPositive) (wait.toMillis() + MILLIS_PER_SECOND - 1) / MILLIS_PER_SECOND else null
+    private fun isTooSoon(address: String): Boolean {
+        val last = links.findFirstByEmailOrderByCreatedAtDesc(address) ?: return false
+        return checkNotNull(last.createdAt).plus(properties.magicLink.resendAfter).isAfter(clock.instant())
     }
 
-    @Transactional
-    fun deleteExpired(): Int = links.deleteExpiredBefore(clock.instant().minus(KEEP_AFTER_EXPIRY))
-
-    companion object {
-        // A link is spent or expired within minutes; a week of rows is enough to answer "did my link go out".
-        val KEEP_AFTER_EXPIRY: Duration = Duration.ofDays(7)
-        private val DAY: Duration = Duration.ofDays(1)
-        private const val MILLIS_PER_SECOND = 1000
+    private companion object {
+        val DAY: Duration = Duration.ofDays(1)
     }
 }

@@ -19,7 +19,9 @@ data class MagicLinkResponse(
     val email: String,
     val resendAfterSeconds: Long,
     val expiresInSeconds: Long,
-)
+) {
+    override fun toString() = "MagicLinkResponse(resendAfterSeconds=$resendAfterSeconds)"
+}
 
 // Only read for a new account; an existing member signs in with the token alone.
 data class SignUpConsents(

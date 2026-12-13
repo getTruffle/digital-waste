@@ -29,6 +29,7 @@ class MagicLinkMailer(
                     |이 링크는 ${minutes}분 동안 한 번만 쓸 수 있습니다. 직접 요청하지 않았다면 이 메일을 무시하셔도 됩니다.
                     |
                     |${LegalNotices.UNOFFICIAL}
+                    |${LegalNotices.AI_DISCLAIMER}
                     """.trimMargin(),
             ),
         )

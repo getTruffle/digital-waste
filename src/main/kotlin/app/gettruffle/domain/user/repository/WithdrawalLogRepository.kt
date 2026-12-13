@@ -9,6 +9,15 @@ import java.util.UUID
 
 interface WithdrawalLogRepository : JpaRepository<WithdrawalLog, UUID> {
     @Modifying
-    @Query("delete from WithdrawalLog w where w.deletedAt < :cutoff")
-    fun deleteDeletedBefore(cutoff: Instant): Int
+    @Query(
+        value = """
+            delete from withdrawal_log
+            where id in (select id from withdrawal_log where deleted_at < :cutoff limit :limit)
+        """,
+        nativeQuery = true,
+    )
+    fun deleteDeletedBefore(
+        cutoff: Instant,
+        limit: Int,
+    ): Int
 }

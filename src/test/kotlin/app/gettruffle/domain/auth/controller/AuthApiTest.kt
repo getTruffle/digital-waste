@@ -7,10 +7,14 @@ import app.gettruffle.support.IntegrationTest
 import app.gettruffle.support.xsrf
 import jakarta.servlet.http.Cookie
 import org.junit.jupiter.api.Test
+import org.junit.jupiter.api.extension.ExtendWith
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.boot.test.system.CapturedOutput
+import org.springframework.boot.test.system.OutputCaptureExtension
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.ResultActionsDsl
+import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import java.time.Duration
@@ -20,6 +24,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@ExtendWith(OutputCaptureExtension::class)
 class AuthApiTest : IntegrationTest() {
     @Autowired
     private lateinit var retention: AuthRetention
@@ -51,6 +56,25 @@ class AuthApiTest : IntegrationTest() {
 
         assertEquals(member.status, stranger.status)
         assertEquals(member.contentAsString.replace(MEMBER, "x"), stranger.contentAsString.replace(NEW, "x"))
+        val mails = listOf(MEMBER, NEW).map { mailer.sentTo(it).single() }
+        assertEquals(mails[0].subject, mails[1].subject)
+        assertEquals(mails[0].text.replace(TOKEN, "token="), mails[1].text.replace(TOKEN, "token="))
+    }
+
+    @Test
+    fun `링크 요청·로그인·탈퇴 로그에 이메일과 토큰이 남지 않는다`(output: CapturedOutput) {
+        val session = sessionCookie(NEW)
+        val token = tokenIn(mailer.sentTo(NEW).last().text)
+
+        mockMvc
+            .delete("/api/v1/me") {
+                cookie(session)
+                with(xsrf())
+            }.andExpect { status { isNoContent() } }
+
+        assertFalse(NEW in output.all)
+        assertFalse(token in output.all)
+        assertFalse(session.value in output.all)
     }
 
     @Test
@@ -90,7 +114,15 @@ class AuthApiTest : IntegrationTest() {
 
     @Test
     fun `이메일 형식이 틀리면 400이다`() {
-        listOf("not-an-email", "a@b", "two@@example.com").forEach { address ->
+        // The last three pass a loose pattern but would be stored as one string and delivered to another mailbox.
+        listOf(
+            "not-an-email",
+            "a@b",
+            "two@@example.com",
+            "x<victim@y.com>",
+            "victim(c1)@y.com",
+            "a,b@example.com",
+        ).forEach { address ->
             requestLink(address).andExpect {
                 status { isBadRequest() }
                 jsonPath("$.code") { value("USER_EMAIL_INVALID") }

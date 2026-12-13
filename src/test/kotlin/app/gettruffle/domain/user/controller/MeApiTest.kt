@@ -5,6 +5,7 @@ import app.gettruffle.global.security.SessionCookies
 import app.gettruffle.support.IntegrationTest
 import app.gettruffle.support.asUser
 import app.gettruffle.support.xsrf
+import jakarta.servlet.http.Cookie
 import org.hamcrest.Matchers.contains
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -150,14 +151,15 @@ class MeApiTest : IntegrationTest() {
 
     @Test
     fun `탈퇴한 회원의 세션 쿠키는 더는 쓸 수 없다`() {
-        val userId = signUp("leaving@example.com")
+        val session = sessionCookie("leaving@example.com")
 
-        mockMvc.delete("/api/v1/me") { with(asUser(userId)) }.andExpect { status { isNoContent() } }
+        mockMvc
+            .delete("/api/v1/me") {
+                cookie(session)
+                with(xsrf())
+            }.andExpect { status { isNoContent() } }
 
-        mockMvc.get("/api/v1/me") { with(asUser(userId)) }.andExpect {
-            status { isNotFound() }
-            jsonPath("$.code") { value("USER_NOT_FOUND") }
-        }
+        mockMvc.get("/api/v1/me") { cookie(session) }.andExpect { status { isUnauthorized() } }
     }
 
     @Test
@@ -193,19 +195,27 @@ class MeApiTest : IntegrationTest() {
 
     // Through the real endpoints, so consents, a session and a used link exist like they would in production.
     private fun signUp(address: String): UUID {
+        sessionCookie(address)
+        return checkNotNull(jdbc.queryForObject("select id from app_user where email = ?", UUID::class.java, address))
+    }
+
+    private fun sessionCookie(address: String): Cookie {
         requestLink(address)
         val token =
             checkNotNull(
                 Regex("token=([A-Za-z0-9_-]+)").find(mailer.sentTo(address).last().text),
             ).groupValues[1]
-        mockMvc
-            .post("/api/v1/auth/sign-in") {
-                with(xsrf())
-                contentType = MediaType.APPLICATION_JSON
-                content =
-                    """{"token":"$token","consents":{"ageConfirmed14Plus":true,"termsAgreed":true,"privacyAgreed":true}}"""
-            }.andExpect { status { isOk() } }
-        return checkNotNull(jdbc.queryForObject("select id from app_user where email = ?", UUID::class.java, address))
+        val response =
+            mockMvc
+                .post("/api/v1/auth/sign-in") {
+                    with(xsrf())
+                    contentType = MediaType.APPLICATION_JSON
+                    content =
+                        """{"token":"$token","consents":{"ageConfirmed14Plus":true,"termsAgreed":true,"privacyAgreed":true}}"""
+                }.andExpect { status { isOk() } }
+                .andReturn()
+                .response
+        return checkNotNull(response.getCookie(SessionCookies.NAME))
     }
 
     private fun insertWithdrawal(at: Instant) {

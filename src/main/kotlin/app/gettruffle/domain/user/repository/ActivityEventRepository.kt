@@ -9,6 +9,15 @@ import java.util.UUID
 
 interface ActivityEventRepository : JpaRepository<ActivityEvent, UUID> {
     @Modifying
-    @Query("delete from ActivityEvent e where e.occurredAt < :cutoff")
-    fun deleteOccurredBefore(cutoff: Instant): Int
+    @Query(
+        value = """
+            delete from activity_event
+            where id in (select id from activity_event where occurred_at < :cutoff limit :limit)
+        """,
+        nativeQuery = true,
+    )
+    fun deleteOccurredBefore(
+        cutoff: Instant,
+        limit: Int,
+    ): Int
 }

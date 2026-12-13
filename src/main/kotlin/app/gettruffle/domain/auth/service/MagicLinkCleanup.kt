@@ -14,6 +14,8 @@ class MagicLinkCleanup(
         userId: UUID,
         email: String,
     ) {
+        // Waits for a link request to the same address still in flight, so its row cannot outlive the account.
+        links.lockAddress(email)
         links.deleteAllOf(email)
     }
 }

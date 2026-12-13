@@ -15,7 +15,11 @@ value class EmailAddress private constructor(
 ) {
     companion object {
         const val MAX_LENGTH = 254
-        private val FORMAT = Regex("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$")
+
+        // A bare addr-spec only: display names, comments and lists would make the stored address differ from the
+        // mailbox that receives the mail, and would let one inbox dodge the per-address limits.
+        private val FORMAT =
+            Regex("^[a-z0-9.!#$%&'*+/=?^_`{|}~-]+@(?:[a-z0-9](?:[a-z0-9-]{0,61}[a-z0-9])?\\.)+[a-z]{2,}$")
 
         fun parse(raw: String): EmailAddress? =
             raw
@@ -26,10 +30,12 @@ value class EmailAddress private constructor(
     }
 }
 
-// BLOCKED stops all mail to an address (bounces, complaints) until an operator clears it.
+// Anything but ACTIVE stops notification mail to the address (09 bounce and complaint handling).
 enum class MailStatus {
     ACTIVE,
-    BLOCKED,
+    BOUNCED,
+    COMPLAINED,
+    SUPPRESSED,
     ;
 
     @JsonValue

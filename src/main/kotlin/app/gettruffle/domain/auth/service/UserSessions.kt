@@ -53,12 +53,6 @@ class UserSessions(
         sessions.deleteById(sessionId)
     }
 
-    @Transactional
-    fun deleteInactive(): Int {
-        val now = clock.instant()
-        return sessions.deleteInactive(now, now.minus(properties.session.idleTimeout))
-    }
-
     private companion object {
         const val PREFIX = "ts_"
         val TOUCH_INTERVAL: Duration = Duration.ofMinutes(5)

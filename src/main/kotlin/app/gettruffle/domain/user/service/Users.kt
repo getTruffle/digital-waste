@@ -3,6 +3,7 @@ package app.gettruffle.domain.user.service
 import app.gettruffle.domain.eligibility.dto.ApplicantProfile
 import app.gettruffle.domain.user.dto.ActivityType
 import app.gettruffle.domain.user.dto.ConsentGrant
+import app.gettruffle.domain.user.dto.ConsentType
 import app.gettruffle.domain.user.dto.EmailAddress
 import app.gettruffle.domain.user.dto.MeResponse
 import app.gettruffle.domain.user.dto.NotificationSettingsResponse
@@ -21,10 +22,13 @@ import app.gettruffle.domain.user.repository.UserConsentRepository
 import app.gettruffle.domain.user.repository.UserInterestRepository
 import app.gettruffle.domain.user.repository.WithdrawalLogRepository
 import app.gettruffle.global.error.BusinessException
+import org.slf4j.LoggerFactory
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 
 @Service
@@ -37,6 +41,8 @@ class Users(
     private val participants: List<UserDeleteParticipant>,
     private val clock: Clock,
 ) {
+    private val log = LoggerFactory.getLogger(javaClass)
+
     fun requireValidEmail(raw: String): String =
         EmailAddress.parse(raw)?.value ?: throw BusinessException(UserErrorCode.USER_EMAIL_INVALID)
 
@@ -48,10 +54,13 @@ class Users(
         email: String,
         grants: List<ConsentGrant>,
     ): MeResponse {
+        require(
+            grants.map { it.type }.toSet() == ConsentType.entries.toSet(),
+        ) { "Every required consent is needed to sign up" }
         val now = clock.instant()
         val user = users.save(AppUser(email))
         consents.saveAll(grants.map { UserConsent(user.id, it.type, it.documentVersion, now) })
-        activities.save(ActivityEvent(ActivityType.SIGN_UP, now))
+        activities.save(ActivityEvent(ActivityType.SIGN_UP, countedAt(now)))
         return user.toMe()
     }
 
@@ -106,8 +115,13 @@ class Users(
         users.delete(user)
         val now = clock.instant()
         withdrawals.save(WithdrawalLog(user.id, now))
-        activities.save(ActivityEvent(ActivityType.WITHDRAW, now))
+        activities.save(ActivityEvent(ActivityType.WITHDRAW, countedAt(now)))
+        // A record outside the database too: a restore that also rolls back withdrawal_log can still be cleaned.
+        log.info("User withdrawn: userId={}", user.id)
     }
+
+    // Counts only need the hour; an exact time could be matched with an id's UUIDv7 timestamp or the withdrawal log.
+    private fun countedAt(now: Instant): Instant = now.truncatedTo(ChronoUnit.HOURS)
 
     private fun find(userId: UUID): AppUser =
         users.findByIdOrNull(userId) ?: throw BusinessException(UserErrorCode.USER_NOT_FOUND)

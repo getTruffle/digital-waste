@@ -42,8 +42,17 @@ interface MagicLinkRepository : JpaRepository<MagicLink, UUID> {
     ): Int
 
     @Modifying
-    @Query("delete from MagicLink l where l.expiresAt < :cutoff")
-    fun deleteExpiredBefore(cutoff: Instant): Int
+    @Query(
+        value = """
+            delete from magic_link
+            where id in (select id from magic_link where expires_at < :cutoff limit :limit)
+        """,
+        nativeQuery = true,
+    )
+    fun deleteExpiredBefore(
+        cutoff: Instant,
+        limit: Int,
+    ): Int
 
     @Modifying
     @Query("delete from MagicLink l where l.email = :email")

@@ -11,9 +11,18 @@ interface UserSessionRepository : JpaRepository<UserSession, UUID> {
     fun findByTokenHash(tokenHash: ByteArray): UserSession?
 
     @Modifying
-    @Query("delete from UserSession s where s.expiresAt <= :now or s.lastUsedAt <= :idleCutoff")
+    @Query(
+        value = """
+            delete from user_session
+            where id in (
+                select id from user_session where expires_at <= :now or last_used_at <= :idleCutoff limit :limit
+            )
+        """,
+        nativeQuery = true,
+    )
     fun deleteInactive(
         now: Instant,
         idleCutoff: Instant,
+        limit: Int,
     ): Int
 }
