@@ -1,0 +1,168 @@
+package app.gettruffle.domain.ingestion.client
+
+import app.gettruffle.domain.announcement.dto.AnnouncementDraft
+import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.support.TEST_JSON
+import app.gettruffle.support.fixture
+import org.junit.jupiter.api.Test
+import tools.jackson.databind.JsonNode
+import tools.jackson.databind.node.ObjectNode
+import java.time.LocalDate
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
+
+class Gov24NormalizerTest {
+    private val services = page("gov24/service-list-page1.json")
+    private val details = page("gov24/service-detail-page1.json")
+    private val conditions = page("gov24/support-conditions-page1.json")
+    private val batch = Gov24Normalizer.normalizeAll(services, details, conditions, TEST_JSON)
+
+    @Test
+    fun `저장한 첫 페이지 300건 중 범위에 드는 32건이 빠짐없이 정규화된다`() {
+        assertEquals(300, services.size)
+        assertEquals(32, batch.drafts.size)
+        assertEquals(emptyList(), batch.rejected)
+        assertEquals(
+            32,
+            batch.drafts
+                .map { it.externalId }
+                .toSet()
+                .size,
+        )
+        assertTrue(batch.drafts.all { it.source == Source.GOV24 })
+    }
+
+    @Test
+    fun `서비스 하나를 출처 필드에 맞게 옮긴다`() {
+        val draft = draft(YOUTH_STARTUP_FUND)
+
+        assertEquals("청년전용창업자금", draft.title)
+        assertEquals("중소벤처기업부", draft.organization)
+        assertEquals("고용·창업", draft.category)
+        assertEquals(
+            "https://plus.gov.kr/portal/benefitV2/benefitTotalSrvcList/benefitSrvcDtl" +
+                "?svcSeq=514311&bnefType=all&svcId=142000000099",
+            draft.originalUrl,
+        )
+        assertTrue(draft.bodyText.startsWith("[서비스 목적]\n우수한 기술력과 사업성은 있으나"))
+        assertTrue(draft.bodyText.contains("[지원 대상]\n○ 대표자가 만 39세 이하로"))
+        assertTrue(draft.bodyText.contains("[구비 서류]\n중소기업 기업진단 및 정책자금 융자신청서 등"))
+    }
+
+    @Test
+    fun `지원조건 플래그와 원문 신청기한은 힌트에 그대로 남긴다`() {
+        val hints = draft(YOUTH_STARTUP_FUND).sourceHints
+
+        assertEquals("현금(융자)", hints["지원유형"])
+        assertEquals("소상공인||법인/시설/단체", hints["사용자구분"])
+        assertEquals("접수기관별상이", hints["신청기한유형"])
+        assertEquals("접수기관 별 상이", hints["신청기한"])
+        assertEquals("http://www.kosmes.or.kr", hints["온라인신청사이트URL"])
+        assertEquals(
+            mapOf("JA1101" to "Y", "JA1102" to "Y", "JA1202" to "Y", "JA2101" to "Y", "JA2201" to "Y"),
+            hints["지원조건"],
+        )
+        val ages = draft(SAVINGS_ACCOUNT).sourceHints["지원조건"] as Map<*, *>
+        assertEquals(15, ages["JA0110"])
+        assertEquals(39, ages["JA0111"])
+    }
+
+    @Test
+    fun `신청기한 유형별로 신청 기간을 읽는다`() {
+        assertPeriod(draft(SELF_RELIANCE_CENTER), null, null, rolling = true)
+        assertPeriod(draft(SAVINGS_ACCOUNT), "2026-05-04", "2026-05-20", rolling = false)
+        assertPeriod(draft(ARTS_PASS), "2026-02-25", "2026-06-30", rolling = false)
+        assertPeriod(draft(E_BOOK), "2026-02-02", null, rolling = false)
+        assertPeriod(draft(YOUTH_STARTUP_FUND), null, null, rolling = false)
+    }
+
+    @Test
+    fun `요일이 붙은 날짜, 뒤집힌 기간, 소진 시 마감을 처리한다`() {
+        assertPeriod(
+            normalize(SAVINGS_ACCOUNT) { put("신청기한", "2026.10.6.(화) ~ 2026.11.30.(월)") },
+            "2026-10-06",
+            "2026-11-30",
+            rolling = false,
+        )
+        assertPeriod(normalize(SAVINGS_ACCOUNT) { put("신청기한", "2026.01.15.~2025.12.15.") }, null, null, false)
+        assertPeriod(normalize(SAVINGS_ACCOUNT) { put("신청기한", "2026.03.02 ~ 예산 소진 시") }, "2026-03-02", null, true)
+    }
+
+    @Test
+    fun `서비스ID가 없으면 실패이고 공식 호스트가 아닌 링크는 규칙으로 만든다`() {
+        assertFailsWith<IllegalArgumentException> { normalize(YOUTH_STARTUP_FUND) { put("서비스ID", " ") } }
+
+        val draft = normalize(YOUTH_STARTUP_FUND) { put("상세조회URL", "http://plus.gov.kr/portal/benefitV2") }
+
+        assertEquals(
+            "https://plus.gov.kr/portal/benefitV2/benefitTotalSrvcList/benefitSrvcDtl?bnefType=all&svcId=142000000099",
+            draft.originalUrl,
+        )
+    }
+
+    @Test
+    fun `연락처와 상세의 신청 방법·문의처는 저장하지 않는다`() {
+        val payload = TEST_JSON.readTree(draft(YOUTH_STARTUP_FUND).rawPayload)
+
+        listOf("전화문의", "부서명", "조회수").forEach { assertFalse(payload.path("service").has(it), it) }
+        assertTrue(payload.path("service").has("지원대상"))
+        listOf("신청방법", "문의처", "지원대상").forEach { assertFalse(payload.path("detail").has(it), it) }
+        assertTrue(payload.path("detail").has("구비서류"))
+        assertEquals("Y", payload.path("conditions").path("JA1101").asString())
+    }
+
+    // Free-text columns are stored verbatim, so a re-captured fixture must keep contacts masked.
+    @Test
+    fun `저장한 응답의 이메일·휴대전화 번호는 가려져 있다`() {
+        val email = Regex("""[A-Za-z0-9._%+-]+@[A-Za-z0-9.-]+\.[A-Za-z]{2,}""")
+        val mobile = Regex("""(?<![0-9A-Za-z_])01[016789]([-. ]?)[0-9]{3,4}\1[0-9]{4}(?![0-9])""")
+
+        FIXTURES.forEach { path ->
+            val text = fixture(path)
+            assertTrue(email.findAll(text).all { it.value.startsWith("masked@") }, "email in $path")
+            assertTrue(mobile.findAll(text).all { it.value == "010-0000-0000" }, "mobile number in $path")
+        }
+    }
+
+    private fun draft(id: String): AnnouncementDraft = batch.drafts.single { it.externalId == id }
+
+    private fun normalize(
+        id: String,
+        change: ObjectNode.() -> Unit,
+    ): AnnouncementDraft {
+        val service = (byId(services).getValue(id).deepCopy() as ObjectNode).apply(change)
+        return Gov24Normalizer.normalize(service, byId(details)[id], byId(conditions)[id], TEST_JSON)
+    }
+
+    private fun assertPeriod(
+        draft: AnnouncementDraft,
+        start: String?,
+        end: String?,
+        rolling: Boolean,
+    ) {
+        assertEquals(start?.let(LocalDate::parse), draft.applyStartDate, draft.externalId)
+        assertEquals(end?.let(LocalDate::parse), draft.applyEndDate, draft.externalId)
+        assertEquals(rolling, draft.rolling, draft.externalId)
+    }
+
+    private fun byId(nodes: List<JsonNode>): Map<String, JsonNode> =
+        nodes.associateBy { it.path(Gov24Response.SERVICE_ID).asString() }
+
+    private fun page(path: String): List<JsonNode> = Gov24Response.parse(TEST_JSON, 200, fixture(path)).items
+
+    private companion object {
+        const val YOUTH_STARTUP_FUND = "142000000099"
+        const val SAVINGS_ACCOUNT = "135200005013"
+        const val SELF_RELIANCE_CENTER = "135200005039"
+        const val ARTS_PASS = "137100000239"
+        const val E_BOOK = "129000000081"
+        val FIXTURES =
+            listOf(
+                "gov24/service-list-page1.json",
+                "gov24/service-detail-page1.json",
+                "gov24/support-conditions-page1.json",
+            )
+    }
+}

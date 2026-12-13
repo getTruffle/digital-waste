@@ -118,3 +118,9 @@ app:
         page-size: 1000
         # The foundation republishes the data monthly; a weekly pull picks a new file up within a week.
         run-on: MONDAY
+      gov24:
+        enabled: true
+        base-url: https://api.odcloud.kr/api
+        api-key: ${DATA_GO_KR_API_KEY:}
+        page-size: 1000
+        max-pages: 30

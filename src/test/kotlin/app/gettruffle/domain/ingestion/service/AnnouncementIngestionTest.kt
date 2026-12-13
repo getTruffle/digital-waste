@@ -7,6 +7,7 @@ import app.gettruffle.domain.ingestion.dto.IngestionStart
 import app.gettruffle.support.IntegrationTest
 import app.gettruffle.support.bizinfoBatch
 import app.gettruffle.support.draft
+import app.gettruffle.support.gov24Batch
 import app.gettruffle.support.kStartupBatch
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
@@ -51,6 +52,20 @@ class AnnouncementIngestionTest : IntegrationTest() {
         assertEquals(1056, count("select count(*) from announcement where source = 'BIZINFO'"))
         assertEquals(1056, count("select count(distinct external_id) from announcement"))
         assertEquals(listOf(Counts(1056, 1056, 0, 0, 2), Counts(1056, 0, 0, 0, 2)), runs().map { it.counts })
+    }
+
+    @Test
+    fun `보조금24 응답도 두 번 수집해 중복이 없다`() {
+        fakeSource.source = Source.GOV24
+        fakeSource.next = gov24Batch()
+
+        ingestion.runAll()
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
+
+        assertEquals(32, count("select count(*) from announcement where source = 'GOV24'"))
+        assertEquals(32, count("select count(distinct external_id) from announcement"))
+        assertEquals(listOf(Counts(32, 32, 0, 0, 3), Counts(32, 0, 0, 0, 3)), runs().map { it.counts })
     }
 
     @Test
