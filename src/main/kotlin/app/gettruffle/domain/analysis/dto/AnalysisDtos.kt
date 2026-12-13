@@ -54,6 +54,7 @@ data class AnalysisOutput(
 data class AnalysisFlags(
     val truncated: Boolean = false,
     val evidenceFailures: List<String> = emptyList(),
+    val summaryFailures: List<String> = emptyList(),
     val deadlineMismatch: Boolean = false,
 )
 

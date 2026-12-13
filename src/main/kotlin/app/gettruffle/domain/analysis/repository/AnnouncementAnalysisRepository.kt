@@ -68,6 +68,32 @@ interface AnnouncementAnalysisRepository : JpaRepository<AnnouncementAnalysis, U
         leaseUntil: Instant,
     ): List<UUID>
 
+    // The latest successful real analysis per announcement: one of the current content (any prompt version), or one of
+    // earlier content only while the current content is still being analysed. Once that re-analysis has failed, the
+    // old summary is withdrawn rather than shown against a text it no longer describes.
+    @Query(
+        value = """
+            select distinct on (aa.announcement_id) aa.*
+            from announcement_analysis aa
+            join announcement a on a.id = aa.announcement_id
+            where aa.announcement_id in (:announcementIds) and aa.status = 'SUCCEEDED' and aa.model <> :stubModel
+              and (
+                  aa.content_hash = a.content_hash
+                  or exists (
+                      select 1 from announcement_analysis cur
+                      where cur.announcement_id = a.id and cur.content_hash = a.content_hash
+                        and cur.status in ('PENDING', 'RUNNING')
+                  )
+              )
+            order by aa.announcement_id, (aa.content_hash = a.content_hash) desc, aa.completed_at desc, aa.id desc
+        """,
+        nativeQuery = true,
+    )
+    fun findLatestSucceeded(
+        announcementIds: Collection<UUID>,
+        stubModel: String,
+    ): List<AnnouncementAnalysis>
+
     // Stub results say nothing (every condition AMBIGUOUS), so once a real provider is active they go back in the
     // queue instead of standing in for an analysis under the same prompt version.
     @Modifying
