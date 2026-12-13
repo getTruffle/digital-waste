@@ -29,6 +29,8 @@ data class EntryScore(
     val summaryFailures: Int,
     val inputTokens: Int,
     val outputTokens: Int,
+    // Every field that differs from the answer, with both values, for reviewing answers and outputs side by side.
+    val mismatches: List<String> = emptyList(),
 )
 
 object GoldenScore {
@@ -68,6 +70,7 @@ object GoldenScore {
                     summaryFailures = outcome.flags.summaryFailures.size,
                     inputTokens = outcome.response.inputTokens,
                     outputTokens = outcome.response.outputTokens,
+                    mismatches = mismatches(outcome.output, expected, outcome.flags.evidenceFailures),
                 )
             }
         }
@@ -112,6 +115,76 @@ object GoldenScore {
             GoldenField.DEADLINE to (output.summary.deadline == expected.deadline),
         )
     }
+
+    // A condition the evidence check turned ambiguous is marked, so a reviewer can tell the model's call from the code's.
+    fun mismatches(
+        output: AnalysisOutput,
+        expected: GoldenExpected,
+        evidenceFailures: List<String> = emptyList(),
+    ): List<String> {
+        val correct = correct(output, expected)
+        val conditions = output.conditions
+        return GoldenField.entries.filter { correct[it] != true }.map { field ->
+            val (answer, actual) =
+                when (field) {
+                    GoldenField.AGE -> {
+                        expected.age.describe() to
+                            conditions.age?.let { "${it.status.json()} ${it.minAge}~${it.maxAge} 「${it.evidence}」" }
+                    }
+
+                    GoldenField.REGION -> {
+                        expected.region.describe() to
+                            conditions.region?.let {
+                                "${it.status.json()} ${it.regions.map { r ->
+                                    r.json()
+                                }} ${it.basis.json()} 「${it.evidence}」"
+                            }
+                    }
+
+                    GoldenField.STAGE -> {
+                        expected.stage.describe() to
+                            conditions.stage?.let {
+                                "${it.status.json()} ${it.allowed.map { a ->
+                                    a.json()
+                                }} 「${it.evidence}」"
+                            }
+                    }
+
+                    GoldenField.NEW_LOAN -> {
+                        expected.newLoan.toString() to output.attributes.newLoan.toString()
+                    }
+
+                    GoldenField.APPLICANT_TYPE -> {
+                        expected.applicantType.json() to output.attributes.applicantType.json()
+                    }
+
+                    GoldenField.HAS_AMOUNT -> {
+                        expected.hasAmount.toString() to "${hasAmount(output)} (${output.summary.benefit})"
+                    }
+
+                    GoldenField.DEADLINE -> {
+                        expected.deadline.toString() to output.summary.deadline.toString()
+                    }
+                }
+            val checked =
+                mapOf(
+                    GoldenField.AGE to "age",
+                    GoldenField.REGION to "region",
+                    GoldenField.STAGE to "stage",
+                )[field]
+            val marker = if (checked != null && checked in evidenceFailures) " (근거 대조로 내림)" else ""
+            "${field.label}: 정답 $answer / 출력 $actual$marker"
+        }
+    }
+
+    private fun GoldenCondition.describe(): String =
+        listOfNotNull(
+            status.json(),
+            minAge?.let { "min $it" },
+            maxAge?.let { "max $it" },
+            regions.takeIf { it.isNotEmpty() }?.map { it.json() }?.toString(),
+            allowed.takeIf { it.isNotEmpty() }?.map { it.json() }?.toString(),
+        ).joinToString(" ")
 
     private fun hasAmount(output: AnalysisOutput) = output.summary.benefit?.let { AMOUNT.containsMatchIn(it) } == true
 
@@ -233,6 +306,15 @@ object GoldenScore {
         val failed = scores.filter { it.failed != null }
         if (failed.isEmpty()) lines += "없음"
         failed.forEach { score -> lines += "- ${score.id}: ${score.failed}" }
+        lines += ""
+        lines += "## 필드별 불일치 (정답 검토용)"
+        lines += ""
+        val differing = scores.filter { it.mismatches.isNotEmpty() }
+        if (differing.isEmpty()) lines += "없음"
+        differing.forEach { score ->
+            lines += "- ${score.id}${if (score.reviewed) "" else " (초안)"}"
+            score.mismatches.forEach { lines += "  - $it" }
+        }
         return lines.joinToString("\n") + "\n"
     }
 

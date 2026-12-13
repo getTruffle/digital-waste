@@ -4,6 +4,7 @@ import app.gettruffle.domain.analysis.dto.AnalysisSummary
 import app.gettruffle.domain.eligibility.dto.OtherCondition
 import app.gettruffle.support.ANALYSIS_BODY
 import org.junit.jupiter.api.Test
+import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -35,6 +36,28 @@ class SummaryCheckTest {
         assertEquals("공고 원문에서 조건을 확인하세요", result.others[3].description)
         assertEquals(4, result.others.size)
         assertEquals(listOf("others[1].description", "others[2].label", "others[3].description"), result.failures)
+    }
+
+    @Test
+    fun `마감일은 본문에 그 월·일이 적혀 있을 때만 남긴다`() {
+        val body = "$ANALYSIS_BODY\n\n□ 모집기간 : 2026. 11. 30.(월) 15:00 ~ 12. 18.(금) 15:00"
+        val stated = summary.copy(deadline = LocalDate.parse("2026-12-18"))
+        val fromPeriodField = summary.copy(deadline = LocalDate.parse("2026-12-16"))
+
+        assertEquals(LocalDate.parse("2026-12-18"), SummaryCheck.apply(stated, newLoan = false, body).summary.deadline)
+        val dropped = SummaryCheck.apply(fromPeriodField, newLoan = false, body)
+        assertEquals(null, dropped.summary.deadline)
+        assertEquals(listOf("deadline"), dropped.failures)
+        val compact = "$ANALYSIS_BODY\n\n접수: 2026.12.18.까지"
+        assertEquals(
+            LocalDate.parse("2026-12-18"),
+            SummaryCheck.apply(stated, newLoan = false, compact).summary.deadline,
+        )
+        val amount = summary.copy(deadline = LocalDate.parse("2027-01-05"))
+        assertEquals(
+            null,
+            SummaryCheck.apply(amount, newLoan = false, "$ANALYSIS_BODY\n\n최대 1.5억원 지원").summary.deadline,
+        )
     }
 
     @Test

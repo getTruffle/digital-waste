@@ -1,6 +1,7 @@
 package app.gettruffle.domain.analysis.service
 
 import app.gettruffle.domain.announcement.dto.ProfileInput
+import app.gettruffle.global.common.text.Contacts
 import tools.jackson.databind.json.JsonMapper
 
 // The evidence source is the part of the body the model actually saw, minus sections that only restate structured
@@ -30,8 +31,8 @@ object AnalysisInputs {
                 "기관" to (input.organization ?: NOT_STATED),
                 "출처" to input.source.sourceName,
                 "접수 기간" to period(input),
-                "출처 구조화 필드" to hints(input, json),
-                "본문" to input.bodyText.trim().ifEmpty { NOT_STATED },
+                "출처 구조화 필드" to Contacts.redact(hints(input, json)),
+                "본문" to Contacts.redact(input.bodyText.trim()).ifEmpty { NOT_STATED },
             ).joinToString("\n\n") { (label, value) -> "[$label]\n$value" }
         val truncated = full.length > maxChars
         val text = if (truncated) full.take(maxChars) else full

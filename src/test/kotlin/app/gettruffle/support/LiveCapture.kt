@@ -1,6 +1,6 @@
 package app.gettruffle.support
 
-import app.gettruffle.domain.ingestion.service.Contacts
+import app.gettruffle.global.common.text.Contacts
 import org.slf4j.LoggerFactory
 import org.springframework.web.client.RestClient
 import java.nio.charset.StandardCharsets.UTF_8

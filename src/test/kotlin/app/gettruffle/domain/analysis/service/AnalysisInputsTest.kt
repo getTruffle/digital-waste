@@ -51,6 +51,21 @@ class AnalysisInputsTest {
     }
 
     @Test
+    fun `출처와 관계없이 모델에 가는 본문과 출처 필드의 이메일·휴대전화를 가린다`() {
+        val withContacts =
+            input.copy(
+                bodyText = "$ANALYSIS_BODY\n\n문의: hong.gildong@example.go.kr / 010-1234-5678",
+                sourceHints = mapOf("schemaVersion" to 1, "pbanc_ntrp_nm" to "담당 010 9876 5432"),
+            )
+
+        val built = AnalysisInputs.build(withContacts, 20_000, TEST_JSON)
+
+        listOf("hong.gildong", "1234-5678", "9876").forEach { assertFalse(it in built.text, it) }
+        assertTrue("[이메일]" in built.text && "[휴대전화]" in built.text)
+        assertFalse("hong.gildong" in built.evidenceSource)
+    }
+
+    @Test
     fun `상시 모집과 날짜 없음은 말로 적는다`() {
         assertTrue("[접수 기간]\n상시 모집" in AnalysisInputs.build(input.copy(rolling = true), 20_000, TEST_JSON).text)
         val undated = input.copy(applyStartDate = null, applyEndDate = null, organization = null)

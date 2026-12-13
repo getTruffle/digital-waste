@@ -119,6 +119,9 @@ app:
       enabled: true
     model:
       provider: stub
+      # Read only when the provider is anthropic; locally from deploy/.env, on a server from the environment.
+      anthropic:
+        api-key: ${ANTHROPIC_API_KEY:}
     prompt-version: v2
   ingestion:
     enabled: true

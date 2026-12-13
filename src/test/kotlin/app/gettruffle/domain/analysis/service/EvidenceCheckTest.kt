@@ -152,6 +152,48 @@ class EvidenceCheckTest {
     }
 
     @Test
+    fun `보호자 주소나 학교처럼 다른 길로도 지역 조건을 채울 수 있으면 근거가 앞에서 잘려도 모호함으로 바꾼다`() {
+        val body = "$ANALYSIS_BODY\n\n[지역 거주] 공고일 기준 본인이나 그 보호자가 전남광주통합특별시 남구에 주민등록상 1년 이상 주소를 두고 있는 사람"
+        val fromApplicant = region(valid, Region.JEONNAM_GWANGJU, "본인이나 그 보호자가 전남광주통합특별시 남구에 주민등록상 1년 이상 주소를 두고 있는 사람")
+        val cutShort = region(valid, Region.JEONNAM_GWANGJU, "전남광주통합특별시 남구에 주민등록상 1년 이상 주소를 두고 있는 사람")
+
+        assertEquals(listOf("region"), EvidenceCheck.apply(fromApplicant, body).failures)
+        assertEquals(listOf("region"), EvidenceCheck.apply(cutShort, body).failures)
+        val plain = "$ANALYSIS_BODY\n\n공고일 기준 서울특별시에 주민등록을 둔 청년"
+        assertEquals(emptyList(), EvidenceCheck.apply(region(valid, Region.SEOUL, "서울특별시에 주민등록을 둔 청년"), plain).failures)
+    }
+
+    @Test
+    fun `괄호 속 예외로 나이가 더 넓어지면 근거가 예외 앞에서 끝나도 모호함으로 바꾼다`() {
+        val body = "$ANALYSIS_BODY\n\n○ 연령: 만 55세 이하(만 55세 이전 입학자는 만 59세까지)○ 신용: 연체자 제한"
+
+        val result = EvidenceCheck.apply(age(valid, null, 55, "연령: 만 55세 이하"), body)
+
+        assertEquals(listOf("age"), result.failures)
+        assertEquals(
+            ConditionStatus.AMBIGUOUS,
+            result.output.conditions.age
+                ?.status,
+        )
+        val extended = "$ANALYSIS_BODY\n\n만 39세 이하인 자(단, 군 복무자는 복무기간만큼 연장)"
+        assertEquals(listOf("age"), EvidenceCheck.apply(age(valid, null, 39, "만 39세 이하인 자"), extended).failures)
+        val ranged = "$ANALYSIS_BODY\n\n공고일 기준 만 19세 이상 34세 이하인 청년"
+        assertEquals(emptyList(), EvidenceCheck.apply(age(valid, 19, 34, "만 19세 이상 34세 이하인 청년"), ranged).failures)
+    }
+
+    @Test
+    fun `신규창업처럼 예비창업자가 들 수 있는 말이나 더 긴 업력 예외가 있으면 창업 단계를 모호함으로 바꾼다`() {
+        val founding = "$ANALYSIS_BODY\n\n만18~45세의 청년(법인 제외) 중 신규창업 또는 업력 7년 미만의 사업자"
+        val deepTech = "$ANALYSIS_BODY\n\n업력 7년 이내 스타트업 (초격차 분야 스타트업은 업력 10년 이내까지 신청 가능)"
+        val sevenYears = listOf("under_1_year", "years_1_to_3", "years_3_to_7")
+
+        assertEquals(listOf("stage"), EvidenceCheck.apply(stage(valid, sevenYears, "업력 7년 미만의 사업자"), founding).failures)
+        assertEquals(listOf("stage"), EvidenceCheck.apply(stage(valid, sevenYears, "업력 7년 이내 스타트업"), deepTech).failures)
+        val plain = "$ANALYSIS_BODY\n\n2026년 공고일 기준 업력 7년 이내 중소기업"
+        assertEquals(emptyList(), EvidenceCheck.apply(stage(valid, sevenYears, "업력 7년 이내 중소기업"), plain).failures)
+    }
+
+    @Test
     fun `대출이라는 판단에 본문 근거가 없으면 모름으로 바꾼다`() {
         val claimed = valid.copy(attributes = valid.attributes.copy(newLoan = true, newLoanEvidence = "연 2% 저금리 융자 지원"))
 
@@ -191,6 +233,20 @@ class EvidenceCheckTest {
         val node = tree.path("conditions").path("region") as ObjectNode
         node.put("status", "specified").put("basis", "residence").put("evidence", evidence)
         node.putArray("regions").apply { regions.forEach { add(it.json()) } }
+        return AnalysisOutputs.parse(tree.toString(), TEST_JSON, 2).also { check(it.summary == output.summary) }
+    }
+
+    private fun age(
+        output: AnalysisOutput,
+        minAge: Int?,
+        maxAge: Int?,
+        evidence: String,
+    ): AnalysisOutput {
+        val tree = TEST_JSON.readTree(fixture("llm/valid.json")) as ObjectNode
+        val node = tree.path("conditions").path("age") as ObjectNode
+        node.put("status", "specified").put("evidence", evidence)
+        if (minAge == null) node.putNull("minAge") else node.put("minAge", minAge)
+        if (maxAge == null) node.putNull("maxAge") else node.put("maxAge", maxAge)
         return AnalysisOutputs.parse(tree.toString(), TEST_JSON, 2).also { check(it.summary == output.summary) }
     }
 

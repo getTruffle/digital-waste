@@ -10,7 +10,8 @@ data class AnalysisProperties(
     val model: Model = Model(),
     val promptVersion: String = "v2",
     val maxInputChars: Int = 20_000,
-    val maxOutputTokens: Int = 2_000,
+    // Thinking models spend part of this on reasoning before the JSON, so it is far above the answer's own size.
+    val maxOutputTokens: Int = 8_000,
     val concurrency: Int = 2,
     val lease: Duration = Duration.ofMinutes(5),
     val maxAttempts: Int = 3,
@@ -49,12 +50,42 @@ data class AnalysisProperties(
         val enabled: Boolean = true,
     )
 
-    // The provider picks the LanguageModel bean: "stub" locally until D1 settles the real one.
+    // The provider picks the LanguageModel bean: "stub" by default, "anthropic" for Claude (D1, 2026-12-14).
     data class Model(
         val provider: String = "stub",
-    )
+        val anthropic: Anthropic = Anthropic(),
+    ) {
+        init {
+            require(provider != ANTHROPIC || anthropic.apiKey.isNotBlank()) {
+                "app.analysis.model.anthropic.api-key is required when the provider is anthropic"
+            }
+        }
+    }
+
+    // effort null keeps the model's own default; the golden set decides whether extraction needs more or less.
+    data class Anthropic(
+        val apiKey: String = "",
+        val model: String = "claude-haiku-5-5",
+        val effort: String? = null,
+        val timeout: Duration = Duration.ofSeconds(90),
+        // The worker retries with backoff and counts every call against the daily caps; SDK retries would not be counted.
+        val maxRetries: Int = 0,
+    ) {
+        init {
+            require(model.isNotBlank()) { "app.analysis.model.anthropic.model must not be blank" }
+            require(
+                effort == null || effort in EFFORTS,
+            ) { "app.analysis.model.anthropic.effort must be one of $EFFORTS" }
+            require(timeout.isPositive && maxRetries in 0..5) { "app.analysis.model.anthropic limits are out of range" }
+        }
+
+        // Keeps the key out of logs and startup failure messages.
+        override fun toString() = "Anthropic(model=$model, effort=$effort, timeout=$timeout, maxRetries=$maxRetries)"
+    }
 
     private companion object {
         val PROMPT_VERSION = Regex("v\\d+")
+        const val ANTHROPIC = "anthropic"
+        val EFFORTS = setOf("low", "medium", "high", "xhigh", "max")
     }
 }
