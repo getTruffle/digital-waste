@@ -1,5 +1,6 @@
 package app.gettruffle.domain.ingestion.client
 
+import com.fasterxml.jackson.annotation.JsonAlias
 import com.fasterxml.jackson.annotation.JsonIgnoreProperties
 import com.fasterxml.jackson.annotation.JsonProperty
 import tools.jackson.core.JacksonException
@@ -11,27 +12,29 @@ data class ScholarshipPage(
     val items: List<JsonNode>,
 )
 
-// The two datasets name a few columns differently (university vs high school); only the fields we use are mapped.
+// The datasets name a few columns differently (university, high school, study abroad); aliases map them onto one
+// shape and only the fields we use are mapped.
 @JsonIgnoreProperties(ignoreUnknown = true)
 data class ScholarshipItem(
-    @JsonProperty("운영기관명") val institution: String?,
+    @JsonProperty("운영기관명") @JsonAlias("해외유학설계지원기관명") val institution: String?,
     @JsonProperty("운영기관구분") val institutionType: String?,
-    @JsonProperty("상품명") val name: String?,
+    @JsonProperty("상품명") @JsonAlias("해외유학설계상품명") val name: String?,
     @JsonProperty("상품구분") val kind: String?,
     @JsonProperty("학자금유형구분") val supportType: String?,
     @JsonProperty("대학구분") val universityType: String?,
-    @JsonProperty("학교구분") val schoolType: String?,
-    @JsonProperty("학년구분") val grade: String?,
-    @JsonProperty("학과구분") val major: String?,
-    @JsonProperty("성적기준 상세내용") val grades: String?,
-    @JsonProperty("소득기준 상세내용") val income: String?,
-    @JsonProperty("지원내역 상세내용") val benefit: String?,
-    @JsonProperty("특정자격 상세내용") val qualification: String?,
+    @JsonProperty("학교구분") @JsonAlias("해외유학학교구분") val schoolType: String?,
+    @JsonProperty("학년구분") @JsonAlias("해외유학학년구분") val grade: String?,
+    @JsonProperty("학과구분") @JsonAlias("해외유학설계학과구분") val major: String?,
+    @JsonProperty("성적기준 상세내용") @JsonAlias("성적기준내용") val grades: String?,
+    @JsonProperty("언어기준내용") val language: String?,
+    @JsonProperty("소득기준 상세내용") @JsonAlias("소득제한내용") val income: String?,
+    @JsonProperty("지원내역 상세내용") @JsonAlias("최대지원내용") val benefit: String?,
+    @JsonProperty("특정자격 상세내용") @JsonAlias("특정자격내용") val qualification: String?,
     @JsonProperty("지역거주여부 상세내용") val residence: String?,
-    @JsonProperty("선발방법 상세내용") val selection: String?,
+    @JsonProperty("선발방법 상세내용") @JsonAlias("선발방법내용") val selection: String?,
     @JsonProperty("선발인원 상세내용") val quota: String?,
-    @JsonProperty("자격제한 상세내용") val restriction: String?,
-    @JsonProperty("추천필요여부 상세내용") val recommendation: String?,
+    @JsonProperty("자격제한 상세내용") @JsonAlias("자격제한내용") val restriction: String?,
+    @JsonProperty("추천필요여부 상세내용") @JsonAlias("추천필요내용") val recommendation: String?,
     @JsonProperty("제출서류 상세내용") val documents: String?,
     @JsonProperty("홈페이지 주소") val homepage: String?,
     @JsonProperty("홈페이지주소") val homepageNoSpace: String?,

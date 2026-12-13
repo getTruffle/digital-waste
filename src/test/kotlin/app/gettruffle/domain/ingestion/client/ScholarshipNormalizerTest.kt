@@ -20,6 +20,7 @@ class ScholarshipNormalizerTest {
             "scholarship/university-page2.json",
         )
     private val highSchool = scholarshipBatch(ScholarshipDataset.HIGH_SCHOOL, "scholarship/high-school-page1.json")
+    private val overseas = scholarshipBatch(ScholarshipDataset.OVERSEAS, "scholarship/overseas-page1.json")
 
     @Test
     fun `저장한 대학생·고등학생 응답이 빠짐없이 정규화되고 외부 id가 겹치지 않는다`() {
@@ -28,7 +29,7 @@ class ScholarshipNormalizerTest {
         assertEquals(1000, highSchool.drafts.size)
         assertEquals(emptyList(), highSchool.rejectedIds)
 
-        val ids = (university.drafts + highSchool.drafts).map { it.externalId }
+        val ids = (university.drafts + highSchool.drafts + overseas.drafts).map { it.externalId }
         assertEquals(ids.size, ids.toSet().size)
         assertTrue(university.drafts.all { it.externalId.startsWith("u:") })
         assertTrue(highSchool.drafts.all { it.externalId.startsWith("h:") })
@@ -76,6 +77,24 @@ class ScholarshipNormalizerTest {
             assertFalse(email.containsMatchIn(text), "email in $path")
             assertFalse(mobile.containsMatchIn(text), "mobile number in $path")
         }
+    }
+
+    @Test
+    fun `해외유학 장학금은 열 이름이 달라도 같은 모양으로 옮기고 날짜 없이 데이터셋 페이지로 링크한다`() {
+        assertEquals(75, overseas.drafts.size)
+        assertEquals(emptyList(), overseas.rejectedIds)
+        assertTrue(overseas.drafts.all { it.externalId.startsWith("o:") })
+        assertTrue(overseas.drafts.all { it.originalUrl == "https://www.data.go.kr/data/15145372/fileData.do" })
+        assertTrue(overseas.drafts.all { it.applyStartDate == null && it.applyEndDate == null && !it.rolling })
+
+        val draft = overseas.drafts.single { it.externalId == "o:한미교육위원단|교수/전문가 장학 프로그램" }
+        assertEquals("교수/전문가 장학 프로그램", draft.title)
+        assertEquals("한미교육위원단", draft.organization)
+        assertTrue(draft.bodyText.contains("[지원 내역]\n○ 생활비 : 월 $3164~$4805"))
+        assertTrue(draft.bodyText.contains("[언어 기준]\n※ 기관확인필요"))
+        assertEquals("overseas", draft.sourceHints["dataset"])
+        assertEquals("대학(박사)", draft.sourceHints["학교구분"])
+        assertEquals("https://www.fulbright.or.kr", draft.sourceHints["홈페이지 주소"])
     }
 
     @Test

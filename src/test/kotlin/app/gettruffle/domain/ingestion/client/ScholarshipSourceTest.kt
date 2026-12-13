@@ -59,12 +59,16 @@ class ScholarshipSourceTest {
                     raw = true,
                 ),
             )
+        expectSpec("15145372/v1", "scholarship/oas-overseas.json")
+        server
+            .expect(requestTo(containsString("/15145372/v1/uddi:0c929cdc-0327-4385-8b2a-85353d9f2069?")))
+            .andRespond(json("scholarship/overseas-page1.json"))
 
         val batch = source().fetch()
 
         server.verify()
-        assertEquals(2944, batch.drafts.size)
-        assertEquals(6, batch.apiCalls)
+        assertEquals(3019, batch.drafts.size)
+        assertEquals(8, batch.apiCalls)
     }
 
     @Test

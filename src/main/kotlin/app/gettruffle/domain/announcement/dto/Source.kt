@@ -31,7 +31,12 @@ enum class Source(
         licenseNotice = "공공데이터포털 파일데이터 (이용허락범위 제한 없음)",
         officialHosts = setOf("www.data.go.kr"),
         urlRule = { id ->
-            val dataset = if (id.startsWith(SCHOLARSHIP_HIGH_SCHOOL_PREFIX)) "15116988" else "15028252"
+            val dataset =
+                when {
+                    id.startsWith(SCHOLARSHIP_HIGH_SCHOOL_PREFIX) -> "15116988"
+                    id.startsWith(SCHOLARSHIP_OVERSEAS_PREFIX) -> "15145372"
+                    else -> "15028252"
+                }
             "https://www.data.go.kr/data/$dataset/fileData.do"
         },
     ),
@@ -62,6 +67,7 @@ enum class Source(
     companion object {
         const val SCHOLARSHIP_UNIVERSITY_PREFIX = "u:"
         const val SCHOLARSHIP_HIGH_SCHOOL_PREFIX = "h:"
+        const val SCHOLARSHIP_OVERSEAS_PREFIX = "o:"
 
         private fun encode(value: String): String = URLEncoder.encode(value, StandardCharsets.UTF_8)
     }
