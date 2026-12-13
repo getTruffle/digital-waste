@@ -80,7 +80,7 @@ object AnalysisOutputs {
             target = text(node, "target", SUMMARY_CHARS, "summary.target"),
             benefit = text(node, "benefit", SUMMARY_CHARS, "summary.benefit"),
             deadline = text(node, "deadline", SUMMARY_CHARS, "summary.deadline")?.let { date(it) },
-            documents = strings(node.path("documents"), DOCUMENTS, DOCUMENT_CHARS, "summary.documents"),
+            documents = documents(node.path("documents")),
         )
 
     private fun attributes(node: JsonNode): AnalysisAttributes {
@@ -195,19 +195,14 @@ object AnalysisOutputs {
         return entries.firstOrNull { name(it) == node.asString() } ?: invalid(field)
     }
 
-    private fun strings(
-        node: JsonNode,
-        maxItems: Int,
-        maxChars: Int,
-        field: String,
-    ): List<String> {
-        if (!node.isArray || node.size() > maxItems) invalid(field)
-        return node
-            .toList()
-            .map { item ->
-                if (!item.isString || item.asString().length > maxChars) invalid(field)
-                item.asString().trim()
-            }.filter { it.isNotEmpty() }
+    // The API cannot hold the model to the list limits, so a list over them is dropped (shown as "check the original")
+    // instead of failing the whole analysis over a display field; a list cut short would read as complete.
+    private fun documents(node: JsonNode): List<String> {
+        val items = if (node.isArray) node.toList() else invalid("summary.documents")
+        if (items.any { !it.isString }) invalid("summary.documents")
+        val names = items.map { it.asString() }
+        if (names.size > DOCUMENTS || names.any { it.length > DOCUMENT_CHARS }) return emptyList()
+        return names.map { it.trim() }.filter { it.isNotEmpty() }
     }
 
     private fun text(

@@ -45,6 +45,31 @@ class AnalysisOutputsTest {
     }
 
     @Test
+    fun `제출 서류가 개수나 길이 제한을 넘으면 서류만 비우고 나머지 분석은 살린다`() {
+        val valid = fixture("llm/valid.json")
+        // The fixture already lists two documents; each case swaps the first one for several.
+        val many = (1..10).joinToString(", ") { "\"서류 $it\"" }
+        val long = "\"" + "가".repeat(101) + "\""
+
+        listOf(
+            valid.replace("\"사업계획서\"", many),
+            valid.replace("\"신분증 사본\"", long),
+        ).forEach { text ->
+            val output = AnalysisOutputs.parse(text, TEST_JSON, 2)
+
+            assertEquals(emptyList(), output.summary.documents)
+            assertEquals(39, output.conditions.age?.maxAge)
+        }
+        val nine = (1..9).joinToString(", ") { "\"서류 $it\"" }
+        assertEquals(
+            10,
+            AnalysisOutputs
+                .parse(valid.replace("\"사업계획서\"", nine), TEST_JSON, 2)
+                .summary.documents.size,
+        )
+    }
+
+    @Test
     fun `v1 출력도 읽고 공고 성격은 모름으로 둔다`() {
         val output = AnalysisOutputs.parse(fixture("llm/valid-v1.json"), TEST_JSON, 1)
 
@@ -67,6 +92,7 @@ class AnalysisOutputsTest {
                 valid.replace("\"not_mentioned\"", "\"NOT_MENTIONED\"") to "region.status",
                 valid.replace("\"individual\"", "\"person\"") to "attributes.applicantType",
                 valid.replace("\"newLoan\": false", "\"newLoan\": \"no\"") to "attributes.newLoan",
+                valid.replace("\"신분증 사본\"", "3") to "summary.documents",
             )
 
         cases.forEach { (text, problem) ->
