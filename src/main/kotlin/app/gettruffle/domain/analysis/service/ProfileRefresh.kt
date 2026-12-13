@@ -25,7 +25,7 @@ class ProfileRefresh(
         val batchSize = properties.profile.batchSize
         var cursor = ProfileCursor.START
         var built = 0
-        val failures = mutableListOf<Pair<UUID, RuntimeException>>()
+        val failures = Failures()
         for (round in 1..properties.profile.maxBatches) {
             val batch = profiles.pending(SourceProfiles.VERSION, batchSize, cursor)
             batch.inputs.forEach { input ->
@@ -33,25 +33,42 @@ class ProfileRefresh(
                     profiles.save(input, SourceProfiles.VERSION, builder.build(input))
                     built++
                 } catch (e: RuntimeException) {
-                    failures += input.id to e
+                    failures.add(input.id, e)
                 }
             }
             cursor = batch.next ?: break
             if (batch.inputs.size < batchSize) break
         }
-        if (failures.isNotEmpty()) report(failures)
-        return ProfileRun(built, failures.size)
+        failures.first?.let { report(failures, it) }
+        return ProfileRun(built, failures.count)
     }
 
-    private fun report(failures: List<Pair<UUID, RuntimeException>>) {
-        val (_, first) = failures.first()
-        log.warn(
-            "Profiles not built: count={} sample={} error={}",
-            failures.size,
-            failures.take(SAMPLE).map { it.first },
-            first.javaClass.simpleName,
-        )
-        errorAlerts.report("공통 서식본 생성 (${failures.size}건 실패)", first)
+    private fun report(
+        failures: Failures,
+        first: RuntimeException,
+    ) {
+        log.warn("Profiles not built: count={} sample={} errors={}", failures.count, failures.sample, failures.byType)
+        errorAlerts.report("공통 서식본 생성 (${failures.count}건 실패)", first)
+    }
+
+    // Keeps one exception for the alert and only a sample of ids, however many copies fail in a run.
+    private class Failures {
+        var first: RuntimeException? = null
+            private set
+        var count = 0
+            private set
+        val sample = mutableListOf<UUID>()
+        val byType = sortedMapOf<String, Int>()
+
+        fun add(
+            id: UUID,
+            e: RuntimeException,
+        ) {
+            if (first == null) first = e
+            count++
+            if (sample.size < SAMPLE) sample += id
+            byType.merge(e.javaClass.simpleName, 1, Int::plus)
+        }
     }
 
     private companion object {
