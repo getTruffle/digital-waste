@@ -147,6 +147,8 @@ interface MatchingRow {
     fun getAudience(): String?
 
     fun getConditions(): String?
+
+    fun getApplicable(): Boolean?
 }
 
 // One announcement as matching sees it. Profile-derived values are null until the common-format copy exists.
@@ -165,4 +167,5 @@ data class MatchingCandidate(
     // Region filter keys of the common-format copy; empty when the copy states none.
     val regions: List<String> = emptyList(),
     val audience: Set<Audience> = emptySet(),
+    val applicable: Boolean = true,
 )

@@ -97,6 +97,19 @@ class FeedApiTest : IntegrationTest() {
     }
 
     @Test
+    fun `정책 인프라 구축처럼 신청 대상이 아닌 공고는 피드에 나오지 않는다`() {
+        val userId = member()
+        createAnnouncement(title = "청년 월세 지원", applyEndDate = null, rolling = true)
+        val internal = createAnnouncement(title = "청년통계 기반 강화", applyEndDate = null, rolling = true)
+        profile(internal, applicable = false)
+
+        mockMvc.get("/api/v1/me/feed") { with(asUser(userId)) }.andExpect {
+            jsonPath("$.totalItems") { value(1) }
+            jsonPath("$.items[0].announcement.title") { value("청년 월세 지원") }
+        }
+    }
+
+    @Test
     fun `알 수 없는 판정 값이나 범위 밖 페이지 크기는 400이다`() {
         val userId = member()
 
@@ -301,6 +314,7 @@ class FeedApiTest : IntegrationTest() {
         interestFields: List<String> = emptyList(),
         conditions: ExtractedConditions = ExtractedConditions(),
         regions: List<String> = emptyList(),
+        applicable: Boolean = true,
     ) {
         val document =
             json.writeValueAsString(
@@ -309,6 +323,7 @@ class FeedApiTest : IntegrationTest() {
                     "places" to emptyList<Any>(),
                     "conditions" to conditions,
                     "sections" to emptyList<Any>(),
+                    "applicable" to applicable,
                 ),
             )
         jdbc.update(

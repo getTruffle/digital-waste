@@ -75,7 +75,8 @@ class Gov24NormalizerTest {
         assertPeriod(draft(SELF_RELIANCE_CENTER), null, null, rolling = true)
         assertPeriod(draft(SAVINGS_ACCOUNT), "2026-05-04", "2026-05-20", rolling = false)
         assertPeriod(draft(ARTS_PASS), "2026-02-25", "2026-06-30", rolling = false)
-        assertPeriod(draft(E_BOOK), "2026-02-02", null, rolling = false)
+        // The end date has no year of its own and a note in brackets after it: it takes the start's year.
+        assertPeriod(draft(E_BOOK), "2026-02-02", "2026-11-30", rolling = false)
         assertPeriod(draft(YOUTH_STARTUP_FUND), null, null, rolling = false)
     }
 
@@ -89,6 +90,17 @@ class Gov24NormalizerTest {
         )
         assertPeriod(normalize(SAVINGS_ACCOUNT) { put("신청기한", "2026.01.15.~2025.12.15.") }, null, null, false)
         assertPeriod(normalize(SAVINGS_ACCOUNT) { put("신청기한", "2026.03.02 ~ 예산 소진 시") }, "2026-03-02", null, true)
+    }
+
+    @Test
+    fun `두 자리 연도, 연도 없는 마감일, 마감일 뒤에 붙은 메모도 신청 기간으로 읽는다`() {
+        fun period(text: String) = normalize(SAVINGS_ACCOUNT) { put("신청기한", text) }
+
+        assertPeriod(period("'25.12.22.~'26.12.11."), "2025-12-22", "2026-12-11", rolling = false)
+        assertPeriod(period("2026. 8. 3.(월) ~ 9. 11.(금) 18:00"), "2026-08-03", "2026-09-11", rolling = false)
+        assertPeriod(period("2025. 7. 4. ~ 12. 31.  ※ 단, 시 예산상황에 따라 조기 마감"), "2025-07-04", "2025-12-31", false)
+        assertPeriod(period("2026. 11. 1.~2. 28."), "2026-11-01", "2027-02-28", rolling = false)
+        assertPeriod(period("매년 1월 ~ 2월"), null, null, rolling = false)
     }
 
     @Test

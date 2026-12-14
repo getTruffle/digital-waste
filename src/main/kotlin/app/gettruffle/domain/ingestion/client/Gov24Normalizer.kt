@@ -8,6 +8,7 @@ import app.gettruffle.global.common.text.Contacts
 import tools.jackson.databind.JsonNode
 import tools.jackson.databind.json.JsonMapper
 import tools.jackson.databind.node.ObjectNode
+import java.time.DateTimeException
 import java.time.LocalDate
 
 data class Gov24Batch(
@@ -24,6 +25,9 @@ object Gov24Normalizer {
     private const val HINTS_SCHEMA_VERSION = 1
     private const val RANGE = "~"
     private val WEEKDAY = Regex("""\s*\([월화수목금토일]\)""")
+    private val LEADING_FULL = Regex("""^['’‘]?(\d{4}|\d{2})\.\s*(\d{1,2})\.\s*(\d{1,2})\.?""")
+    private val LEADING_MONTH_DAY = Regex("""^(\d{1,2})\.\s*(\d{1,2})\.?(?!\d)""")
+    private const val CENTURY = 2000
 
     // Contact lines are unused and may name the officer in charge; view counts would churn the payload.
     private val DROPPED_SERVICE_FIELDS = listOf("전화문의", "부서명", "조회수")
@@ -107,8 +111,8 @@ object Gov24Normalizer {
         val text = WEEKDAY.replace(PlainText.of(raw), "")
         if (RANGE in text) {
             val parts = text.split(RANGE, limit = 2).map { it.trim() }
-            val start = KoreanDates.parse(parts[0])
-            val end = KoreanDates.parse(parts[1])
+            val start = KoreanDates.parse(parts[0]) ?: leadingDate(parts[0], null)
+            val end = KoreanDates.parse(parts[1]) ?: leadingDate(parts[1], start)
             // A reversed range is a typo in the source; the service is kept undated rather than dropped.
             if (start != null && end != null && start > end) return Period(null, null, rolling = false)
             if (start != null || end != null) {
@@ -117,6 +121,35 @@ object Gov24Normalizer {
         }
         return Period(null, null, rolling = KoreanDates.isRolling(text))
     }
+
+    // "'26.12.11.", "2026. 2. 2.", or "11. 30." after a start with its year, each possibly followed by a note in
+    // brackets or a time. An end without a year takes the start's year (the next year when that would run backwards).
+    private fun leadingDate(
+        raw: String,
+        start: LocalDate?,
+    ): LocalDate? {
+        LEADING_FULL.find(raw)?.let { m ->
+            val (year, month, day) = m.destructured
+            val fullYear = if (year.length == 2) CENTURY + year.toInt() else year.toInt()
+            return date(fullYear, month.toInt(), day.toInt())
+        }
+        if (start == null) return null
+        val m = LEADING_MONTH_DAY.find(raw) ?: return null
+        val (month, day) = m.destructured
+        val sameYear = date(start.year, month.toInt(), day.toInt()) ?: return null
+        return if (sameYear < start) date(start.year + 1, month.toInt(), day.toInt()) else sameYear
+    }
+
+    private fun date(
+        year: Int,
+        month: Int,
+        day: Int,
+    ): LocalDate? =
+        try {
+            LocalDate.of(year, month, day)
+        } catch (_: DateTimeException) {
+            null
+        }
 
     private fun originalUrl(
         detailUrl: String?,

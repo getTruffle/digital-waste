@@ -43,7 +43,8 @@ class Feeds(
         val member = users.profile(userId)
         val profile = ApplicantProfile(member.ageBand, member.region, member.startupStage)
         val interests = member.interests.map { it.json() }.toSet()
-        val candidates = announcements.openForMatching()
+        // Government-internal projects are not something to apply for, so they stay out of a personal feed.
+        val candidates = announcements.openForMatching().filter { it.applicable }
         val analyzed = analyses.current(candidates.map { it.id })
         val judged =
             candidates
