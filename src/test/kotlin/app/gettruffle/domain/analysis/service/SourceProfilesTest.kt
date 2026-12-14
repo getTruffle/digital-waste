@@ -13,6 +13,8 @@ import app.gettruffle.domain.announcement.dto.SectionKey
 import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
 import app.gettruffle.domain.eligibility.dto.InterestField
+import app.gettruffle.domain.eligibility.dto.Provenance
+import app.gettruffle.domain.eligibility.dto.Region
 import app.gettruffle.domain.ingestion.client.ScholarshipDataset
 import app.gettruffle.domain.ingestion.client.YouthCenterNormalizer
 import app.gettruffle.support.TEST_JSON
@@ -324,7 +326,31 @@ class SourceProfilesTest {
 
         val housing = build(youthCenter[6])
         assertEquals(listOf("housing"), housing.interestFields)
-        assertEquals(ExtractedConditions(), TEST_JSON.convertValue(housing.conditions, ExtractedConditions::class.java))
+        val region = TEST_JSON.convertValue(housing.conditions, ExtractedConditions::class.java).region
+        assertEquals(listOf(Region.CHUNGNAM), region?.regions)
+        assertTrue(region?.subRegionOnly == true)
+        assertEquals(Provenance.SOURCE, region.provenance)
+
+        // All districts of one province: the whole province, so its residents still read as eligible.
+        val province = TEST_JSON.convertValue(build(youthCenter[1]).conditions, ExtractedConditions::class.java).region
+        assertEquals(listOf(Region.JEONNAM_GWANGJU), province?.regions)
+        assertTrue(province?.subRegionOnly == false)
+    }
+
+    @Test
+    fun `보조금24 지자체 서비스는 소관기관의 시도를 출처 지역 조건으로, 중앙부처 서비스는 조건 없이 둔다`() {
+        val central = gov24.first { it.sourceHints["소관기관유형"] == "중앙행정기관" }
+        // The captured page holds central agencies only, so a district service is made from one of them.
+        val local = central.copy(organization = "경기도 과천시", sourceHints = central.sourceHints + ("소관기관유형" to "시군구"))
+        val province = central.copy(organization = "경기도", sourceHints = central.sourceHints + ("소관기관유형" to "광역시도"))
+
+        val region = TEST_JSON.convertValue(build(local).conditions, ExtractedConditions::class.java).region
+        assertEquals(listOf(Region.GYEONGGI), region?.regions)
+        assertTrue(region?.subRegionOnly == true)
+        assertEquals(Provenance.SOURCE, region.provenance)
+        assertNull(TEST_JSON.convertValue(build(central).conditions, ExtractedConditions::class.java).region)
+        val whole = TEST_JSON.convertValue(build(province).conditions, ExtractedConditions::class.java).region
+        assertTrue(whole?.subRegionOnly == false)
     }
 
     @Test

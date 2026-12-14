@@ -218,6 +218,46 @@ class EligibilityTest {
     }
 
     @Test
+    fun `출처 지역은 본문에 지역 제한이 없을 때만 쓰여 다른 시도는 확인 필요가 되고 본문의 검증된 거주 조건은 그대로 둔다`() {
+        val sourceJeonnam =
+            ExtractedConditions(
+                region =
+                    RegionCondition(
+                        ConditionStatus.SPECIFIED,
+                        listOf(Region.JEONNAM_GWANGJU),
+                        evidence = "온통청년 지역 코드: 전남광주통합특별시",
+                        provenance = Provenance.SOURCE,
+                    ),
+            )
+        val sourceGokseong = sourceJeonnam.copy(region = sourceJeonnam.region?.copy(subRegionOnly = true))
+        val jeonnamMember = member.copy(region = Region.JEONNAM_GWANGJU)
+
+        // The text states no region: outsiders are no longer told "eligible", insiders still are.
+        assertEquals(Verdict.NEEDS_CHECK, Eligibility.evaluate(notLimited, sourceJeonnam, member).verdict)
+        assertEquals(UNKNOWN, Eligibility.evaluate(notLimited, sourceJeonnam, member).of(ConditionKey.REGION))
+        assertEquals(MATCH, Eligibility.evaluate(notLimited, sourceJeonnam, jeonnamMember).of(ConditionKey.REGION))
+        // Only some districts are listed, so a resident elsewhere in the province is a check.
+        assertEquals(UNKNOWN, Eligibility.evaluate(notLimited, sourceGokseong, jeonnamMember).of(ConditionKey.REGION))
+
+        // A verified residence limit in the text keeps its clear answer.
+        val daeguResidence =
+            RegionCondition(
+                ConditionStatus.SPECIFIED,
+                listOf(Region.DAEGU),
+                basis = RegionBasis.RESIDENCE,
+                evidence = "19 ~ 39세 대구시 거주 무주택 청년",
+                provenance = Provenance.LLM,
+            )
+        val sourceDaegu =
+            ExtractedConditions(
+                region = sourceJeonnam.region?.copy(regions = listOf(Region.DAEGU), evidence = "온통청년 지역 코드: 대구광역시"),
+            )
+        val result = Eligibility.evaluate(notLimited.copy(region = daeguResidence), sourceDaegu, member)
+        assertEquals(MISMATCH, result.of(ConditionKey.REGION))
+        assertEquals(Verdict.INELIGIBLE, result.verdict)
+    }
+
+    @Test
     fun `판정 이유는 모호한 쪽의 이유를 쓰고 같은 결과면 출처의 구체적 조건을 쓴다`() {
         val ambiguous = notLimited.copy(stage = StageCondition(ConditionStatus.AMBIGUOUS, provenance = Provenance.LLM))
         val sourceMember =

@@ -62,6 +62,8 @@ class YouthCenterNormalizerTest {
         assertNull(draft.applyEndDate)
         assertEquals("전남광주통합특별시", draft.organization)
         assertEquals(listOf("전남광주통합특별시"), draft.sourceHints["regions"])
+        // All 27 districts of the merged province are listed.
+        assertEquals(emptyList<String>(), draft.sourceHints["partialRegions"])
     }
 
     @Test
@@ -90,6 +92,9 @@ class YouthCenterNormalizerTest {
         assertEquals(listOf("전국"), YouthCenterNormalizer.provinces(everyProvince))
         assertEquals(listOf("전남광주통합특별시"), YouthCenterNormalizer.provinces("29110,46110,12110,"))
         assertEquals(emptyList(), YouthCenterNormalizer.provinces(""))
+        // One district of a province is partial; every Sejong district (there is one) is whole.
+        assertEquals(listOf("전남광주통합특별시"), YouthCenterNormalizer.partialProvinces("12330"))
+        assertEquals(emptyList(), YouthCenterNormalizer.partialProvinces("36110"))
     }
 
     @Test

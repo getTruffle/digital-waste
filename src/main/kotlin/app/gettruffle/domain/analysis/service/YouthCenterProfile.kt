@@ -5,10 +5,16 @@ import app.gettruffle.domain.announcement.dto.ApplicantType
 import app.gettruffle.domain.announcement.dto.Place
 import app.gettruffle.domain.announcement.dto.PlaceBasis
 import app.gettruffle.domain.announcement.dto.ProfileInput
+import app.gettruffle.domain.eligibility.dto.ConditionStatus
+import app.gettruffle.domain.eligibility.dto.ExtractedConditions
 import app.gettruffle.domain.eligibility.dto.InterestField
+import app.gettruffle.domain.eligibility.dto.Provenance
+import app.gettruffle.domain.eligibility.dto.Region
+import app.gettruffle.domain.eligibility.dto.RegionCondition
 
 // Target ages are not mapped: the age-limit flag and the numbers often disagree ("Y" with 15~40, "N" with 0~0), so
-// they stay in the hints for the text analysis. The district codes become the places the policy covers.
+// they stay in the hints for the text analysis. The district codes become the places the policy covers and a source
+// region condition, so a policy whose text names no region does not read as open to every province.
 object YouthCenterProfile : SourceProfile {
     private const val STARTUP = "창업"
     private val COMMA = Regex(",")
@@ -44,6 +50,24 @@ object YouthCenterProfile : SourceProfile {
 
     override fun places(input: ProfileInput): List<Place> =
         SourceProfiles.places(SourceProfiles.hintList(input, "regions"), PlaceBasis.COVERAGE)
+
+    override fun conditions(input: ProfileInput): ExtractedConditions {
+        val names = SourceProfiles.hintList(input, "regions")
+        val regions = names.mapNotNull { Region.parse(it) }.distinct()
+        if (Region.NATIONWIDE in names || regions.isEmpty()) return ExtractedConditions()
+        val partial = SourceProfiles.hintList(input, "partialRegions").isNotEmpty()
+        val scope = if (partial) " (일부 시·군·구)" else ""
+        return ExtractedConditions(
+            region =
+                RegionCondition(
+                    ConditionStatus.SPECIFIED,
+                    regions,
+                    subRegionOnly = partial,
+                    evidence = "온통청년 지역 코드: ${names.joinToString(", ")}$scope",
+                    provenance = Provenance.SOURCE,
+                ),
+        )
+    }
 
     private fun middleClasses(input: ProfileInput): List<String> =
         SourceProfiles.tokens(SourceProfiles.hint(input, "mclsfNm"), COMMA)
