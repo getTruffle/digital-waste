@@ -28,6 +28,8 @@ data class SignUpConsents(
     val ageConfirmed14Plus: Boolean,
     val termsAgreed: Boolean,
     val privacyAgreed: Boolean,
+    // Optional, unticked by default: tailored announcement mail.
+    val notificationMailAgreed: Boolean = false,
 ) {
     val complete: Boolean get() = ageConfirmed14Plus && termsAgreed && privacyAgreed
 }

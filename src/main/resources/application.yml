@@ -113,6 +113,7 @@ app:
       age-14-plus: draft-1
       terms: draft-1
       privacy: draft-1
+      notification-mail: draft-1
   mail:
     from: ${MAIL_FROM:Truffle <no-reply@gettruffle.app>}
   admin:

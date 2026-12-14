@@ -41,18 +41,19 @@ class SignIns(
             throw BusinessException(AuthErrorCode.AUTH_SIGN_UP_CONSENT_REQUIRED)
         }
         if (links.consume(tokenHash, now) == 0) throw BusinessException(AuthErrorCode.AUTH_MAGIC_LINK_INVALID)
-        val user = existing ?: users.signUp(link.email, grants())
+        val user = existing ?: users.signUp(link.email, grants(consents?.notificationMailAgreed == true))
         users.touch(user.id)
         val session = sessions.open(user.id)
         return SignedIn(session, SessionResponse(user, session.expiresAt, existing == null))
     }
 
-    private fun grants(): List<ConsentGrant> {
+    private fun grants(notificationMail: Boolean): List<ConsentGrant> {
         val versions = properties.consentVersions
-        return listOf(
+        return listOfNotNull(
             ConsentGrant(ConsentType.AGE_14_PLUS, versions.age14Plus),
             ConsentGrant(ConsentType.TERMS, versions.terms),
             ConsentGrant(ConsentType.PRIVACY, versions.privacy),
+            ConsentGrant(ConsentType.NOTIFICATION_MAIL, versions.notificationMail).takeIf { notificationMail },
         )
     }
 }

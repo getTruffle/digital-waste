@@ -37,9 +37,12 @@ data class AuthProperties(
         val age14Plus: String,
         val terms: String,
         val privacy: String,
+        val notificationMail: String,
     ) {
+        val all: List<String> get() = listOf(age14Plus, terms, privacy, notificationMail)
+
         init {
-            require(listOf(age14Plus, terms, privacy).all { it.isNotBlank() && it.length <= MAX_VERSION_LENGTH }) {
+            require(all.all { it.isNotBlank() && it.length <= MAX_VERSION_LENGTH }) {
                 "app.auth.consent-versions must be 1 to $MAX_VERSION_LENGTH characters"
             }
         }

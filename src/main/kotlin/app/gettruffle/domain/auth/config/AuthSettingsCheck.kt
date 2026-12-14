@@ -19,7 +19,7 @@ class AuthSettingsCheck(
         }
         val versions = properties.consentVersions
         require(
-            developerRun || listOf(versions.age14Plus, versions.terms, versions.privacy).none { it.startsWith(DRAFT) },
+            developerRun || versions.all.none { it.startsWith(DRAFT) },
         ) {
             "app.auth.consent-versions must name published documents outside local and test"
         }
