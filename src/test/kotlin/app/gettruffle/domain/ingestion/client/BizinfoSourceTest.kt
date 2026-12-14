@@ -128,13 +128,29 @@ class BizinfoSourceTest {
             ).andRespond(withException(SocketTimeoutException("Read timed out")))
         server
             .expect(requestTo(containsString("&pageNo=1&")))
-            .andRespond(withSuccess(fixture("bizinfo/announcements-page1.json"), MediaType.APPLICATION_JSON))
+            .andRespond(withSuccess(onlyPage("bizinfo/announcements-page1.json"), MediaType.APPLICATION_JSON))
 
         val batch = source().fetch()
 
         server.verify()
         assertEquals(3, batch.apiCalls)
         assertEquals(20, batch.drafts.size)
+    }
+
+    @Test
+    fun `전체 건수가 남았으면 짧은 페이지에서 멈추지 않는다`() {
+        server
+            .expect(requestTo(containsString("&pageNo=1&")))
+            .andRespond(withSuccess(fixture("bizinfo/announcements-page1.json"), MediaType.APPLICATION_JSON))
+        server
+            .expect(requestTo(containsString("&pageNo=2&")))
+            .andRespond(withSuccess(fixture("bizinfo/announcements-all-page2.json"), MediaType.APPLICATION_JSON))
+
+        val batch = source().fetch()
+
+        server.verify()
+        assertEquals(2, batch.apiCalls)
+        assertEquals(20 + 56, batch.fetched)
     }
 
     @Test
@@ -171,6 +187,10 @@ class BizinfoSourceTest {
         code: String,
         message: String,
     ) = """{"response":{"header":{"resultCode":"$code","resultMsg":"$message"},"body":{"items":{},"totalCount":0}}}"""
+
+    // A stored first page whose total says nothing more is left.
+    private fun onlyPage(path: String): String =
+        fixture(path).replace(Regex("\"totalCount\":\\d+"), "\"totalCount\":20")
 
     private fun source(
         pageSize: Int = 1000,

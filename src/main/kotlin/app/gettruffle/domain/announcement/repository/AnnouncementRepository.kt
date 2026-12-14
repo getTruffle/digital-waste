@@ -200,6 +200,35 @@ interface AnnouncementRepository : JpaRepository<Announcement, UUID> {
         on: LocalDate,
     ): Int
 
+    // Stored programmes whose application period ended on or after `since` and before `today`.
+    @Query(
+        value = """
+            select count(*) from announcement
+            where source = :source and apply_end_date >= :since and apply_end_date < :today
+        """,
+        nativeQuery = true,
+    )
+    fun countEndedBetween(
+        source: String,
+        since: LocalDate,
+        today: LocalDate,
+    ): Long
+
+    @Query(
+        value = """
+            select count(*) from announcement
+            where source = :source and apply_end_date >= :since and apply_end_date < :today
+              and external_id not in (:listed)
+        """,
+        nativeQuery = true,
+    )
+    fun countEndedBetweenExcept(
+        source: String,
+        since: LocalDate,
+        today: LocalDate,
+        listed: Collection<String>,
+    ): Long
+
     @Query(value = "select count(*) from announcement a where a.source = :source and $OPEN_ON_DAY", nativeQuery = true)
     fun countOpen(
         source: String,

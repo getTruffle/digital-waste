@@ -2,12 +2,15 @@ package app.gettruffle.domain.ingestion.service
 
 import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.ingestion.dto.DailyScan
+import app.gettruffle.domain.ingestion.dto.GuardBaseline
 import app.gettruffle.domain.ingestion.dto.IngestionCounts
 import app.gettruffle.domain.ingestion.dto.IngestionRunResponse
 import app.gettruffle.domain.ingestion.dto.IngestionStatus
 import app.gettruffle.domain.ingestion.entity.IngestionRun
 import app.gettruffle.domain.ingestion.repository.IngestionRunRepository
 import app.gettruffle.global.common.response.PageResponse
+import app.gettruffle.global.common.time.SEOUL
+import app.gettruffle.global.common.time.todayInSeoul
 import org.springframework.data.domain.PageRequest
 import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
@@ -60,9 +63,24 @@ class IngestionRuns(
         reason: String,
     ) = require(id).fail(apiCalls, reason, clock.instant())
 
+    // An empty run measures nothing: a feed that once answered nothing must not let any count through next time. A
+    // drop is confirmed only by a run on a later day in Seoul, so a re-run the same day (someone checking the alert)
+    // is measured against the last success again.
     @Transactional(readOnly = true)
-    fun lastValidCount(source: Source): Int? =
-        runs.findFirstBySourceAndStatusOrderByStartedAtDesc(source, IngestionStatus.SUCCEEDED)?.validCount
+    fun baseline(source: Source): GuardBaseline? {
+        val last = latest(source, FINISHED_WITH_COUNTS) ?: return null
+        if (last.status == IngestionStatus.SUCCEEDED) return GuardBaseline(last.validCount, last.startedAt, false)
+        val succeeded = latest(source, SUCCEEDED_ONLY)
+        if (last.startedAt.atZone(SEOUL).toLocalDate() == clock.todayInSeoul()) {
+            return succeeded?.let { GuardBaseline(it.validCount, it.startedAt, false) }
+        }
+        return GuardBaseline(last.validCount, last.startedAt, true, succeeded?.validCount)
+    }
+
+    private fun latest(
+        source: Source,
+        statuses: Collection<IngestionStatus>,
+    ): IngestionRun? = runs.findCounted(source, statuses, PageRequest.of(0, 1)).firstOrNull()
 
     @Transactional(readOnly = true)
     fun list(
@@ -90,5 +108,7 @@ class IngestionRuns(
 
     private companion object {
         val SCAN_WINDOW: Duration = Duration.ofDays(14)
+        val FINISHED_WITH_COUNTS = setOf(IngestionStatus.SUCCEEDED, IngestionStatus.SUSPICIOUS)
+        val SUCCEEDED_ONLY = setOf(IngestionStatus.SUCCEEDED)
     }
 }

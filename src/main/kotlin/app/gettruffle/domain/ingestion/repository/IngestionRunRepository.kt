@@ -20,10 +20,19 @@ interface IngestionRunRepository : JpaRepository<IngestionRun, UUID> {
         status: IngestionStatus,
     ): List<IngestionRun>
 
-    fun findFirstBySourceAndStatusOrderByStartedAtDesc(
+    // Finished runs that kept at least one valid announcement, newest first.
+    @Query(
+        """
+            select r from IngestionRun r
+            where r.source = :source and r.status in :statuses and r.fetched > r.failed
+            order by r.startedAt desc
+        """,
+    )
+    fun findCounted(
         source: Source,
-        status: IngestionStatus,
-    ): IngestionRun?
+        statuses: Collection<IngestionStatus>,
+        pageable: Pageable,
+    ): List<IngestionRun>
 
     @Modifying
     @Query(

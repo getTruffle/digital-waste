@@ -86,7 +86,9 @@ class Gov24Source(
                     fetchPage(operation, page)
                 }
             items += result.items
-            if (result.items.size < settings.pageSize || page * settings.pageSize >= result.totalCount) {
+            warnShortPage(log, source, page, result.items.size, settings.pageSize, result.totalCount)
+            // A short page before the total is a gap, not the end, so paging goes on; an empty one ends it.
+            if (page * settings.pageSize >= result.totalCount || result.items.isEmpty()) {
                 return Gov24Page(result.totalCount, items)
             }
             page++

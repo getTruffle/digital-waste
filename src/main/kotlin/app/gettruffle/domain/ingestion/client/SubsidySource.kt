@@ -86,7 +86,9 @@ class SubsidySource(
                     fetchPage(year, day, page)
                 }
             rows += result.items
-            if (result.items.size < settings.pageSize || page * settings.pageSize >= result.totalCount) return rows
+            warnShortPage(log, source, page, result.items.size, settings.pageSize, result.totalCount)
+            // A short page before the total is a gap, not the end, so paging goes on; an empty one ends it.
+            if (page * settings.pageSize >= result.totalCount || result.items.isEmpty()) return rows
             page++
             if (page > settings.maxPages) throw SourceFetchException(TOO_MANY_PAGES)
         }
