@@ -190,6 +190,7 @@ class BizinfoSourceTest {
                         settings,
                         settings,
                         settings,
+                        settings,
                     ),
             )
         return BizinfoSource(builder.build(), settings, IngestionClients.retryTemplate(properties), TEST_JSON)

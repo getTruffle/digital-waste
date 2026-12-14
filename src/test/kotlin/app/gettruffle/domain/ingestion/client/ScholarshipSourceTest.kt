@@ -170,6 +170,7 @@ class ScholarshipSourceTest {
                         settings,
                         settings,
                         settings,
+                        settings,
                     ),
             )
         return ScholarshipSource(builder.build(), settings, IngestionClients.retryTemplate(properties), TEST_JSON)

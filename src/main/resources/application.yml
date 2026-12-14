@@ -180,3 +180,10 @@ app:
         api-key: ${DATA_GO_KR_API_KEY:}
         page-size: 1000
         max-pages: 5
+      # 온통청년's own Open API (key from the portal, not data.go.kr). 4,000 policies in 2026-12, pages up to 500.
+      youth-center:
+        enabled: true
+        base-url: https://www.youthcenter.go.kr
+        api-key: ${YOUTH_CENTER_API_KEY:}
+        page-size: 500
+        max-pages: 20

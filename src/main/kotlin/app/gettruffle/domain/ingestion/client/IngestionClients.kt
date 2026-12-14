@@ -59,6 +59,12 @@ class IngestionClients(
         return SubsidySource(publicApi(settings.baseUrl), settings, retryTemplate(properties), json, clock)
     }
 
+    @Bean
+    fun youthCenterSource(json: JsonMapper): YouthCenterSource {
+        val settings = properties.sources.youthCenter
+        return YouthCenterSource(publicApi(settings.baseUrl), settings, retryTemplate(properties), json)
+    }
+
     private fun publicApi(baseUrl: String): RestClient {
         val requestFactory =
             SimpleClientHttpRequestFactory().apply {

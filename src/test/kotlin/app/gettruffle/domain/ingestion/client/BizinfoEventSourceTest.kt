@@ -111,6 +111,7 @@ class BizinfoEventSourceTest {
                         settings,
                         settings,
                         settings,
+                        settings,
                     ),
             )
         return BizinfoEventSource(builder.build(), settings, IngestionClients.retryTemplate(properties), TEST_JSON)

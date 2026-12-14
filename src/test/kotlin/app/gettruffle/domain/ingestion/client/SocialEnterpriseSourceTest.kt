@@ -138,6 +138,7 @@ class SocialEnterpriseSourceTest {
                         settings,
                         settings,
                         settings,
+                        settings,
                     ),
             )
         return SocialEnterpriseSource(builder.build(), settings, IngestionClients.retryTemplate(properties), TEST_JSON)

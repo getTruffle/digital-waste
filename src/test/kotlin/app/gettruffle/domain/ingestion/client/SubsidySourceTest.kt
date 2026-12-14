@@ -119,7 +119,16 @@ class SubsidySourceTest {
                 enabled = false,
                 retryDelay = Duration.ofMillis(1),
                 sources =
-                    IngestionProperties.Sources(settings, settings, settings, settings, settings, settings, settings),
+                    IngestionProperties.Sources(
+                        settings,
+                        settings,
+                        settings,
+                        settings,
+                        settings,
+                        settings,
+                        settings,
+                        settings,
+                    ),
             )
         return SubsidySource(builder.build(), settings, IngestionClients.retryTemplate(properties), TEST_JSON, CLOCK)
     }

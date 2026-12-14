@@ -83,6 +83,7 @@ object SourceProfiles {
             Source.GOV24 -> Gov24Profile
             Source.SOCIAL_ENTERPRISE -> SocialEnterpriseProfile
             Source.SUBSIDY -> SubsidyProfile
+            Source.YOUTH_CENTER -> YouthCenterProfile
         }
 
     private fun periodType(input: ProfileInput): PeriodType =

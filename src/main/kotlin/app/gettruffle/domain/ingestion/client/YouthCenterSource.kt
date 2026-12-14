@@ -1,0 +1,106 @@
+package app.gettruffle.domain.ingestion.client
+
+import app.gettruffle.domain.announcement.dto.AnnouncementDraft
+import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.ingestion.config.IngestionProperties
+import org.slf4j.LoggerFactory
+import org.springframework.core.retry.RetryException
+import org.springframework.core.retry.RetryTemplate
+import org.springframework.web.client.RestClient
+import org.springframework.web.client.RestClientException
+import tools.jackson.databind.json.JsonMapper
+import java.time.DayOfWeek
+
+class YouthCenterSource(
+    private val rest: RestClient,
+    private val settings: IngestionProperties.SourceSettings,
+    private val retry: RetryTemplate,
+    private val json: JsonMapper,
+) : AnnouncementSource {
+    private val log = LoggerFactory.getLogger(javaClass)
+
+    override val source = Source.YOUTH_CENTER
+
+    override val enabled: Boolean get() = settings.enabled
+
+    override val configured: Boolean get() = settings.configured
+
+    override val runOn: Set<DayOfWeek> get() = settings.runOn
+
+    // The whole list (4,000 policies in 2026-12) comes in pages of up to 500. Closed policies carry no dates, so they
+    // would look open; they are left out rather than stored.
+    override fun fetch(): SourceBatch {
+        var calls = 0
+        val drafts = mutableListOf<AnnouncementDraft>()
+        val rejected = mutableListOf<String>()
+        try {
+            var page = 1
+            while (true) {
+                val result =
+                    withRetry {
+                        calls++
+                        fetchPage(page)
+                    }
+                result.items
+                    .filter { it.path("aplyPrdSeCd").asString("") != CLOSED }
+                    .forEach { node ->
+                        try {
+                            drafts += YouthCenterNormalizer.normalize(node, json)
+                        } catch (e: RuntimeException) {
+                            val externalId = node.path("plcyNo").asString("?")
+                            rejected += externalId
+                            log.warn(
+                                "YouthCenter item rejected: externalId={} reason={}",
+                                externalId,
+                                e.javaClass.simpleName,
+                            )
+                        }
+                    }
+                if (result.items.size < settings.pageSize || page * settings.pageSize >= result.totalCount) break
+                page++
+                if (page > settings.maxPages) throw SourceFetchException("YouthCenter has too many pages")
+            }
+        } catch (e: SourceFetchException) {
+            throw e.afterCalls(calls)
+        }
+        return SourceBatch(drafts, rejected, calls)
+    }
+
+    private fun fetchPage(page: Int): YouthCenterPage {
+        val (status, body) =
+            try {
+                rest
+                    .get()
+                    .uri { builder ->
+                        builder
+                            .path(OPERATION)
+                            .queryParam("apiKeyNm", "{apiKey}")
+                            .queryParam("pageType", LIST)
+                            .queryParam("rtnType", "json")
+                            .queryParam("pageNum", page)
+                            .queryParam("pageSize", settings.pageSize)
+                            .build(mapOf("apiKey" to settings.apiKey))
+                    }.exchange { _, response -> response.statusCode.value() to utf8Body(response) }
+            } catch (e: RestClientException) {
+                throw SourceFetchException("YouthCenter request failed: ${e.javaClass.simpleName}", retryable = true)
+            }
+        return YouthCenterResponse.parse(json, status, body)
+    }
+
+    private fun <T : Any> withRetry(call: () -> T): T =
+        try {
+            retry.execute { call() }
+        } catch (e: RetryException) {
+            val last = e.cause as? SourceFetchException ?: throw SourceFetchException("YouthCenter retry failed")
+            log.warn("YouthCenter call failed: {} (retryable={})", last.message, last.retryable)
+            throw last
+        }
+
+    companion object {
+        const val OPERATION = "/go/ythip/getPlcy"
+        const val LIST = "1"
+
+        // Application period codes: 0057001 dated, 0057002 rolling, 0057003 closed.
+        const val CLOSED = "0057003"
+    }
+}

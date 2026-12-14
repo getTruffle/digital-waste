@@ -79,6 +79,15 @@ enum class Source(
             "https://plus.gov.kr/portal/benefitV2/benefitTotalSrvcList/benefitSrvcDtl?bnefType=all&svcId=${encode(it)}"
         },
     ),
+
+    // The portal's own policy view, filled in on the client; checked in a browser before release. Its terms forbid
+    // commercial use without consent, and the owner relies on the approved key application (TODO D30).
+    YOUTH_CENTER(
+        sourceName = "온통청년",
+        licenseNotice = "온통청년 Open API (국무조정실)",
+        officialHosts = setOf("www.youthcenter.go.kr"),
+        urlRule = { "https://www.youthcenter.go.kr/youthPolicy/ythPlcyTotalSearch/ythPlcyDetail/${encode(it)}" },
+    ),
     ;
 
     fun originalUrl(externalId: String): String = urlRule(externalId)

@@ -11,11 +11,14 @@ import app.gettruffle.domain.announcement.dto.ProfileDraft
 import app.gettruffle.domain.announcement.dto.ProfileInput
 import app.gettruffle.domain.announcement.dto.SectionKey
 import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.eligibility.dto.ExtractedConditions
 import app.gettruffle.domain.eligibility.dto.InterestField
 import app.gettruffle.domain.ingestion.client.ScholarshipDataset
+import app.gettruffle.domain.ingestion.client.YouthCenterNormalizer
 import app.gettruffle.support.TEST_JSON
 import app.gettruffle.support.bizinfoBatch
 import app.gettruffle.support.bizinfoEventBatch
+import app.gettruffle.support.fixture
 import app.gettruffle.support.gov24Batch
 import app.gettruffle.support.kStartupBatch
 import app.gettruffle.support.scholarshipBatch
@@ -42,10 +45,18 @@ class SourceProfilesTest {
     private val gov24 = gov24Batch().drafts
     private val socialEnterprise = socialEnterpriseBatch("social-enterprise/announcements-page1.json").drafts
     private val subsidy = subsidyBatch("subsidy/updated-20261007.json", "subsidy/updated-20261118.json").drafts
+    private val youthCenter =
+        TEST_JSON
+            .readTree(fixture("youth-center/policies-page1.json"))
+            .path("result")
+            .path("youthPolicyList")
+            .toList()
+            .map { YouthCenterNormalizer.normalize(it, TEST_JSON) }
 
     @Test
     fun `모든 출처의 저장된 응답이 공통 서식으로 빠짐없이 옮겨진다`() {
-        val all = kStartup + bizinfo + events + scholarships + overseas + gov24 + socialEnterprise + subsidy
+        val all =
+            kStartup + bizinfo + events + scholarships + overseas + gov24 + socialEnterprise + subsidy + youthCenter
         val vocabulary = InterestField.entries.map { it.json() }.toSet()
 
         val drafts = all.map { build(it) }
@@ -297,6 +308,24 @@ class SourceProfilesTest {
             sourceHints = draft.sourceHints,
             contentHash = "0".repeat(64),
         )
+
+    @Test
+    fun `온통청년은 지역 코드에서 나온 시도를 지원 지역으로 두고 중분류를 관심 분야로 옮긴다`() {
+        val local = build(youthCenter[0])
+        assertEquals(listOf("chungnam"), local.regions)
+        assertEquals(listOf("youth_jobs"), local.interestFields)
+        assertEquals(ApplicantType.INDIVIDUAL, local.applicantType)
+        assertEquals(AnnouncementKind.PUBLIC_SERVICE, local.kind)
+
+        val startup = build(youthCenter[4])
+        assertEquals(listOf("daegu"), startup.regions)
+        assertTrue("commercialization" in startup.interestFields)
+        assertEquals(ApplicantType.UNKNOWN, startup.applicantType)
+
+        val housing = build(youthCenter[6])
+        assertEquals(listOf("housing"), housing.interestFields)
+        assertEquals(ExtractedConditions(), TEST_JSON.convertValue(housing.conditions, ExtractedConditions::class.java))
+    }
 
     @Test
     fun `출처마다 매핑기가 있다`() {

@@ -199,6 +199,7 @@ class Gov24SourceTest {
                         settings,
                         settings,
                         settings,
+                        settings,
                     ),
             )
         return Gov24Source(builder.build(), settings, IngestionClients.retryTemplate(properties), TEST_JSON)
