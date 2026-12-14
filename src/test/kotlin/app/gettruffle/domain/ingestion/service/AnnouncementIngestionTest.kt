@@ -291,6 +291,46 @@ class AnnouncementIngestionTest : IntegrationTest() {
     }
 
     @Test
+    fun `기준 실행에 없던 저장분은 마감됐어도 기준에서 빼지 않는다`() {
+        val day1 = LocalDate.parse("2026-12-15")
+        // Day 0: rows that leave the feed afterwards and end on day 1.
+        fakeSource.next = SourceBatch((41..100).map { draft(externalId = "$it", applyEndDate = day1) }, emptyList(), 1)
+        ingestion.runAll()
+        // Day 1 (the baseline): 40 others, still open later.
+        clock.advance(Duration.ofDays(1))
+        val open = (1..40).map { draft(externalId = "$it", applyEndDate = day1.plusDays(30)) }
+        fakeSource.next = SourceBatch(open, emptyList(), 1)
+        ingestion.runAll()
+        // Day 2: the feed breaks down to 15.
+        clock.advance(Duration.ofDays(1))
+        fakeSource.next = SourceBatch(open.take(15), emptyList(), 1)
+        ingestion.runAll()
+
+        assertEquals("SUSPICIOUS", runs().last().status)
+        assertEquals("valid announcements dropped from 40 to 15", runs().last().errorMessage)
+    }
+
+    @Test
+    fun `공고 저장이 전부 실패하면 성공이 아니라 실패로 기록하고 알린다`() {
+        // Not JSON for the jsonb column: every save fails in the database, as a schema fault would.
+        val broken = listOf("a", "b").map { draft(externalId = it, rawPayload = "not json") }
+        fakeSource.next = SourceBatch(broken, emptyList(), 1)
+
+        ingestion.runAll()
+
+        val run = runs().single()
+        assertEquals("FAILED", run.status)
+        assertEquals("every announcement failed to save (2)", run.errorMessage)
+        assertTrue(
+            mailer
+                .sentTo("ops@gettruffle.app")
+                .single()
+                .subject
+                .contains("저장 전부 실패"),
+        )
+    }
+
+    @Test
     fun `해가 바뀌어 접수 기간이 끝난 공고가 한꺼번에 빠져도 급감으로 보지 않는다`() {
         val all = kStartupBatch("kstartup/announcements-open-all.json").drafts
         val newYear = LocalDate.parse("2027-01-01")

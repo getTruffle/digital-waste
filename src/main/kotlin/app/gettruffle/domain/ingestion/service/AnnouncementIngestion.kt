@@ -138,7 +138,7 @@ class AnnouncementIngestion(
             baseline?.let {
                 upserts.endedSince(
                     source,
-                    it.startedAt.atZone(SEOUL).toLocalDate(),
+                    it.startedAt,
                     batch.drafts.map { d ->
                         d.externalId
                     },
@@ -174,6 +174,16 @@ class AnnouncementIngestion(
                     e.javaClass.simpleName,
                 )
             }
+        }
+        // Every row failing to save points at the database or the schema, not the feed: the run is a failure and someone
+        // hears of it, rather than a "success" that repeats quietly every day. Closures wait for a run that saved.
+        val saveFailures = failedIds.size - batch.rejectedIds.size
+        if (batch.drafts.isNotEmpty() && saveFailures == batch.drafts.size) {
+            val reason = "every announcement failed to save (${batch.drafts.size})"
+            runs.fail(runId, batch.apiCalls, reason)
+            log.warn("Ingestion saved nothing: source={} reason={}", source, reason)
+            alert(source, "수집 실패 (저장 전부 실패)", reason, batch.fetched, batch.apiCalls)
+            return
         }
         val closureNote = close(source, batch)
         val counts = IngestionCounts(batch.fetched, created, updated, failedIds.size)

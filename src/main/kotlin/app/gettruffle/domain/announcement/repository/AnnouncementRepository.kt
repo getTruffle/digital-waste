@@ -200,11 +200,13 @@ interface AnnouncementRepository : JpaRepository<Announcement, UUID> {
         on: LocalDate,
     ): Int
 
-    // Stored programmes whose application period ended on or after `since` and before `today`.
+    // Stored programmes seen at or after `seenSince` (the baseline run) whose application period ended on or after
+    // `since` and before `today`.
     @Query(
         value = """
             select count(*) from announcement
             where source = :source and apply_end_date >= :since and apply_end_date < :today
+              and last_seen_at >= :seenSince
         """,
         nativeQuery = true,
     )
@@ -212,13 +214,14 @@ interface AnnouncementRepository : JpaRepository<Announcement, UUID> {
         source: String,
         since: LocalDate,
         today: LocalDate,
+        seenSince: Instant,
     ): Long
 
     @Query(
         value = """
             select count(*) from announcement
             where source = :source and apply_end_date >= :since and apply_end_date < :today
-              and external_id not in (:listed)
+              and last_seen_at >= :seenSince and external_id not in (:listed)
         """,
         nativeQuery = true,
     )
@@ -226,6 +229,7 @@ interface AnnouncementRepository : JpaRepository<Announcement, UUID> {
         source: String,
         since: LocalDate,
         today: LocalDate,
+        seenSince: Instant,
         listed: Collection<String>,
     ): Long
 
