@@ -266,7 +266,7 @@ class EligibilityTest {
     }
 
     @Test
-    fun `출처 나이는 본문에 나이가 없을 때만 쓰여 범위 밖이면 확인 필요가 되고 본문의 검증된 나이는 그대로 둔다`() {
+    fun `출처 나이는 본문에 나이가 없을 때 쓰이고, 본문 나이가 불가여도 출처 나이가 받아 주면 확인 필요다`() {
         val sourceUpTo30 =
             ExtractedConditions(
                 age = AgeCondition(ConditionStatus.SPECIFIED, 6, 30, "보조금24 지원 대상 나이: 6~30세", Provenance.SOURCE),
@@ -275,17 +275,34 @@ class EligibilityTest {
 
         // The text says nothing about age: the source alone never rules out, but no longer reads as open.
         assertEquals(UNKNOWN, Eligibility.evaluate(notLimited, sourceUpTo30, member).of(ConditionKey.AGE))
-        // The text says "39 or under": that verified limit decides even though the source says something else.
+        // The text says "39 or under" but the source admits up to 45: the two disagree, so a forty-year-old is a check.
         val sourceUpTo45 =
             ExtractedConditions(
                 age = AgeCondition(ConditionStatus.SPECIFIED, 19, 45, "보조금24 지원 대상 나이: 19~45세", Provenance.SOURCE),
             )
         val upTo39 =
             AgeCondition(ConditionStatus.SPECIFIED, maxAge = 39, evidence = "만 39세 이하", provenance = Provenance.LLM)
+        val disputed = Eligibility.evaluate(notLimited.copy(age = upTo39), sourceUpTo45, forty).reasons[0]
+        assertEquals(UNKNOWN, disputed.result)
+        assertEquals("나이: 공고 본문과 출처의 나이 조건이 다름 → 확인 필요", disputed.message)
+        // Both rule the member out ("18-34" in the text, "18-39" at the source): still ineligible.
+        val sourceUpTo39 =
+            ExtractedConditions(
+                age = AgeCondition(ConditionStatus.SPECIFIED, 18, 39, "온통청년 지원 대상 나이: 18~39세", Provenance.SOURCE),
+            )
+        val upTo34 =
+            AgeCondition(ConditionStatus.SPECIFIED, 18, 34, "18~34세 청년임차인", Provenance.LLM)
         assertEquals(
             MISMATCH,
-            Eligibility.evaluate(notLimited.copy(age = upTo39), sourceUpTo45, forty).of(ConditionKey.AGE),
+            Eligibility.evaluate(notLimited.copy(age = upTo34), sourceUpTo39, forty).of(ConditionKey.AGE),
         )
+        val late30s = member.copy(ageBand = AgeBand.AGE_35_39)
+        assertEquals(
+            UNKNOWN,
+            Eligibility.evaluate(notLimited.copy(age = upTo34), sourceUpTo39, late30s).of(ConditionKey.AGE),
+        )
+        // Without a source age the verified text still decides.
+        assertEquals(MISMATCH, Eligibility.evaluate(notLimited.copy(age = upTo34), null, late30s).of(ConditionKey.AGE))
     }
 
     @Test
