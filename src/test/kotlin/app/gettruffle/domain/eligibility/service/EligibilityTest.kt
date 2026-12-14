@@ -12,6 +12,7 @@ import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.EligibilityResult
 import app.gettruffle.domain.eligibility.dto.EvaluationFlags
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
+import app.gettruffle.domain.eligibility.dto.MemberStatus
 import app.gettruffle.domain.eligibility.dto.OtherCategory
 import app.gettruffle.domain.eligibility.dto.OtherCondition
 import app.gettruffle.domain.eligibility.dto.Provenance
@@ -99,13 +100,14 @@ class EligibilityTest {
                 Case(Region.BUSAN, listOf(Region.SEOUL), RegionBasis.UNSPECIFIED, "서울 지역", false, UNKNOWN),
                 Case(Region.SEOUL, listOf(Region.SEOUL), RegionBasis.RESIDENCE, "서울 강남구 거주자", true, UNKNOWN),
                 Case(Region.BUSAN, listOf(Region.SEOUL), RegionBasis.RESIDENCE, "서울 강남구 거주자", true, MISMATCH),
+                // The member runs a business (1-3 years), which may sit outside the province they live in.
                 Case(
                     Region.JEONNAM_GWANGJU,
                     listOf(Region.JEONNAM_GWANGJU),
                     RegionBasis.BUSINESS_LOCATION,
                     "광주 소재",
                     false,
-                    MATCH,
+                    UNKNOWN,
                 ),
             )
 
@@ -122,6 +124,94 @@ class EligibilityTest {
             val result = Eligibility.evaluate(notLimited.copy(region = region), null, member.copy(region = case.home))
             assertEquals(case.expected, result.of(ConditionKey.REGION), case.toString())
         }
+    }
+
+    @Test
+    fun `사업장 소재지 조건은 사업을 하고 있을 수 있는 회원에게 충족이 아니라 확인 필요다`() {
+        val region =
+            RegionCondition(
+                ConditionStatus.SPECIFIED,
+                listOf(Region.SEOUL),
+                false,
+                RegionBasis.BUSINESS_LOCATION,
+                "서울 소재 기업",
+                Provenance.LLM,
+            )
+        val conditions = notLimited.copy(region = region)
+
+        val founded = Eligibility.evaluate(conditions, null, member)
+        assertEquals(UNKNOWN, founded.of(ConditionKey.REGION))
+        assertTrue(
+            founded.reasons
+                .single { it.condition == ConditionKey.REGION }
+                .message
+                .contains("사업장이 사는 곳과"),
+        )
+        assertEquals(UNKNOWN, Eligibility.evaluate(conditions, null, member.copy(stage = null)).of(ConditionKey.REGION))
+        assertEquals(
+            MATCH,
+            Eligibility
+                .evaluate(
+                    conditions,
+                    null,
+                    member.copy(stage = StartupStage.PRE_FOUNDING),
+                ).of(ConditionKey.REGION),
+        )
+    }
+
+    @Test
+    fun `사업 운영 중이라고 답한 회원과 사무소·법인을 말하는 인용은 사업장 기준처럼 확인 필요다`() {
+        fun region(
+            basis: RegionBasis,
+            evidence: String,
+            provenance: Provenance = Provenance.LLM,
+        ) = notLimited.copy(
+            region =
+                RegionCondition(
+                    ConditionStatus.SPECIFIED,
+                    listOf(Region.SEOUL),
+                    false,
+                    basis,
+                    evidence,
+                    provenance,
+                ),
+        )
+        val preFounder = member.copy(stage = StartupStage.PRE_FOUNDING)
+        val runsOne = preFounder.copy(statuses = setOf(MemberStatus.BUSINESS_OWNER))
+
+        val business = region(RegionBasis.BUSINESS_LOCATION, "서울 소재 기업")
+        assertEquals(UNKNOWN, Eligibility.evaluate(business, null, runsOne).of(ConditionKey.REGION))
+        assertEquals(MATCH, Eligibility.evaluate(business, null, preFounder).of(ConditionKey.REGION))
+
+        // Read as residence, but the quote is about where the company's office is.
+        val office = region(RegionBasis.RESIDENCE, "주된 사무소 주소지가 서울인 법인")
+        val officeResult = Eligibility.evaluate(office, null, member)
+        assertEquals(UNKNOWN, officeResult.of(ConditionKey.REGION))
+        assertTrue(
+            officeResult.reasons
+                .single { it.condition == ConditionKey.REGION }
+                .message
+                .contains("사업장 소재지 기준일 수 있음"),
+        )
+        assertEquals(MATCH, Eligibility.evaluate(office, null, preFounder).of(ConditionKey.REGION))
+        assertEquals(
+            UNKNOWN,
+            Eligibility.evaluate(region(RegionBasis.UNSPECIFIED, "서울 소재 기업"), null, member).of(ConditionKey.REGION),
+        )
+        // A plain region with no office word, and a source region whose agency name has one, stay as they were.
+        assertEquals(
+            MATCH,
+            Eligibility.evaluate(region(RegionBasis.UNSPECIFIED, "서울 지역 청년"), null, member).of(ConditionKey.REGION),
+        )
+        assertEquals(
+            MATCH,
+            Eligibility
+                .evaluate(
+                    region(RegionBasis.UNSPECIFIED, "보조금24 소관기관(시도): 서울특별시 사무소", Provenance.SOURCE),
+                    null,
+                    member,
+                ).of(ConditionKey.REGION),
+        )
     }
 
     @Test
@@ -192,6 +282,40 @@ class EligibilityTest {
                 ).verdict,
         )
         assertEquals(Verdict.INELIGIBLE, Eligibility.evaluate(notLimited.copy(age = upTo29), null, member).verdict)
+
+        // Outdated text decides nothing either way: a limit added since, or a narrower one, would not show.
+        val outdated = EvaluationFlags(textOutdated = true)
+        val silent = Eligibility.evaluate(notLimited, null, member, outdated)
+        assertEquals(listOf(UNKNOWN, UNKNOWN, UNKNOWN), silent.reasons.map { it.result })
+        assertEquals(Verdict.NEEDS_CHECK, silent.verdict)
+        val upTo39 = upTo29.copy(maxAge = 39, evidence = "만 39세 이하")
+        assertEquals(
+            UNKNOWN,
+            Eligibility.evaluate(notLimited.copy(age = upTo39), null, member, outdated).of(ConditionKey.AGE),
+        )
+        assertEquals(MATCH, Eligibility.evaluate(notLimited.copy(age = upTo39), null, member).of(ConditionKey.AGE))
+    }
+
+    @Test
+    fun `원문 문장으로 확인하지 못해 빠진 추가 조건이 있으면 확인 필요다`() {
+        val dropped = Eligibility.evaluate(notLimited, null, member, EvaluationFlags(unverifiedRequirements = true))
+
+        assertEquals(Verdict.NEEDS_CHECK, dropped.verdict)
+        assertTrue(
+            dropped.reasons
+                .single { it.condition == ConditionKey.REQUIREMENT }
+                .message
+                .contains("확인하지 못한"),
+        )
+        assertEquals(Verdict.ELIGIBLE, Eligibility.evaluate(notLimited, null, member).verdict)
+        val both =
+            Eligibility.evaluate(
+                notLimited,
+                null,
+                member,
+                EvaluationFlags(requirements = listOf(OtherCategory.INCOME), unverifiedRequirements = true),
+            )
+        assertEquals(1, both.reasons.count { it.condition == ConditionKey.REQUIREMENT })
     }
 
     @Test

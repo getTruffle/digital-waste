@@ -79,4 +79,6 @@ data class AnalyzedConditions(
     val truncated: Boolean,
     val organizationOnly: Boolean,
     val applicable: Boolean = true,
+    // An extra condition was dropped because its quote is not in the body.
+    val othersDropped: Boolean = false,
 )

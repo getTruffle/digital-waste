@@ -22,6 +22,7 @@ import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
@@ -114,6 +115,7 @@ class AnalysisWorkerTest : IntegrationTest() {
             )
         assertEquals("false", stored)
         assertEquals(false, conditions.current(listOf(id)).getValue(id).applicable)
+        assertEquals(false, conditions.current(listOf(id)).getValue(id).othersDropped)
     }
 
     @Test
@@ -127,6 +129,20 @@ class AnalysisWorkerTest : IntegrationTest() {
         assertEquals("SUCCEEDED", row["status"])
         assertTrue("\"evidenceFailures\": [\"age\", \"region\", \"others[0]\"]" in row["flags"].toString())
         assertTrue("\"maxAge\": 45" !in row["conditions"].toString())
+        // The dropped extra condition reaches the verdict as one the member must check.
+        assertTrue(conditions.current(listOf(id)).getValue(id).othersDropped)
+
+        // One of no core kind (a document) does not.
+        val minorId = createAnnouncement(bodyText = ANALYSIS_BODY)
+        fakeModel.responder = {
+            FakeLanguageModel.respond(
+                fixture("llm/invented-evidence.json")
+                    .replace("\"재직\"", "\"제출 서류\"")
+                    .replace("중소기업 재직자", "사업계획서 제출"),
+            )
+        }
+        worker.runOnce()
+        assertFalse(conditions.current(listOf(minorId)).getValue(minorId).othersDropped)
     }
 
     @Test

@@ -52,6 +52,16 @@ class AnalysisConditions(
             truncated = analysis.flags["truncated"] != false,
             organizationOnly = analysis.summary?.get("applicantType") == ApplicantType.ORGANIZATION.json(),
             applicable = analysis.summary?.get("applicable") != false,
+            othersDropped = dropped((analysis.flags["evidenceFailures"] as? List<*>).orEmpty().map { "$it" }),
         )
+    }
+
+    // A dropped extra condition counts unless marked as of no core kind; marks from before kinds count.
+    private fun dropped(failures: List<String>): Boolean =
+        failures.any { DROPPED.matches(it) && "$it.${EvidenceCheck.MINOR}" !in failures }
+
+    private companion object {
+        // EvidenceCheck's mark for an extra condition removed whole, not one that only lost its quote.
+        val DROPPED = Regex("others\\[\\d+]")
     }
 }

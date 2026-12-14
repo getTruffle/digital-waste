@@ -4,6 +4,7 @@ import app.gettruffle.domain.analysis.dto.AnalysisOutput
 import app.gettruffle.domain.eligibility.dto.AgeCondition
 import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
+import app.gettruffle.domain.eligibility.dto.OtherCategory
 import app.gettruffle.domain.eligibility.dto.Region
 import app.gettruffle.domain.eligibility.dto.StartupStage
 
@@ -233,6 +234,16 @@ object EvidenceCheck {
                     it.copy(newLoan = null, newLoanEvidence = null)
                 }
             }
+        // A dropped condition of no core kind (documents, a plan) is marked, so it does not hold the verdict at a check.
+        // The model's kind is unverified, so its words must not name a core kind either.
+        conditions.others.forEachIndexed { index, other ->
+            val minor =
+                other.resolvedCategory() == OtherCategory.OTHER &&
+                    OtherCategory.of(other.label, other.description) == OtherCategory.OTHER
+            if ("others[$index]" in failures && minor) {
+                failures += "others[$index].$MINOR"
+            }
+        }
         return EvidenceResult(
             output.copy(attributes = attributes, conditions = ExtractedConditions(age, region, stage, others)),
             failures,
@@ -267,4 +278,7 @@ object EvidenceCheck {
     }
 
     private fun normalize(text: String) = WHITESPACE.replace(text, " ").trim()
+
+    // Suffix on a dropped extra condition's mark when it was of no core kind (AnalysisConditions reads it).
+    const val MINOR = "minor"
 }

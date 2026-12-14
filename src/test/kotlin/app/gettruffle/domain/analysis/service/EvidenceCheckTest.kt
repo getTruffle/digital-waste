@@ -27,6 +27,26 @@ class EvidenceCheckTest {
     }
 
     @Test
+    fun `핵심 종류가 아닌 빠진 추가 조건에는 표시를 하나 더 남긴다`() {
+        val minor =
+            fixture("llm/invented-evidence.json")
+                .replace("\"재직\"", "\"제출 서류\"")
+                .replace("중소기업 재직자", "사업계획서 제출")
+        val output = AnalysisOutputs.parse(minor, TEST_JSON, 2)
+
+        val result = EvidenceCheck.apply(output, ANALYSIS_BODY)
+
+        assertEquals(listOf("age", "region", "others[0]", "others[0].minor"), result.failures)
+
+        // The model calls it "other", but its words name a job status: not marked.
+        val misfiled =
+            fixture("llm/invented-evidence.json")
+                .replace("\"중소기업 재직자\"", "\"중소기업 재직자\", \"category\": \"other\"")
+        val misfiledResult = EvidenceCheck.apply(AnalysisOutputs.parse(misfiled, TEST_JSON, 2), ANALYSIS_BODY)
+        assertEquals(listOf("age", "region", "others[0]"), misfiledResult.failures)
+    }
+
+    @Test
     fun `원문에 없는 근거의 조건은 모호함으로 바꾸고 값을 버리며 그 밖의 조건은 뺀다`() {
         val output = AnalysisOutputs.parse(fixture("llm/invented-evidence.json"), TEST_JSON, 2)
 

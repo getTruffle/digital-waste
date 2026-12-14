@@ -79,6 +79,21 @@ class EligibilityInputsTest {
     }
 
     @Test
+    fun `원문 문장이 맞지 않아 빠진 추가 조건이 있으면 지원 가능이 아니라 확인 필요다`() {
+        val clean = AnalyzedConditions(hash, notLimited, truncated = false, organizationOnly = false)
+
+        assertEquals(Verdict.ELIGIBLE, inputs.evaluate(candidate, clean, member).verdict)
+        assertEquals(Verdict.NEEDS_CHECK, inputs.evaluate(candidate, clean.copy(othersDropped = true), member).verdict)
+    }
+
+    @Test
+    fun `바뀌기 전 공고의 분석으로는 지원 가능을 내지 않는다`() {
+        val clean = AnalyzedConditions(hash, notLimited, truncated = false, organizationOnly = false)
+
+        assertEquals(Verdict.NEEDS_CHECK, inputs.evaluate(candidate, clean.copy(contentHash = "older"), member).verdict)
+    }
+
+    @Test
     fun `AI 요약을 끈 출처는 분석 조건을 판정에 쓰지 않는다`() {
         val result = inputs.evaluate(candidate.copy(summaryHidden = true), upTo29, member)
 

@@ -20,6 +20,9 @@ import app.gettruffle.domain.eligibility.dto.StartupStage
 // Eligibility.VERSION with it.
 object MemberFit {
     private val SEEKING = Regex("미취업|구직|실업|취업\\s*준비|구직\\s*단념")
+
+    // Given up looking (or NEET) is a different state from looking, so a job seeker does not settle it.
+    private val DISCOURAGED = Regex("구직\\s*단념|니트|NEET|쉬었음")
     private val WORKING = Regex("재직|근로자|직장인")
     private val SERVING = Regex("복무\\s*중|현역|장병|군인")
     private val REGISTERED = Regex("사업자\\s*등록|사업\\s*운영|사업자")
@@ -30,9 +33,13 @@ object MemberFit {
     // An answer only settles a requirement that asks for exactly that status. Any word that turns it around (excluded,
     // not enrolled, exempt, discharged) or narrows it to something the profile does not hold (size, sales, tenure,
     // field) leaves it to the member to check.
-    private val TURNED = Regex("제외|불가|미가입|미등록|아닌|않은|없는|면제|병역필|필한|마친|제대|전역|졸업|휴학|이전|외에")
+    private val TURNED =
+        Regex("제외|불가|미가입|미등록|(?<!주민)등록\\s*전|아닌|않은|없는|면제|병역필|필한|마친|제대|전역|졸업|휴학|폐업|휴업|이전|외에")
     private val NARROWED =
-        Regex("매출|상시\\s*근로자|업종|규모|법인|소상공인|중소|중견|정규직|기간제|개월|년\\s*이상|이내|전공|학년|학과|특성화|업력")
+        Regex(
+            "매출|상시\\s*근로자|업종|규모|법인|소상공인|중소|중견|정규직|기간제|개월|년\\s*이상|이내|전공|학년|학과|특성화|업력|" +
+                "신입생|신규\\s*입학",
+        )
     private val STARTUP_FIELDS = setOf("commercialization", "facility_incubation", "r_and_d")
 
     // Title words that tie a programme to an industry; an empty match says nothing.
@@ -60,6 +67,7 @@ object MemberFit {
                 "자립준비|보호종료|가정위탁|임산부|난임|신생아|국가유공|보훈|가족돌봄|경계선|해외취업|비자|(?i:visa)",
         )
     private val GROUP_KINDS = setOf(OtherCategory.SPECIAL_GROUP, OtherCategory.FARMING)
+    private val WORKING_STATUSES = setOf(MemberStatus.EMPLOYED, MemberStatus.BUSINESS_OWNER)
 
     // Core requirements the member's answers do not settle; these keep a verdict at "check needed".
     fun unmet(
@@ -113,8 +121,12 @@ object MemberFit {
                 SERVING.containsMatchIn(text) && MemberStatus.MILITARY in statuses
             }
 
+            // A job seeker settles "unemployed" only without an answer that says otherwise (employed, running a business).
             OtherCategory.EMPLOYMENT -> {
-                (SEEKING.containsMatchIn(text) && MemberStatus.JOB_SEEKING in statuses) ||
+                (
+                    SEEKING.containsMatchIn(text) && !DISCOURAGED.containsMatchIn(text) &&
+                        MemberStatus.JOB_SEEKING in statuses && statuses.none { it in WORKING_STATUSES }
+                ) ||
                     (WORKING.containsMatchIn(text) && MemberStatus.EMPLOYED in statuses)
             }
 
@@ -145,8 +157,15 @@ object MemberFit {
                 MemberStatus.MILITARY !in statuses
             }
 
+            // Given up looking is not looking: a job seeker is someone else too.
             OtherCategory.EMPLOYMENT -> {
-                (SEEKING.containsMatchIn(text) && MemberStatus.JOB_SEEKING !in statuses) ||
+                (
+                    SEEKING.containsMatchIn(text) &&
+                        (
+                            MemberStatus.JOB_SEEKING !in statuses || statuses.any { it in WORKING_STATUSES } ||
+                                DISCOURAGED.containsMatchIn(text)
+                        )
+                ) ||
                     (WORKING.containsMatchIn(text) && MemberStatus.EMPLOYED !in statuses)
             }
 
