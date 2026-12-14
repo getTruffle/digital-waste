@@ -116,19 +116,20 @@ interface AnnouncementAnalysisRepository : JpaRepository<AnnouncementAnalysis, U
         limit: Int,
     ): List<AnnouncementAnalysis>
 
-    // Only while the row still describes the text it was checked against.
+    // A row's text never changes (new text gets a new row), so only the status is checked.
     @Modifying
     @Query(
         value = """
             update announcement_analysis
-            set conditions = cast(:conditions as jsonb), flags = cast(:flags as jsonb), updated_at = :now
-            where id = :id and status = 'SUCCEEDED' and content_hash = :contentHash
+            set summary = cast(:summary as jsonb), conditions = cast(:conditions as jsonb),
+                flags = cast(:flags as jsonb), updated_at = :now
+            where id = :id and status = 'SUCCEEDED'
         """,
         nativeQuery = true,
     )
     fun recordRecheck(
         id: UUID,
-        contentHash: String,
+        summary: String?,
         conditions: String?,
         flags: String,
         now: Instant,

@@ -88,8 +88,14 @@ class AnalysisOutputsTest {
         assertNull(output.conditions.age?.evidence)
         assertEquals(12, output.conditions.others.size)
         assertEquals("기준 중위소득 150% 초과 가구", output.conditions.others[0].evidence)
-        assertNull(output.conditions.others[1].evidence)
-        assertNull(output.conditions.others[2].evidence)
+        // Cut, not dropped: the start of a word-for-word quote still checks out, so the condition keeps counting.
+        assertEquals(
+            300,
+            output.conditions.others[1]
+                .evidence
+                ?.length,
+        )
+        assertEquals("기준 중위소득 150% 초과 가구", output.conditions.others[2].evidence)
         assertEquals(
             300,
             output.conditions.others[2]

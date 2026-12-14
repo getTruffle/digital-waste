@@ -59,6 +59,31 @@ class EvidenceRecheckTest : IntegrationTest() {
     }
 
     @Test
+    fun `다시 검사할 때 저장된 추가 조건과 요약 줄의 연락처만 지운다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+        val withContact =
+            ExtractedConditions(
+                others = listOf(OtherCondition("소득", "소득 확인 서류 필요", "소득 확인(☎ 1588-1234)", OtherCategory.INCOME)),
+            )
+        val analysis =
+            insert(
+                id,
+                flags = """{"truncated":false}""",
+                conditions = withContact,
+                summary = """{"target":"청년","benefit":"문의 02-123-4567","documents":["신청서","담당자 연락처"]}""",
+            )
+
+        assertEquals(1, recheck.run())
+
+        val row = row(analysis)
+        assertTrue("소득 확인 서류 필요" in row["conditions"].toString())
+        assertTrue("1588" !in row["conditions"].toString())
+        assertTrue("\"target\": \"청년\"" in row["summary"].toString())
+        assertTrue("\"benefit\": null" in row["summary"].toString())
+        assertTrue("\"documents\": []" in row["summary"].toString())
+    }
+
+    @Test
     fun `지금 버전으로 검사한 분석과 바뀌기 전 내용의 분석은 건드리지 않는다`() {
         val current = createAnnouncement(bodyText = "$ANALYSIS_BODY\n\n※ 우대: 만 29세 이하 청년")
         val checked =
@@ -79,6 +104,7 @@ class EvidenceRecheckTest : IntegrationTest() {
         flags: String,
         contentHash: String? = null,
         conditions: ExtractedConditions = preferredAge,
+        summary: String = """{"target":"청년"}""",
     ): UUID {
         val id = UUID.randomUUID()
         val at = clock.instant().atOffset(ZoneOffset.UTC)
@@ -88,12 +114,13 @@ class EvidenceRecheckTest : IntegrationTest() {
                 id, announcement_id, content_hash, prompt_version, status, attempts, summary, conditions, flags, model,
                 completed_at, created_at, updated_at
             )
-            select ?, a.id, coalesce(?, a.content_hash), 'v8', 'SUCCEEDED', 1, '{"target":"청년"}'::jsonb,
+            select ?, a.id, coalesce(?, a.content_hash), 'v8', 'SUCCEEDED', 1, cast(? as jsonb),
                 cast(? as jsonb), cast(? as jsonb), 'test-model', ?, ?, ?
             from announcement a where a.id = ?
             """.trimIndent(),
             id,
             contentHash,
+            summary,
             json.writeValueAsString(conditions),
             flags,
             at,
@@ -106,7 +133,8 @@ class EvidenceRecheckTest : IntegrationTest() {
 
     private fun row(id: UUID): Map<String, Any?> =
         jdbc.queryForMap(
-            "select conditions::text as conditions, flags::text as flags from announcement_analysis where id = ?",
+            "select summary::text as summary, conditions::text as conditions, flags::text as flags " +
+                "from announcement_analysis where id = ?",
             id,
         )
 }

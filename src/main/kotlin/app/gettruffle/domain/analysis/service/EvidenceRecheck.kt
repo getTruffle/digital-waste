@@ -50,7 +50,7 @@ class EvidenceRecheck(
     ): Boolean {
         if (input == null || input.contentHash != analysis.contentHash) return false
         // Extra conditions stay as stored: an earlier version kept some without their quote (a contact in it), which a
-        // second pass would read as unquoted and drop.
+        // second pass would read as unquoted and drop. Only contacts the current rules find are taken out of them.
         val checked =
             conditions(analysis)?.let { stored ->
                 val result =
@@ -58,7 +58,7 @@ class EvidenceRecheck(
                         AnalysisOutput(EMPTY_SUMMARY, AnalysisAttributes.UNKNOWN, stored),
                         AnalysisInputs.build(input, properties.maxInputChars, json).evidenceSource,
                     )
-                result.output.conditions.copy(others = stored.others) to
+                result.output.conditions.copy(others = SummaryCheck.withoutContacts(stored.others)) to
                     result.failures.filterNot { it.startsWith("others") }
             }
         val conditions = checked?.first
@@ -68,7 +68,7 @@ class EvidenceRecheck(
             transactions.execute {
                 analyses.recordRecheck(
                     analysis.id,
-                    analysis.contentHash,
+                    withoutContacts(analysis.summary)?.let { json.writeValueAsString(it) },
                     conditions?.let { json.writeValueAsString(it) } ?: analysis.conditions?.let {
                         json.writeValueAsString(it)
                     },
@@ -78,6 +78,32 @@ class EvidenceRecheck(
             }
         return updated == 1
     }
+
+    // Summary lines and documents stored before the contact rules last widened; one that names a contact now reads as
+    // "not in the summary", like a line the check drops.
+    private fun withoutContacts(summary: Map<String, Any?>?): Map<String, Any?>? =
+        summary?.mapValues { (key, value) ->
+            when {
+                key in LINES && value is String && SummaryCheck.mentionsContact(value) -> {
+                    null
+                }
+
+                key == DOCUMENTS && value is List<*> &&
+                    value.any {
+                        it is String &&
+                            SummaryCheck.mentionsContact(
+                                it,
+                            )
+                    }
+                -> {
+                    emptyList<String>()
+                }
+
+                else -> {
+                    value
+                }
+            }
+        }
 
     // Unreadable conditions are only marked as checked; the verdict already treats them as not analysed.
     private fun conditions(analysis: AnnouncementAnalysis): ExtractedConditions? =
@@ -101,6 +127,8 @@ class EvidenceRecheck(
         const val MAX_BATCHES = 100
         const val FAILURES = "evidenceFailures"
         const val VERSION = "evidenceCheckVersion"
+        const val DOCUMENTS = "documents"
+        val LINES = setOf("target", "benefit")
         val EMPTY_SUMMARY = AnalysisSummary(target = null, benefit = null, deadline = null, documents = emptyList())
     }
 }

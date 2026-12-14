@@ -31,15 +31,20 @@ object SummaryCheck {
     private val KOREAN_AMOUNT = Regex("[일이삼사오육칠팔구십백천]+(?:억|만)")
     private val CLAIM = Regex("무상|무료|전액|면제|상환의무없|갚지않")
 
-    // A phone number in any common form (dashes, dots, a bracket, a representative 15xx number, digits run together
-    // once spaces are gone), an address, a contact word, or a person's title. Read on the compacted line. Only title
-    // words that name a role or an act ("팀장 포함", "대리인", "대리 신청") pass; anything that may stand by a name does not.
+    // A phone number in any common form (an area or mobile code with dashes, dots or a bracket, a representative 15xx,
+    // 16xx or 18xx number), an address, a contact word, or a person's title. Read on the compacted line. Numbers
+    // followed by a year or money unit (a birth-year range, an amount range, 10.000.000 won) are not a number to call.
+    // Only title words that name a role or an act pass; anything that may stand by a name does not.
     private val CONTACT =
         Regex(
-            "\\d{2,4}[-.)]\\d{3,4}[-.]\\d{3,4}|(?<![\\d.])1[5-9]\\d{2}-\\d{4}(?!\\d)|(?<!\\d)0\\d{8,10}(?!\\d)|" +
+            "(?<![\\d.])0\\d{1,3}[-.)]\\d{3,4}[-.]\\d{3,4}$NOT_A_UNIT|(?<![\\d.])1[568]\\d{2}[-.]\\d{4}$NOT_A_UNIT|" +
                 "@|\\[이메일]|\\[휴대전화]|☎|☏|내선|전화번호|(?<![A-Za-z])(?i:tel|fax)(?![A-Za-z])|" +
                 "담당자|주무관|연락처|문의|팀장(?!포함)|대리(?!인|점|신청|수령|접수|출석|참석|운전)",
         )
+
+    private const val NOT_A_UNIT = "(?![\\d만억원년])"
+    private val RUN_TOGETHER = Regex("(?<!\\d)0\\d{8,10}$NOT_A_UNIT")
+    private val WHITESPACE = Regex("\\s+")
 
     private val LOAN_WORD = Regex("융자|대출")
 
@@ -71,7 +76,7 @@ object SummaryCheck {
         if (summary.deadline != null && deadline == null) failures += "deadline"
         val documentsTraced =
             summary.documents.all { document ->
-                compact(document).let { it.isNotEmpty() && it in text && !CONTACT.containsMatchIn(it) }
+                compact(document).let { it.isNotEmpty() && it in text && !contact(document) }
             }
         if (!documentsTraced) failures += "documents"
         return SummaryResult(
@@ -117,6 +122,18 @@ object SummaryCheck {
         return OthersResult(checked, failures)
     }
 
+    // For stored conditions checked before the contact rules last widened: only a contact goes, nothing else changes,
+    // so a recheck never rewrites wording that was already verified.
+    fun withoutContacts(others: List<OtherCondition>): List<OtherCondition> =
+        others.map { other ->
+            val evidence = other.evidence?.takeUnless(::contact)
+            other.copy(
+                label = if (contact(other.label)) NEUTRAL_LABEL else other.label,
+                description = if (contact(other.description)) evidence ?: SEE_ORIGINAL else other.description,
+                evidence = evidence,
+            )
+        }
+
     // Month and day with a dot, slash, dash or the Korean month word between them, as notices write dates.
     private fun dated(
         source: String,
@@ -127,14 +144,18 @@ object SummaryCheck {
         ).containsMatchIn(source)
 
     // A contact person, phone number or address; such text is not shown even when it is quoted word for word.
-    fun mentionsContact(line: String): Boolean = CONTACT.containsMatchIn(compact(line))
+    fun mentionsContact(line: String): Boolean = contact(line)
+
+    // Digits run together are read with only the spaces gone: commas separate a list ("01, 02, 03"), not a number.
+    private fun contact(line: String): Boolean =
+        CONTACT.containsMatchIn(compact(line)) || RUN_TOGETHER.containsMatchIn(WHITESPACE.replace(line, ""))
 
     private fun tracer(source: String): (String) -> Boolean {
         val text = compact(source)
         val figures = FIGURE.findAll(text).map { it.value }.toSet()
         return { line ->
             val compactLine = compact(line)
-            !CONTACT.containsMatchIn(compactLine) &&
+            !contact(line) &&
                 FIGURE.findAll(compactLine).all { it.value in figures } &&
                 KOREAN_AMOUNT.findAll(compactLine).all { it.value in text } &&
                 CLAIM.findAll(compactLine).all { it.value in text } &&

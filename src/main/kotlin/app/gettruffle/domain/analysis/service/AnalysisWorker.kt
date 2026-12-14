@@ -57,6 +57,9 @@ class AnalysisWorker(
     @Volatile
     private var modelErrorAlertedAt: Instant? = null
 
+    // Announcements whose server errors were taken for an outage in the current spell of trouble.
+    private val outageAnnouncements = mutableSetOf<UUID>()
+
     // Attempts used up by model errors since the last alert, so a held-back alert still reports them.
     @Volatile
     private var modelErrorsSinceAlert = 0
@@ -131,6 +134,7 @@ class AnalysisWorker(
                 lastTroubleAt = null
                 alertedUnavailable = false
                 alertedBusy = false
+                outageAnnouncements.clear()
             }
         }
         val exhausted =
@@ -143,6 +147,7 @@ class AnalysisWorker(
             troubleSince = null
             alertedUnavailable = false
             alertedBusy = false
+            outageAnnouncements.clear()
         }
         lastTroubleAt = now
         return troubleSince ?: now.also { troubleSince = it }
@@ -198,19 +203,28 @@ class AnalysisWorker(
     // attempts go back and the run pauses like a busy answer, and each row waits long enough that the next one-call
     // probe tries another, so one announcement that always fails cannot hold the queue. Next to any other answer the
     // provider is up, so the failure is that announcement's own and costs an attempt.
+    // Busy or unavailable answers say nothing about whether the provider is up for the rest. One announcement failing
+    // alone is its own trouble, not an outage: it takes two different announcements failing so, in this run or earlier
+    // in the same spell of trouble, so a single announcement that always fails uses up its attempts instead of being
+    // probed forever.
     private fun settleTransient(results: List<Processed>): List<Processed> {
         if (results.none { it.deferred != null }) return results
-        val outage =
-            results.none {
-                it.status == AnalysisStatus.SUCCEEDED || (it.reason != null && it.deferred == null)
+        val failedHere = results.mapNotNull { it.deferred?.first?.announcementId }.toSet()
+        val answered =
+            results.any {
+                it.status == AnalysisStatus.SUCCEEDED ||
+                    (it.reason != null && it.deferred == null && it.reason !in GIVEN_BACK)
             }
+        val outage = !answered && (outageAnnouncements + failedHere).size >= OUTAGE_MIN_ANNOUNCEMENTS
+        if (outage) outageAnnouncements += failedHere
         return results.map { processed ->
             val (item, outcome) = processed.deferred ?: return@map processed
             if (outage) {
                 pauseUntil(clock.instant().plus(BUSY_PAUSE))
                 log.warn("Analysis provider unreachable, pausing: analysis={} error={}", item.id, outcome.error)
-                val status = AnalysisStatus.PENDING.takeIf { queue.release(item, outcome, OUTAGE_ROW_DELAY) }
-                Processed(status, outcome.reason, outcome.error, outage = true)
+                val given = outcome.copy(reason = AnalysisFailureReason.MODEL_OUTAGE)
+                val status = AnalysisStatus.PENDING.takeIf { queue.release(item, given, OUTAGE_ROW_DELAY) }
+                Processed(status, AnalysisFailureReason.MODEL_OUTAGE, outcome.error, outage = true)
             } else {
                 log.warn(
                     "Analysis attempt failed: analysis={} announcement={} attempt={} reason={} error={}",
@@ -340,6 +354,7 @@ class AnalysisWorker(
 
         // Longer than the run's pause, so the next probe after an outage run picks a different announcement.
         val OUTAGE_ROW_DELAY: Duration = Duration.ofMinutes(10)
+        const val OUTAGE_MIN_ANNOUNCEMENTS = 2
         val MODEL_ERROR_ALERT_EVERY: Duration = Duration.ofHours(1)
         val GIVEN_BACK = setOf(AnalysisFailureReason.MODEL_BUSY, AnalysisFailureReason.MODEL_UNAVAILABLE)
     }

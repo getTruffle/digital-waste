@@ -334,6 +334,40 @@ class AnalysisWorkerTest : IntegrationTest() {
     }
 
     @Test
+    fun `늘 서버 오류가 나는 공고 하나만 남으면 장애로 보지 않고 시도 횟수를 써 끝낸다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+        fakeModel.responder = { throw LanguageModelException("Claude answered 500", transient = true) }
+        val watched = workerWith(properties)
+
+        repeat(properties.maxAttempts) {
+            watched.runOnce()
+            clock.advance(Duration.ofMinutes(10))
+        }
+
+        assertEquals("FAILED", analysis(id)["status"])
+        assertEquals("MODEL_ERROR", analysis(id)["failure_reason"])
+        assertTrue(mailer.sentTo(OPS).none { "막힘" in it.subject })
+    }
+
+    @Test
+    fun `바쁨 응답과 서버 오류만 섞인 실행은 장애로 보고 서버 오류 공고의 시도 횟수를 되돌린다`() {
+        val busy = createAnnouncement(bodyText = "$ANALYSIS_BODY\n바쁜 공고")
+        val failing = listOf(createAnnouncement(bodyText = ANALYSIS_BODY), createAnnouncement(bodyText = ANALYSIS_BODY))
+        fakeModel.responder = { request ->
+            if ("바쁜 공고" in request.input) throw LanguageModelException("Claude answered 529", busy = true)
+            throw LanguageModelException("Claude answered 500", transient = true)
+        }
+
+        workerWith(properties).runOnce()
+
+        assertEquals("MODEL_BUSY", analysis(busy)["failure_reason"])
+        failing.forEach { id ->
+            assertEquals(0, analysis(id)["attempts"])
+            assertEquals("MODEL_OUTAGE", analysis(id)["failure_reason"])
+        }
+    }
+
+    @Test
     fun `다른 호출이 답을 받으면 서버 오류는 그 공고의 실패로 시도 횟수를 쓴다`() {
         val failing = createAnnouncement(bodyText = "$ANALYSIS_BODY\n늘 실패하는 공고")
         val fine = createAnnouncement(bodyText = ANALYSIS_BODY)

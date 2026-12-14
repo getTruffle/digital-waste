@@ -24,7 +24,7 @@ object EvidenceCheck {
     private val WHITESPACE = Regex("\\s+")
     private const val MIN_CHARS = 5
 
-    // A preference, extra points or a conditional route is not a limit; the words are read just before ("※ 우대:") and
+    // A preference, extra points or a conditional route is not a limit; the words are read just before (a "preferred:" note) and
     // just past the quote too.
     private val PREFERENCE = Regex("우대|가점|가산|우선|조건부")
     private const val TRAILING_CHARS = 30
@@ -99,16 +99,21 @@ object EvidenceCheck {
                 !SummaryCheck.mentionsContact(evidence) &&
                 normalize(evidence).let { it.length >= MIN_CHARS && it in text }
 
-        // The words before the quote on its own line, found in the raw body so line breaks are known.
-        fun lead(evidence: String?): String {
+        // Where the quote sits in the raw body, so line breaks around it are known.
+        fun located(evidence: String?): MatchResult? {
             val words = normalize(evidence.orEmpty()).split(' ').filter { it.isNotEmpty() }
-            val match = Regex(words.joinToString("\\s+") { Regex.escape(it) }).find(source) ?: return ""
-            return source
+            return Regex(words.joinToString("\\s+") { Regex.escape(it) }).find(source)
+        }
+
+        // The words before a located quote on its own line.
+        fun before(match: MatchResult): String =
+            source
                 .substring(
                     maxOf(0, match.range.first - LEADING_CHARS),
                     match.range.first,
                 ).substringAfterLast('\n')
-        }
+
+        fun lead(evidence: String?): String = located(evidence)?.let(::before).orEmpty()
 
         // Found, and not a preference: the quote, the words before it on its line and the words right after it carry
         // none of the preference words.
@@ -124,14 +129,8 @@ object EvidenceCheck {
         // note on the next line still counts), found in the raw body so line breaks are known.
         fun context(evidence: String?): Pair<String, String> {
             val quote = normalize(evidence.orEmpty())
-            val words = quote.split(' ').filter { it.isNotEmpty() }
-            val match = Regex(words.joinToString("\\s+") { Regex.escape(it) }).find(source) ?: return quote to quote
-            val before =
-                source
-                    .substring(
-                        maxOf(0, match.range.first - LEADING_CHARS),
-                        match.range.first,
-                    ).substringAfterLast('\n')
+            val match = located(evidence) ?: return quote to quote
+            val before = before(match)
             val after =
                 source.substring(
                     match.range.last + 1,

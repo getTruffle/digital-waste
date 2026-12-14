@@ -1,6 +1,7 @@
 package app.gettruffle.domain.analysis.service
 
 import app.gettruffle.domain.analysis.dto.AnalysisSummary
+import app.gettruffle.domain.eligibility.dto.OtherCategory
 import app.gettruffle.domain.eligibility.dto.OtherCondition
 import app.gettruffle.support.ANALYSIS_BODY
 import org.junit.jupiter.api.Test
@@ -141,6 +142,37 @@ class SummaryCheckTest {
             "TEL. 02-123-4567",
             "☎ 1588 0000",
         ).forEach { assertTrue(SummaryCheck.mentionsContact(it), it) }
+    }
+
+    @Test
+    fun `연도·금액 범위와 쉼표로 나열한 숫자는 전화번호로 보지 않는다`() {
+        listOf(
+            "1990-2006년생",
+            "1500-3000만원",
+            "1,800-2,400만 원",
+            "1,950-2,100억",
+            "10.000.000원",
+            "(10)100-200만원",
+            "01, 02, 03, 04, 05",
+        ).forEach { assertFalse(SummaryCheck.mentionsContact(it), it) }
+        listOf("02-123-4567", "(02)123-4567", "02.123.4567", "010 1234 5678", "1588-1234", "1544.1234")
+            .forEach { assertTrue(SummaryCheck.mentionsContact(it), it) }
+    }
+
+    @Test
+    fun `저장된 추가 조건에서는 연락처가 든 근거·문구만 지운다`() {
+        val cleaned =
+            SummaryCheck.withoutContacts(
+                listOf(
+                    OtherCondition("소득", "소득 확인 서류 필요", "소득 확인 서류(☎ 1588-1234)", OtherCategory.INCOME),
+                    OtherCondition("서류", "담당자 홍길동에게 제출", "사업계획서 제출", OtherCategory.OTHER),
+                    OtherCondition("재직", "중소기업 재직자", "중소기업에 재직 중인 자", OtherCategory.EMPLOYMENT),
+                ),
+            )
+
+        assertEquals(listOf(null, "사업계획서 제출", "중소기업에 재직 중인 자"), cleaned.map { it.evidence })
+        assertEquals(listOf("소득 확인 서류 필요", "사업계획서 제출", "중소기업 재직자"), cleaned.map { it.description })
+        assertEquals(3, cleaned.size)
     }
 
     @Test

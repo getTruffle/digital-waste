@@ -20,6 +20,9 @@ enum class AnalysisFailureReason {
     MODEL_ERROR,
     MODEL_BUSY,
     MODEL_UNAVAILABLE,
+
+    // Given back during an outage (server errors on every call of a run); costs no attempt.
+    MODEL_OUTAGE,
     INVALID_OUTPUT,
     LEASE_EXPIRED,
     ;

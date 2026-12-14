@@ -165,8 +165,8 @@ object AnalysisOutputs {
         )
     }
 
-    // An item whose text runs over a limit loses its quote, so the evidence check drops it and marks it as unverified
-    // (the verdict then asks the member to check) instead of the whole analysis failing over one long line.
+    // An item whose text runs over a limit is cut to it rather than failing the whole analysis. The start of a word-for-
+    // word quote is still the body's own words, so the evidence check keeps the condition and it still counts.
     private fun others(node: JsonNode): List<OtherCondition> {
         if (!node.isArray || node.size() > OTHERS) invalid("others")
         return node.toList().map { item ->
@@ -175,15 +175,10 @@ object AnalysisOutputs {
             val description =
                 text(item, "description", TEXT_CHARS, "others.description", cut = true)
                     ?: invalid("others.description")
-            val limits = listOf("label" to LABEL_CHARS, "description" to TEXT_CHARS, "evidence" to TEXT_CHARS)
-            val tooLong =
-                limits.any { (field, max) ->
-                    item.path(field).let { it.isString && it.asString().length > max }
-                }
             OtherCondition(
                 label = label,
                 description = description,
-                evidence = if (tooLong) null else text(item, "evidence", TEXT_CHARS, "others.evidence"),
+                evidence = text(item, "evidence", TEXT_CHARS, "others.evidence", cut = true),
                 category =
                     item.path("category").takeUnless { it.isMissingNode || it.isNull }?.let {
                         enum(it, OtherCategory.entries, OtherCategory::json, "others.category")
