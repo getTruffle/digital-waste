@@ -32,4 +32,11 @@ interface AnalysisUsageRepository : JpaRepository<AnalysisUsage, UUID> {
         outputTokens: Int,
         now: Instant,
     ): Int
+
+    @Modifying
+    @Query(
+        value = "update analysis_usage set calls = calls - 1 where usage_date = :usageDate and calls > 0",
+        nativeQuery = true,
+    )
+    fun forgetCall(usageDate: LocalDate): Int
 }
