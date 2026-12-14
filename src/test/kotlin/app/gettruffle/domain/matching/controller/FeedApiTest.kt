@@ -280,6 +280,8 @@ class FeedApiTest : IntegrationTest() {
         profile(tuitionLoan, kind = "PUBLIC_SERVICE", interestFields = listOf("scholarship", "loan"))
         val program = createAnnouncement(title = "청년 창업 융자")
         profile(program, interestFields = listOf("loan"))
+        // No common format yet: judged by its source.
+        createAnnouncement(source = "KOSAF_SCHOLARSHIP", title = "서식본 없는 장학")
 
         mockMvc.get("/api/v1/me/feed") { with(asUser(userId)) }.andExpect {
             jsonPath("$.totalItems") { value(3) }
@@ -308,7 +310,7 @@ class FeedApiTest : IntegrationTest() {
             )
         }
         mockMvc.get("/api/v1/me/feed") { with(asUser(userId)) }.andExpect {
-            jsonPath("$.totalItems") { value(6) }
+            jsonPath("$.totalItems") { value(7) }
         }
     }
 
