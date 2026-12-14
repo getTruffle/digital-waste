@@ -35,7 +35,7 @@ interface SourceProfile {
 
 object SourceProfiles {
     // Bump when any mapping or the stored shape changes; every stored copy is then rebuilt from the original.
-    const val VERSION = 9
+    const val VERSION = 10
     const val NATIONWIDE = Place.NATIONWIDE
 
     // Applying leads to new borrowing: a loan, a guarantee-backed loan or a loan with subsidised interest (local
@@ -44,7 +44,10 @@ object SourceProfiles {
     private val LOAN_TITLE =
         Regex("대출|융자|대여학자금|이차보전|이자|(특례|협약|특별|특화|평가|기술|자금)보증(?!기금|재단|수수료|료)|보증(사업|지원)")
     private val NOT_A_LOAN =
-        Regex("학자금.{0,5}이자|연체|신용회복|상환지원|원금상환|투[ㆍ·]?융자|담보대출연계|보증료|수수료|보험")
+        Regex("학자금.{0,5}이자|연체|신용회복|상환지원|원금상환|분할상환|기한이익|채무조정|투[ㆍ·]?융자|담보대출연계|보증료|수수료|보험")
+
+    // A home loan is still new borrowing, but not the business financing the "loan" interest stands for.
+    private val HOUSING_LOAN = Regex("주택|전세|월세|임차|보금자리|디딤돌|버팀목|신생아|신혼")
     private val MAP = object : TypeReference<Map<String, Any?>>() {}
 
     // A venue says where an event is held, not where it is open, so it never narrows the region filter.
@@ -56,9 +59,9 @@ object SourceProfiles {
     ): ProfileDraft {
         val profile = of(input.source)
         val loan =
-            profile.loan(input) ||
-                (LOAN_TITLE.containsMatchIn(input.title) && !NOT_A_LOAN.containsMatchIn(input.title))
-        val interestFields = profile.interestFields(input) + if (loan) setOf(InterestField.LOAN) else emptySet()
+            (profile.loan(input) || LOAN_TITLE.containsMatchIn(input.title)) && !NOT_A_LOAN.containsMatchIn(input.title)
+        val financing = loan && !HOUSING_LOAN.containsMatchIn(input.title)
+        val interestFields = profile.interestFields(input) + if (financing) setOf(InterestField.LOAN) else emptySet()
         val places = profile.places(input).distinct()
         return ProfileDraft(
             kind = profile.kind(input),

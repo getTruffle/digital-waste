@@ -241,12 +241,29 @@ class FeedApiTest : IntegrationTest() {
         return userId
     }
 
+    @Test
+    fun `관심 분야가 같으면 회원 지역에서 열린 공고(전국·같은 시도·지역 없음)가 다른 시도 공고보다 먼저다`() {
+        val userId = member()
+        val elsewhere = createAnnouncement(title = "부산 · 관심", applyEndDate = LocalDate.parse("2026-12-16"))
+        profile(elsewhere, interestFields = listOf("loan"), regions = listOf("busan"))
+        val seoul = createAnnouncement(title = "서울 · 관심", applyEndDate = LocalDate.parse("2026-12-30"))
+        profile(seoul, interestFields = listOf("loan"), regions = listOf("seoul"))
+        val nationwide = createAnnouncement(title = "전국 · 관심", applyEndDate = LocalDate.parse("2026-12-28"))
+        profile(nationwide, interestFields = listOf("loan"), regions = listOf("nationwide"))
+
+        mockMvc.get("/api/v1/me/feed") { with(asUser(userId)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.items[*].announcement.title") { value(contains("전국 · 관심", "서울 · 관심", "부산 · 관심")) }
+        }
+    }
+
     private fun profile(
         announcementId: UUID,
         kind: String = "SUPPORT_PROGRAM",
         applicantType: String = "INDIVIDUAL",
         interestFields: List<String> = emptyList(),
         conditions: ExtractedConditions = ExtractedConditions(),
+        regions: List<String> = emptyList(),
     ) {
         val document =
             json.writeValueAsString(
@@ -263,13 +280,14 @@ class FeedApiTest : IntegrationTest() {
                 id, announcement_id, profile_version, content_hash, kind, applicant_type, period_type, link_kind, loan,
                 interest_fields, regions, document, created_at, updated_at
             )
-            select ?, a.id, 1, a.content_hash, ?, ?, 'DATED', 'ANNOUNCEMENT', false, ?::varchar[], '{}', cast(? as jsonb), now(), now()
+            select ?, a.id, 1, a.content_hash, ?, ?, 'DATED', 'ANNOUNCEMENT', false, ?::varchar[], ?::varchar[], cast(? as jsonb), now(), now()
             from announcement a where a.id = ?
             """.trimIndent(),
             UUID.randomUUID(),
             kind,
             applicantType,
             "{${interestFields.joinToString(",")}}",
+            "{${regions.joinToString(",")}}",
             document,
             announcementId,
         )

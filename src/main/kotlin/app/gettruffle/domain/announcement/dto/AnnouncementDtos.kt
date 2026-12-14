@@ -139,6 +139,8 @@ interface MatchingRow {
 
     fun getInterestFields(): String?
 
+    fun getRegions(): String?
+
     fun getConditions(): String?
 }
 
@@ -155,4 +157,6 @@ data class MatchingCandidate(
     val interestFields: List<String>,
     val sourceConditions: String?,
     val summaryHidden: Boolean,
+    // Region filter keys of the common-format copy; empty when the copy states none.
+    val regions: List<String> = emptyList(),
 )

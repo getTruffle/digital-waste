@@ -63,7 +63,9 @@ object Gov24Profile : SourceProfile {
             }
 
             in WELFARE_FIELDS -> {
-                setOf(InterestField.WELFARE_CULTURE)
+                // Equipment and energy subsidies for businesses sit in the same categories as personal welfare.
+                val users = SourceProfiles.tokens(SourceProfiles.hint(input, "사용자구분"), USER_SEPARATOR)
+                if (users.any { it in ORGANIZATIONS }) emptySet() else setOf(InterestField.WELFARE_CULTURE)
             }
 
             else -> {
