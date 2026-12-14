@@ -25,9 +25,15 @@ object Gov24Normalizer {
     private const val HINTS_SCHEMA_VERSION = 1
     private const val RANGE = "~"
     private val WEEKDAY = Regex("""\s*\([월화수목금토일]\)""")
-    private val LEADING_FULL = Regex("""^['’‘]?(\d{4}|\d{2})\.\s*(\d{1,2})\.\s*(\d{1,2})\.?""")
+
+    private val LEADING_FULL = Regex("""^(\d{4})\.\s*(\d{1,2})\.\s*(\d{1,2})\.?""")
+
+    // A two-digit year may come without its apostrophe ("26.12.11."), but three numbers whose last one is an hour
+    // ("04.24. 18:00", or an hour word after the third) are a month, a day and a time, not 2004 or 2011.
+    private val LEADING_SHORT = Regex("""^(['’‘])?(\d{2})\.\s*(\d{1,2})\.\s*(\d{1,2})(?!\d|\s*:|\s*시(?!작|행))\.?""")
     private val LEADING_MONTH_DAY = Regex("""^(\d{1,2})\.\s*(\d{1,2})\.?(?!\d)""")
     private const val CENTURY = 2000
+    private const val EARLIEST_SHORT_YEAR = 2020
 
     // Contact lines are unused and may name the officer in charge; view counts would churn the payload.
     private val DROPPED_SERVICE_FIELDS = listOf("전화문의", "부서명", "조회수")
@@ -130,14 +136,26 @@ object Gov24Normalizer {
     ): LocalDate? {
         LEADING_FULL.find(raw)?.let { m ->
             val (year, month, day) = m.destructured
-            val fullYear = if (year.length == 2) CENTURY + year.toInt() else year.toInt()
-            return date(fullYear, month.toInt(), day.toInt())
+            return date(year.toInt(), month.toInt(), day.toInt())
+        }
+        LEADING_SHORT.find(raw)?.let { m ->
+            val (apostrophe, short, month, day) = m.destructured
+            val year = CENTURY + short.toInt()
+            // Without its apostrophe a two-digit year must sit next to the start's year (or be recent): "11.05.18" is
+            // more likely a month, a day and an hour than 2011.
+            val plausible =
+                apostrophe.isNotEmpty() ||
+                    (start?.let { kotlin.math.abs(year - it.year) <= 1 } ?: (year >= EARLIEST_SHORT_YEAR))
+            if (plausible) date(year, month.toInt(), day.toInt())?.let { return it }
         }
         if (start == null) return null
         val m = LEADING_MONTH_DAY.find(raw) ?: return null
         val (month, day) = m.destructured
         val sameYear = date(start.year, month.toInt(), day.toInt()) ?: return null
-        return if (sameYear < start) date(start.year + 1, month.toInt(), day.toInt()) else sameYear
+        // Only an autumn start running into the new year rolls over ("2026. 11. 1.~2. 28."); "3. 10. ~ 3. 2." is a typo,
+        // left backwards so the range is dropped like any other reversed one.
+        val rolls = sameYear < start && start.monthValue >= 10 && month.toInt() <= 3
+        return if (rolls) date(start.year + 1, month.toInt(), day.toInt()) else sameYear
     }
 
     private fun date(
