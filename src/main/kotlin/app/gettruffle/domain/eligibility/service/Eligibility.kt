@@ -24,7 +24,8 @@ object Eligibility {
     // 2 (2026-12-14): a source region counts only when the text names no region of its own.
     // 3 (2026-12-14): the same for a source age; announcements for a specific group are a check.
     // 4 (2026-12-14): a residence quote that names an office, head office or company is a business location.
-    const val VERSION = 4
+    // 5 (2026-12-14): a text age that rules the member out is a check when the source's own age admits them.
+    const val VERSION = 5
 
     private val RESIDENCE_WORDS = Regex("거주|주민등록|주소|전입")
     private val LOCATION_WORDS = Regex("사업장|소재|사무소|본점|본사|법인")
@@ -46,12 +47,15 @@ object Eligibility {
         val sourceFlags = flags.copy(textIncomplete = false, textOutdated = false)
         val reasons =
             mutableListOf(
-                combine(
-                    ConditionKey.AGE,
-                    text?.age?.let {
-                        age(it, profile, textFlags)
-                    },
-                    sourceAge(text, source)?.let { age(it, profile, sourceFlags) },
+                disputedAge(
+                    combine(
+                        ConditionKey.AGE,
+                        text?.age?.let {
+                            age(it, profile, textFlags)
+                        },
+                        sourceAge(text, source)?.let { age(it, profile, sourceFlags) },
+                    ),
+                    source?.age?.let { age(it, profile, sourceFlags) },
                 ),
                 combine(
                     ConditionKey.REGION,
@@ -96,6 +100,20 @@ object Eligibility {
         text: ExtractedConditions?,
         source: ExtractedConditions?,
     ): AgeCondition? = source?.age?.takeIf { text?.age?.status != ConditionStatus.SPECIFIED }
+
+    // The text decides an age it states, but a source that states its own age and admits the member makes a text
+    // mismatch disputed rather than clear (owner decision 2026-12-14: body 18-34 against a source field of 18-39).
+    private fun disputedAge(
+        decided: ConditionReason,
+        source: Judged?,
+    ): ConditionReason =
+        if (decided.result == ConditionResult.MISMATCH && source != null && source.specified &&
+            source.result != ConditionResult.MISMATCH
+        ) {
+            unknown(ConditionKey.AGE, "나이: 공고 본문과 출처의 나이 조건이 다름 → 확인 필요", decided.evidence, decided.provenance)
+        } else {
+            decided
+        }
 
     // An UNKNOWN side wins (its reason says why); equal results keep the more specific reason; a real conflict
     // between MATCH and MISMATCH is UNKNOWN.
