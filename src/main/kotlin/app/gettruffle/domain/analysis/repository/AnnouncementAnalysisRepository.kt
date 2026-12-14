@@ -165,6 +165,26 @@ interface AnnouncementAnalysisRepository : JpaRepository<AnnouncementAnalysis, U
         now: Instant,
     ): Int
 
+    // The attempt is given back: a busy provider says nothing about this announcement.
+    @Modifying
+    @Query(
+        value = """
+            update announcement_analysis
+            set status = 'PENDING', attempts = attempts - 1, lease_until = :retryAt, failure_reason = :reason,
+                last_error = :error, updated_at = :now
+            where id = :id and status = 'RUNNING' and attempts = :attempts
+        """,
+        nativeQuery = true,
+    )
+    fun release(
+        id: UUID,
+        attempts: Int,
+        reason: String,
+        error: String,
+        retryAt: Instant,
+        now: Instant,
+    ): Int
+
     @Modifying
     @Query(
         value = """

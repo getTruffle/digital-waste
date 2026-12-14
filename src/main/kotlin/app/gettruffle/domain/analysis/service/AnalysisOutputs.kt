@@ -104,7 +104,8 @@ object AnalysisOutputs {
         if (status != ConditionStatus.SPECIFIED) return AgeCondition(status, provenance = Provenance.LLM)
         val min = age(node, "minAge")
         val max = age(node, "maxAge")
-        if (min == null && max == null) invalid("age.empty")
+        // "Specified" with no number says a limit exists without saying which: ambiguous, not a broken answer.
+        if (min == null && max == null) return AgeCondition(ConditionStatus.AMBIGUOUS, provenance = Provenance.LLM)
         if (min != null && max != null && min > max) invalid("age.range")
         return AgeCondition(status, min, max, text(node, "evidence", TEXT_CHARS, "age.evidence"), Provenance.LLM)
     }
@@ -112,6 +113,12 @@ object AnalysisOutputs {
     private fun region(node: JsonNode): RegionCondition {
         val status = status(node, "region")
         if (status != ConditionStatus.SPECIFIED) return RegionCondition(status, provenance = Provenance.LLM)
+        if (emptyList(
+                node.path("regions"),
+            )
+        ) {
+            return RegionCondition(ConditionStatus.AMBIGUOUS, provenance = Provenance.LLM)
+        }
         val regions = enums(node.path("regions"), Region.entries, Region::json, "region.regions")
         val subRegionOnly = node.path("subRegionOnly")
         if (!subRegionOnly.isMissingNode && !subRegionOnly.isNull &&
@@ -135,6 +142,12 @@ object AnalysisOutputs {
     private fun stage(node: JsonNode): StageCondition {
         val status = status(node, "stage")
         if (status != ConditionStatus.SPECIFIED) return StageCondition(status, provenance = Provenance.LLM)
+        if (emptyList(
+                node.path("allowed"),
+            )
+        ) {
+            return StageCondition(ConditionStatus.AMBIGUOUS, provenance = Provenance.LLM)
+        }
         return StageCondition(
             status = status,
             allowed = enums(node.path("allowed"), StartupStage.entries, StartupStage::json, "stage.allowed"),
@@ -170,6 +183,8 @@ object AnalysisOutputs {
         if (!value.isIntegralNumber || !value.canConvertToInt() || value.intValue() !in 0..MAX_AGE) invalid("age.range")
         return value.intValue()
     }
+
+    private fun emptyList(node: JsonNode) = node.isArray && node.isEmpty
 
     private fun <T : Enum<T>> enums(
         node: JsonNode,

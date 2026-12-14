@@ -37,7 +37,8 @@ class ClaudeLanguageModel(
             try {
                 client.messages().create(params(request))
             } catch (failure: AnthropicServiceException) {
-                throw LanguageModelException("Claude answered ${failure.statusCode()}", failure)
+                val status = failure.statusCode()
+                throw LanguageModelException("Claude answered $status", failure, busy = status in BUSY_STATUSES)
             } catch (failure: AnthropicException) {
                 throw LanguageModelException("Claude call failed: ${failure.javaClass.simpleName}", failure)
             }
@@ -119,6 +120,9 @@ class ClaudeLanguageModel(
 
     companion object {
         const val PROVIDER = "anthropic"
+
+        // Rate limited, overloaded or briefly unavailable even after the client's own retries.
+        private val BUSY_STATUSES = setOf(429, 503, 529)
         private const val PROPERTIES = "properties"
         private val MAP = object : TypeReference<Map<String, Any?>>() {}
         private val UNSUPPORTED =

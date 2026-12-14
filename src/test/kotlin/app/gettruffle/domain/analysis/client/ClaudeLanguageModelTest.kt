@@ -125,11 +125,23 @@ class ClaudeLanguageModelTest {
         val unauthorized = assertFailsWith<LanguageModelException> { model.complete(request()) }
 
         assertEquals("Claude answered 401", unauthorized.message)
+        assertFalse(unauthorized.busy)
         status = 500
         assertEquals(
             "Claude answered 500",
             assertFailsWith<LanguageModelException> { model.complete(request()) }.message,
         )
+    }
+
+    @Test
+    fun `요청 한도·과부하 응답은 바쁨으로 표시한다`() {
+        body = fixture("anthropic/error-unauthorized.json")
+        listOf(429, 529).forEach { code ->
+            status = code
+            val busy = assertFailsWith<LanguageModelException> { model.complete(request()) }
+            assertEquals("Claude answered $code", busy.message)
+            assertTrue(busy.busy, "$code")
+        }
     }
 
     @Test

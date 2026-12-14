@@ -23,8 +23,10 @@ data class ModelResponse(
     val stopReason: String? = null,
 )
 
-// A provider call that failed (timeout, rate limit, server error); the worker retries it later.
+// A provider call that failed (timeout, rate limit, server error); the worker retries it later. Busy means the
+// provider asked us to slow down (rate limit, overload): the announcement is not at fault.
 class LanguageModelException(
     message: String,
     cause: Throwable? = null,
+    val busy: Boolean = false,
 ) : RuntimeException(message, cause)

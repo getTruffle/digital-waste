@@ -22,6 +22,16 @@ class ProfileSectionsTest {
     }
 
     @Test
+    fun `온통청년 절 이름도 표준 절로 옮긴다`() {
+        val body = "[정책 설명]\n청년 지원\n\n[추가 신청 자격]\n만 19~34세\n\n[참여 제한 대상]\n재학생 제외\n\n[심사 방법]\n서류"
+
+        assertEquals(
+            listOf(SectionKey.PURPOSE, SectionKey.TARGET, SectionKey.EXCLUSION, SectionKey.SELECTION),
+            ProfileSections.of(body).map { it.key },
+        )
+    }
+
+    @Test
     fun `본문 안의 대괄호 줄은 절 머리글로 보지 않는다`() {
         val body = "[사업 목적]\n문화예술교육\n\n[단편영화 제작]\n영상 교육을 한다\n\n[지원 대상]\n장애인"
 
