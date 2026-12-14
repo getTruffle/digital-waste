@@ -180,7 +180,8 @@ class AnnouncementIngestion(
         val saveFailures = failedIds.size - batch.rejectedIds.size
         if (batch.drafts.isNotEmpty() && saveFailures == batch.drafts.size) {
             val reason = "every announcement failed to save (${batch.drafts.size})"
-            runs.fail(runId, batch.apiCalls, reason)
+            // The run record keeps a sample of the public external ids, as for a partly failed run.
+            runs.fail(runId, batch.apiCalls, listOfNotNull(reason, failureNote(failedIds)).joinToString("; "))
             log.warn("Ingestion saved nothing: source={} reason={}", source, reason)
             alert(source, "수집 실패 (저장 전부 실패)", reason, batch.fetched, batch.apiCalls)
             return

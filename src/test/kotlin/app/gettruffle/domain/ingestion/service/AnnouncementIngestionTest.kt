@@ -320,7 +320,7 @@ class AnnouncementIngestionTest : IntegrationTest() {
 
         val run = runs().single()
         assertEquals("FAILED", run.status)
-        assertEquals("every announcement failed to save (2)", run.errorMessage)
+        assertEquals("every announcement failed to save (2); failed external ids: a, b", run.errorMessage)
         assertTrue(
             mailer
                 .sentTo("ops@gettruffle.app")
