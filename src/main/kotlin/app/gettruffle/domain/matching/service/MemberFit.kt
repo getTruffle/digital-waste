@@ -34,18 +34,23 @@ object MemberFit {
     // not enrolled, exempt, discharged) or narrows it to something the profile does not hold (size, sales, tenure,
     // field) leaves it to the member to check.
     private val TURNED =
-        Regex("제외|불가|미가입|미등록|(?<!주민)등록\\s*전|아닌|않은|없는|면제|병역필|필한|마친|제대|전역|졸업|휴학|폐업|휴업|이전|외에")
+        Regex("제외|제한|불가|미가입|미등록|(?<!주민)등록\\s*전|아닌|않은|없는|면제|병역필|필한|마친|제대|전역|졸업|휴학|폐업|휴업|이전|외에")
     private val NARROWED =
         Regex(
-            "매출|상시\\s*근로자|업종|규모|법인|소상공인|중소|중견|정규직|기간제|개월|년\\s*이상|이내|전공|학년|학과|특성화|업력|" +
+            "매출|상시\\s*근로자|업종|규모|법인|소상공인|중소|중견|정규직|기간제|개월|년\\s*이상|이내|전공|학년|학과|특성화|업력|수급|" +
                 "신입생|신규\\s*입학",
         )
     private val STARTUP_FIELDS = setOf("commercialization", "facility_incubation", "r_and_d")
 
-    // Title words that tie a programme to an industry; an empty match says nothing.
+    // Title words that tie a programme to an industry; an empty match says nothing. Furniture, materials and the
+    // environment count only in their industry senses, not as a household, a location or a street environment.
     private val INDUSTRY_WORDS =
         mapOf(
-            Industry.MANUFACTURING to Regex("제조|기계|금형|부품|소재|뿌리산업|공장|가구|인테리어|반도체|석유화학|조선|자동차|금속"),
+            Industry.MANUFACTURING to
+                Regex(
+                    "제조|기계|금형|부품|뿌리산업|공장|인테리어|반도체|석유화학|조선|자동차|금속|" +
+                        "신소재|첨단\\s*소재|소재\\s*산업|목가구|가구\\s*(?:산업|제조|업체|기업|디자인|공예|박람회|전시|수출)",
+                ),
             Industry.IT_SOFTWARE to Regex("SW|소프트웨어|인공지능|AI|데이터|ICT|디지털|플랫폼|앱|사이버보안|클라우드"),
             Industry.FOOD to Regex("식품|외식|음식|푸드|급식"),
             Industry.TOURISM to Regex("관광|여행|숙박|마이스|MICE"),
@@ -53,7 +58,8 @@ object MemberFit {
             Industry.CONTENT to Regex("콘텐츠|게임|웹툰|영상|방송|음악|공연|출판|캐릭터"),
             Industry.COMMERCE to Regex("유통|커머스|쇼핑|상점가|전통시장|입점"),
             Industry.BIO_HEALTH to Regex("바이오|의료|헬스|제약|의약|화장품|헬스케어"),
-            Industry.ENERGY_ENVIRONMENT to Regex("에너지|환경|탄소|ESG|수소|재생|기후|자원순환|석유|광물|자원개발"),
+            Industry.ENERGY_ENVIRONMENT to
+                Regex("에너지|친환경|환경\\s*(?:산업|기술|기업|오염|규제)|탄소|ESG|수소|재생|기후|자원순환|석유|광물|자원개발"),
             Industry.FASHION_BEAUTY to Regex("패션|뷰티|의류|섬유|봉제|미용|헤어|네일|화장품"),
             // Fields no member industry names (sports): still a sign the programme is for someone else.
             Industry.OTHER to Regex("스포츠|체육|레저"),
