@@ -20,7 +20,8 @@ data class EvidenceResult(
 object EvidenceCheck {
     // Stored with each analysis; analyses checked by an older version are checked again (EvidenceRecheck).
     // 2 (2026-12-14): a preference word just before the quote, province names inside other words, contact words.
-    const val VERSION = 2
+    // 3 (2026-12-15): a loan quote that names a contact is not kept, and a real one keeps the loan call without it.
+    const val VERSION = 3
 
     private val WHITESPACE = Regex("\\s+")
     private const val MIN_CHARS = 5
@@ -248,13 +249,27 @@ object EvidenceCheck {
                     }
                 }
             }
+
+        // A loan shown without its mark is worse than a missing quote, so a real quote that names a contact keeps the
+        // loan call and only loses the quote. The quote is stored whatever the call, so a contact never stays in it.
+        fun inBody(evidence: String?) =
+            evidence != null && normalize(evidence).let { it.length >= MIN_CHARS && it in text }
         val attributes =
             output.attributes.let {
-                if (it.newLoan != true || found(it.newLoanEvidence)) {
-                    it
-                } else {
-                    failures += "newLoan"
-                    it.copy(newLoan = null, newLoanEvidence = null)
+                val contact = it.newLoanEvidence?.let(SummaryCheck::mentionsContact) == true
+                when {
+                    it.newLoan == true && !inBody(it.newLoanEvidence) -> {
+                        failures += "newLoan"
+                        it.copy(newLoan = null, newLoanEvidence = null)
+                    }
+
+                    contact -> {
+                        it.copy(newLoanEvidence = null)
+                    }
+
+                    else -> {
+                        it
+                    }
                 }
             }
         // A dropped condition of no core kind (documents, a plan) is marked, so it does not hold the verdict at a check.

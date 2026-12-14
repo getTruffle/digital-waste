@@ -366,6 +366,32 @@ class AnalysisWorkerTest : IntegrationTest() {
     }
 
     @Test
+    fun `바쁨으로 시작한 장애가 서버 오류로 바뀌어도 한 건씩 확인하며 장애로 보고 시도 횟수를 아낀다`() {
+        val ids =
+            (1..3).map {
+                createAnnouncement(
+                    applyEndDate = TODAY.plusDays(it.toLong()),
+                    bodyText = ANALYSIS_BODY,
+                )
+            }
+        val watched = workerWith(properties)
+        fakeModel.responder = { throw LanguageModelException("answered 529", busy = true) }
+        watched.runOnce()
+        fakeModel.responder = { throw LanguageModelException("answered 500", transient = true) }
+
+        // An hour of one-call probes, each a server error.
+        repeat(40) {
+            clock.advance(Duration.ofSeconds(90))
+            watched.runOnce()
+        }
+
+        // Only the first probe, before a second announcement had failed, spent an attempt.
+        assertEquals(1, ids.sumOf { analysis(it)["attempts"] as Int })
+        ids.forEach { assertEquals("PENDING", analysis(it)["status"]) }
+        assertTrue(mailer.sentTo(OPS).any { "30분 넘게 막힘" in it.subject })
+    }
+
+    @Test
     fun `늘 서버 오류가 나는 공고 하나만 남으면 장애로 보지 않고 시도 횟수를 써 끝낸다`() {
         val id = createAnnouncement(bodyText = ANALYSIS_BODY)
         fakeModel.responder = { throw LanguageModelException("Claude answered 500", transient = true) }

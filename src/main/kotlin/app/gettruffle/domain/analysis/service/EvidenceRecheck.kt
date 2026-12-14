@@ -179,7 +179,7 @@ class EvidenceRecheck(
         const val FAILURES = "evidenceFailures"
         const val VERSION = "evidenceCheckVersion"
         const val DOCUMENTS = "documents"
-        val LINES = setOf("target", "benefit")
+        val LINES = setOf("target", "benefit", "newLoanEvidence")
         val EMPTY_SUMMARY = AnalysisSummary(target = null, benefit = null, deadline = null, documents = emptyList())
     }
 }
