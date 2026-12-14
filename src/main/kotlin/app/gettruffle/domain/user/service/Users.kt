@@ -83,7 +83,14 @@ class Users(
         request: UpdateProfileRequest,
     ): ProfileResponse {
         val user = find(userId)
-        user.updateProfile(request.ageBand, request.region, request.startupStage)
+        user.updateProfile(
+            request.ageBand,
+            request.region,
+            request.startupStage,
+            request.statuses.toSet(),
+            request.schoolLevel,
+            request.industry,
+        )
         interests.deleteAllOf(userId)
         interests.flush()
         interests.saveAll(request.interests.distinct().map { UserInterest(userId, it) })
@@ -93,7 +100,9 @@ class Users(
     // The judging engine's view of a member: no email, no id.
     @Transactional(readOnly = true)
     fun applicantProfile(userId: UUID): ApplicantProfile =
-        find(userId).let { ApplicantProfile(it.ageBand, it.region, it.startupStage) }
+        find(userId).let {
+            ApplicantProfile(it.ageBand, it.region, it.startupStage, it.memberStatuses(), it.schoolLevel, it.industry)
+        }
 
     @Transactional(readOnly = true)
     fun notificationSettings(userId: UUID): NotificationSettingsResponse = find(userId).toSettings()
@@ -142,6 +151,9 @@ class Users(
             region,
             startupStage,
             interests.findAllByUserIdOrderByCreatedAtAsc(id).map { it.interest },
+            memberStatuses().sortedBy { it.ordinal },
+            schoolLevel,
+            industry,
         )
 
     private fun AppUser.toSettings() = NotificationSettingsResponse(digestEnabled, reminderEnabled)

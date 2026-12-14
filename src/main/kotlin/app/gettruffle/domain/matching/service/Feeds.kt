@@ -10,6 +10,7 @@ import app.gettruffle.domain.eligibility.dto.Region
 import app.gettruffle.domain.eligibility.dto.Verdict
 import app.gettruffle.domain.matching.dto.FeedItemResponse
 import app.gettruffle.domain.matching.dto.VerdictDetailResponse
+import app.gettruffle.domain.user.dto.ProfileResponse
 import app.gettruffle.domain.user.service.Users
 import app.gettruffle.global.common.response.PageResponse
 import org.springframework.stereotype.Service
@@ -31,6 +32,8 @@ class Feeds(
         val interestMatch: Boolean,
         val nearby: Boolean,
         val applicable: Boolean,
+        // Signs it is meant for someone else (status, school level, industry, no plan to found).
+        val misfit: Int,
     )
 
     // Every open announcement: ineligible ones last; before them, the member's interests first, then verdict, then
@@ -42,7 +45,7 @@ class Feeds(
         size: Int,
     ): PageResponse<FeedItemResponse> {
         val member = users.profile(userId)
-        val profile = ApplicantProfile(member.ageBand, member.region, member.startupStage)
+        val profile = member.toApplicant()
         val interests = member.interests.map { it.json() }.toSet()
         // A source rule that marks government-internal projects keeps them out; an analysis that thinks so only ranks
         // them last as a check, since its judgement is unverified.
@@ -57,6 +60,7 @@ class Feeds(
                         it.interestFields.any(interests::contains),
                         nearby(it, member.region),
                         analyzed[it.id]?.applicable != false,
+                        MemberFit.penalty(it, analyzed[it.id], profile),
                     )
                 }.filter { verdict == null || it.result.verdict == verdict }
                 .sortedWith(ORDER)
@@ -84,7 +88,7 @@ class Feeds(
             inputs.evaluate(
                 candidate,
                 analyses.current(listOf(announcementId))[announcementId],
-                ApplicantProfile(member.ageBand, member.region, member.startupStage),
+                member.toApplicant(),
             )
         return VerdictDetailResponse(
             announcement = announcements.summaries(listOf(announcementId)).getValue(announcementId),
@@ -118,6 +122,9 @@ class Feeds(
         }
     }
 
+    private fun ProfileResponse.toApplicant() =
+        ApplicantProfile(ageBand, region, startupStage, statuses.toSet(), schoolLevel, industry)
+
     private companion object {
         val VERDICT_RANK = mapOf(Verdict.ELIGIBLE to 0, Verdict.NEEDS_CHECK to 1, Verdict.INELIGIBLE to 2)
         val SPACES = Regex("\\s+")
@@ -126,6 +133,7 @@ class Feeds(
         val ORDER: Comparator<Judged> =
             compareBy<Judged> { it.result.verdict == Verdict.INELIGIBLE }
                 .thenBy { !it.applicable }
+                .thenBy { it.misfit }
                 .thenBy { !it.interestMatch }
                 .thenBy { !it.nearby }
                 .thenBy { VERDICT_RANK.getValue(it.result.verdict) }

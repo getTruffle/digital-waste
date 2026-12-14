@@ -89,6 +89,61 @@ enum class StartupStage(
     YEARS_1_TO_3("창업 1년 이상 3년 미만"),
     YEARS_3_TO_7("창업 3년 이상 7년 미만"),
     OVER_7_YEARS("창업 7년 이상"),
+
+    // A member with no plan to found a business (student, job seeker, employee). Never an allowed stage in a condition.
+    NONE("창업 계획 없음"),
+    ;
+
+    @JsonValue
+    fun json(): String = name.lowercase()
+
+    companion object {
+        val FOUNDED = setOf(UNDER_1_YEAR, YEARS_1_TO_3, YEARS_3_TO_7, OVER_7_YEARS)
+    }
+}
+
+// What a member is doing now; several may apply (a student who also runs a business).
+enum class MemberStatus(
+    val label: String,
+) {
+    STUDENT("학생"),
+    JOB_SEEKING("구직 중"),
+    EMPLOYED("재직 중"),
+    BUSINESS_OWNER("사업 운영 중"),
+    MILITARY("군 복무 중"),
+    ;
+
+    @JsonValue
+    fun json(): String = name.lowercase()
+}
+
+enum class SchoolLevel(
+    val label: String,
+) {
+    HIGH_SCHOOL("고등학생"),
+    UNIVERSITY("대학생"),
+    GRADUATE("대학원생"),
+    ;
+
+    @JsonValue
+    fun json(): String = name.lowercase()
+}
+
+// The industry of a member's business, used only to order the feed.
+enum class Industry(
+    val label: String,
+) {
+    MANUFACTURING("제조"),
+    IT_SOFTWARE("IT·소프트웨어"),
+    FOOD("식품·외식"),
+    TOURISM("관광·서비스"),
+    AGRICULTURE("농림·수산"),
+    CONTENT("문화·콘텐츠"),
+    COMMERCE("유통·커머스"),
+    BIO_HEALTH("바이오·헬스"),
+    ENERGY_ENVIRONMENT("에너지·환경"),
+    FASHION_BEAUTY("패션·뷰티"),
+    OTHER("기타"),
     ;
 
     @JsonValue
@@ -283,6 +338,9 @@ data class ApplicantProfile(
     val ageBand: AgeBand? = null,
     val region: Region? = null,
     val stage: StartupStage? = null,
+    val statuses: Set<MemberStatus> = emptySet(),
+    val schoolLevel: SchoolLevel? = null,
+    val industry: Industry? = null,
 )
 
 // textIncomplete: the body was cut or is only an overview (details in attachments), so neither "not mentioned" nor

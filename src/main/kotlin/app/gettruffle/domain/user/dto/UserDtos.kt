@@ -1,8 +1,11 @@
 package app.gettruffle.domain.user.dto
 
 import app.gettruffle.domain.eligibility.dto.AgeBand
+import app.gettruffle.domain.eligibility.dto.Industry
 import app.gettruffle.domain.eligibility.dto.InterestField
+import app.gettruffle.domain.eligibility.dto.MemberStatus
 import app.gettruffle.domain.eligibility.dto.Region
+import app.gettruffle.domain.eligibility.dto.SchoolLevel
 import app.gettruffle.domain.eligibility.dto.StartupStage
 import com.fasterxml.jackson.annotation.JsonValue
 import jakarta.validation.constraints.Size
@@ -86,6 +89,11 @@ data class UpdateProfileRequest(
     val startupStage: StartupStage?,
     @field:Size(max = 13)
     val interests: List<InterestField> = emptyList(),
+    // Optional answers (owner decision 2026-12-14); empty leaves those conditions "check needed".
+    @field:Size(max = 5)
+    val statuses: List<MemberStatus> = emptyList(),
+    val schoolLevel: SchoolLevel? = null,
+    val industry: Industry? = null,
 )
 
 data class ProfileResponse(
@@ -93,6 +101,9 @@ data class ProfileResponse(
     val region: Region?,
     val startupStage: StartupStage?,
     val interests: List<InterestField>,
+    val statuses: List<MemberStatus> = emptyList(),
+    val schoolLevel: SchoolLevel? = null,
+    val industry: Industry? = null,
 )
 
 data class SavedBookmark(

@@ -451,4 +451,22 @@ class EligibilityTest {
         assertFalse("resolvedCategory" in stored)
         assertTrue("\"category\":\"income\"" in stored)
     }
+
+    @Test
+    fun `창업 계획이 없는 회원에게 창업 단계를 정한 공고는 불가가 아니라 확인 필요다`() {
+        val foundersOnly =
+            notLimited.copy(
+                stage =
+                    StageCondition(
+                        ConditionStatus.SPECIFIED,
+                        listOf(StartupStage.UNDER_1_YEAR, StartupStage.YEARS_1_TO_3),
+                        "창업 3년 이내 기업",
+                        Provenance.LLM,
+                    ),
+            )
+        val noPlan = member.copy(stage = StartupStage.NONE)
+
+        assertEquals(UNKNOWN, Eligibility.evaluate(foundersOnly, null, noPlan).of(ConditionKey.STAGE))
+        assertEquals(MATCH, Eligibility.evaluate(notLimited, null, noPlan).of(ConditionKey.STAGE))
+    }
 }

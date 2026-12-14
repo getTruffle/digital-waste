@@ -154,8 +154,9 @@ class AnalysisOutputsTest {
                         .path("items"),
                 ),
             )
+            // "No plan to found" is a member answer, never a stage an announcement allows.
             assertEquals(
-                StartupStage.entries.map {
+                StartupStage.entries.filter { it != StartupStage.NONE }.map {
                     it.json()
                 },
                 enumOf(

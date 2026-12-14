@@ -13,6 +13,7 @@ import app.gettruffle.domain.eligibility.dto.Provenance
 import app.gettruffle.domain.eligibility.dto.RegionBasis
 import app.gettruffle.domain.eligibility.dto.RegionCondition
 import app.gettruffle.domain.eligibility.dto.StageCondition
+import app.gettruffle.domain.eligibility.dto.StartupStage
 import app.gettruffle.domain.eligibility.dto.Verdict
 
 // Decides eligibility from extracted conditions and a member profile, with a reason line per condition. A wrong
@@ -26,7 +27,8 @@ object Eligibility {
     // 4 (2026-12-14): a residence quote that names an office, head office or company is a business location.
     // 5 (2026-12-14): a text age that rules the member out is a check when the source's own age admits them.
     // 6 (2026-12-14): a core extra requirement (military service, income, job status) is a check (owner decision).
-    const val VERSION = 6
+    // 7 (2026-12-14): a member with no plan to found is a check, never ineligible, for a stage-limited programme.
+    const val VERSION = 7
 
     private val RESIDENCE_WORDS = Regex("거주|주민등록|주소|전입")
     private val LOCATION_WORDS = Regex("사업장|소재|사무소|본점|본사|법인")
@@ -281,6 +283,10 @@ object Eligibility {
         val stage =
             profile.stage
                 ?: return judged(ConditionResult.UNKNOWN, "$name: 공고 '$wanted' · 프로필에 창업 단계 없음", condition.evidence)
+        // No plan to found says nothing certain about tomorrow, so a founders-only programme is a check, not a "no".
+        if (stage == StartupStage.NONE) {
+            return judged(ConditionResult.UNKNOWN, "$name: 공고 '$wanted' · 회원님 ${stage.label}", condition.evidence)
+        }
         val result = if (stage in condition.allowed) ConditionResult.MATCH else ConditionResult.MISMATCH
         return limit(result, "$name: 공고 '$wanted' · 회원님 ${stage.label}", condition.evidence, flags)
     }
