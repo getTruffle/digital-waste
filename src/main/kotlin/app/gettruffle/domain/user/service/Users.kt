@@ -56,11 +56,13 @@ class Users(
         email: String,
         grants: List<ConsentGrant>,
     ): MeResponse {
-        require(
-            grants.map { it.type }.toSet() == ConsentType.REQUIRED,
-        ) { "Every required consent is needed to sign up" }
+        val types = grants.map { it.type }.toSet()
+        require(types.containsAll(ConsentType.REQUIRED)) { "Every required consent is needed to sign up" }
+        require((types - ConsentType.REQUIRED).all { it in ConsentType.OPTIONAL }) { "Unknown consent" }
         val now = clock.instant()
-        val user = users.save(AppUser(email))
+        // Mail starts on only for a member who agreed to it at sign-up (opt-in, owner decision 2026-12-15).
+        val mail = ConsentType.NOTIFICATION_MAIL in types
+        val user = users.save(AppUser(email).apply { updateNotifications(digest = mail, reminder = mail) })
         consents.saveAll(grants.map { UserConsent(user.id, it.type, it.documentVersion, now) })
         activities.save(ActivityEvent(ActivityType.SIGN_UP, countedAt(now)))
         return user.toMe()

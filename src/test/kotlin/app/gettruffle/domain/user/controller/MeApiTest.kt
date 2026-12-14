@@ -109,12 +109,13 @@ class MeApiTest : IntegrationTest() {
     }
 
     @Test
-    fun `알림 설정은 둘 다 켜진 채로 시작하고 바꿀 수 있다`() {
+    fun `알림 설정을 읽고 바꿀 수 있다`() {
+        // A member who did not agree to mail at sign-up starts with both off.
         val userId = createUser()
 
         mockMvc.get("/api/v1/me/notification-settings") { with(asUser(userId)) }.andExpect {
-            jsonPath("$.digest") { value(true) }
-            jsonPath("$.reminder") { value(true) }
+            jsonPath("$.digest") { value(false) }
+            jsonPath("$.reminder") { value(false) }
         }
         mockMvc
             .put("/api/v1/me/notification-settings") {

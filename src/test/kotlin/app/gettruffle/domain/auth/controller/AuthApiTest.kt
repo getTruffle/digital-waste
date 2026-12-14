@@ -209,6 +209,34 @@ class AuthApiTest : IntegrationTest() {
     }
 
     @Test
+    fun `맞춤 공고 메일은 가입할 때 직접 동의한 회원만 켜진 채로 시작하고 동의 기록이 남는다`() {
+        signIn(linkFor(NEW), CONSENTS).andExpect { status { isOk() } }
+        val declined = jdbc.queryForMap("select digest_enabled, reminder_enabled from app_user where email = ?", NEW)
+        assertEquals(mapOf("digest_enabled" to false, "reminder_enabled" to false), declined)
+        assertEquals(
+            0,
+            jdbc.queryForObject("select count(*) from user_consent where type = 'NOTIFICATION_MAIL'", Int::class.java),
+        )
+
+        val agreed = CONSENTS.replace("}", ""","notificationMailAgreed":true}""")
+        signIn(linkFor(SECOND_NEW), agreed).andExpect { status { isOk() } }
+        val opted =
+            jdbc.queryForMap(
+                "select digest_enabled, reminder_enabled from app_user where email = ?",
+                SECOND_NEW,
+            )
+        assertEquals(mapOf("digest_enabled" to true, "reminder_enabled" to true), opted)
+        val consent =
+            jdbc.queryForMap(
+                "select c.document_version, c.agreed_at from user_consent c join app_user u on u.id = c.user_id " +
+                    "where u.email = ? and c.type = 'NOTIFICATION_MAIL'",
+                SECOND_NEW,
+            )
+        assertEquals("draft-1", consent["document_version"])
+        assertNotNull(consent["agreed_at"])
+    }
+
+    @Test
     fun `가입한 회원은 동의 없이 로그인하고 동의 기록이 늘지 않는다`() {
         createUser(email = MEMBER)
 
@@ -343,6 +371,7 @@ class AuthApiTest : IntegrationTest() {
     private companion object {
         const val NEW = "new@example.com"
         const val MEMBER = "member@example.com"
+        const val SECOND_NEW = "second-new@example.com"
         const val CONSENTS = """{"ageConfirmed14Plus":true,"termsAgreed":true,"privacyAgreed":true}"""
         val TOKEN = Regex("token=([A-Za-z0-9_-]+)")
     }

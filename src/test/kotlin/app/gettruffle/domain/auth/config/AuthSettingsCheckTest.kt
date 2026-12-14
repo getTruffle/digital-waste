@@ -26,6 +26,17 @@ class AuthSettingsCheckTest {
         assertFailsWith<IllegalArgumentException> {
             AuthSettingsCheck(properties(version = "draft-1"), environment("prod", "smtp.example.com"))
         }
+        // The optional mail consent is a document too.
+        val mailDraft =
+            properties(version = "2027-01-01").let {
+                it.copy(consentVersions = it.consentVersions.copy(notificationMail = "draft-1"))
+            }
+        assertFailsWith<IllegalArgumentException> {
+            AuthSettingsCheck(
+                mailDraft,
+                environment("prod", "smtp.example.com"),
+            )
+        }
     }
 
     private fun environment(
@@ -42,6 +53,6 @@ class AuthSettingsCheckTest {
     ) = AuthProperties(
         session = AuthProperties.SessionPolicy(Duration.ofDays(30), Duration.ofDays(180)),
         magicLink = AuthProperties.MagicLinkPolicy(Duration.ofMinutes(15), Duration.ofSeconds(60), 10, logLinks),
-        consentVersions = AuthProperties.ConsentVersions(version, version, version),
+        consentVersions = AuthProperties.ConsentVersions(version, version, version, version),
     )
 }

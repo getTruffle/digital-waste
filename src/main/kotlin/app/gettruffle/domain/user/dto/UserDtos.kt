@@ -49,6 +49,9 @@ enum class ConsentType {
     AGE_14_PLUS,
     TERMS,
     PRIVACY,
+
+    // Optional: tailored announcement mail (digest and reminders). Only a member who ticks it starts with mail on.
+    NOTIFICATION_MAIL,
     ;
 
     @JsonValue
@@ -57,6 +60,7 @@ enum class ConsentType {
     companion object {
         // What every sign-up needs; an optional consent added later stays out of this set.
         val REQUIRED = setOf(AGE_14_PLUS, TERMS, PRIVACY)
+        val OPTIONAL = setOf(NOTIFICATION_MAIL)
     }
 }
 
