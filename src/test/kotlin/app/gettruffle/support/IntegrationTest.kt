@@ -79,7 +79,7 @@ abstract class IntegrationTest {
         jdbc.update(
             """
             insert into app_user (id, email, digest_enabled, reminder_enabled, mail_status, created_at, updated_at)
-            values (?, ?, true, true, 'ACTIVE', ?, ?)
+            values (?, ?, false, false, 'ACTIVE', ?, ?)
             """.trimIndent(),
             id,
             email,

@@ -54,13 +54,14 @@ class AppUser(
     var industry: Industry? = null
         protected set
 
-    // Matched announcements by mail are what members sign up for, so both start on; every mail can turn them off.
+    // Off until the member agrees to tailored mail (opt-in, owner decision 2026-12-15), so no path that creates a member
+    // can start mail without consent; every mail can turn them off again.
     @Column(nullable = false)
-    var digestEnabled: Boolean = true
+    var digestEnabled: Boolean = false
         protected set
 
     @Column(nullable = false)
-    var reminderEnabled: Boolean = true
+    var reminderEnabled: Boolean = false
         protected set
 
     @Enumerated(EnumType.STRING)

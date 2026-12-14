@@ -98,8 +98,8 @@ class SignUpToFeedFlowTest : IntegrationTest() {
                 .post("/api/v1/auth/sign-in") {
                     with(xsrf())
                     contentType = MediaType.APPLICATION_JSON
-                    content =
-                        """{"token":"$token","consents":{"ageConfirmed14Plus":true,"termsAgreed":true,"privacyAgreed":true}}"""
+                    // With the optional mail consent too, so withdrawal is seen to remove that row as well.
+                    content = """{"token":"$token","consents":$CONSENTS}"""
                 }.andExpect {
                     status { isOk() }
                     jsonPath("$.isNewUser") { value(true) }
@@ -115,6 +115,8 @@ class SignUpToFeedFlowTest : IntegrationTest() {
 
     private companion object {
         const val EMAIL = "flow@example.com"
+        const val CONSENTS =
+            """{"ageConfirmed14Plus":true,"termsAgreed":true,"privacyAgreed":true,"notificationMailAgreed":true}"""
         val TOKEN = Regex("token=([A-Za-z0-9_-]+)")
     }
 }
