@@ -136,7 +136,7 @@ class ClaudeLanguageModelTest {
     @Test
     fun `요청 한도·과부하 응답은 바쁨으로 표시한다`() {
         body = fixture("anthropic/error-unauthorized.json")
-        listOf(429, 529).forEach { code ->
+        listOf(429, 503, 529).forEach { code ->
             status = code
             val busy = assertFailsWith<LanguageModelException> { model.complete(request()) }
             assertEquals("Claude answered $code", busy.message)

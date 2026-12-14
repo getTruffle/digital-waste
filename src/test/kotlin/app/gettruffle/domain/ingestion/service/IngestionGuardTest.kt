@@ -1,6 +1,8 @@
 package app.gettruffle.domain.ingestion.service
 
+import app.gettruffle.domain.ingestion.dto.DailyScan
 import org.junit.jupiter.api.Test
+import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
@@ -21,5 +23,26 @@ class IngestionGuardTest {
     fun `첫 실행이거나 늘었으면 받아들인다`() {
         assertNull(IngestionGuard.suspicion(20, null, 0.5))
         assertNull(IngestionGuard.suspicion(140, 132, 0.5))
+    }
+
+    @Test
+    fun `증분 출처가 평일 사흘 연속 원본을 하나도 읽지 못하면 조용한 고장으로 보고 주말은 건너뛴다`() {
+        fun day(
+            date: String,
+            scanned: Long,
+        ) = object : DailyScan {
+            override fun getDay() = LocalDate.parse(date)
+
+            override fun getScanned() = scanned
+        }
+
+        // 2026-12-14 is a Monday; the weekend in between does not count.
+        val quiet = listOf(day("2026-12-14", 0), day("2026-12-13", 0), day("2026-12-11", 0), day("2026-12-10", 0))
+        assertEquals("no rows read on 3 weekdays in a row (2026-12-10 to 2026-12-14)", IngestionGuard.silence(quiet))
+        assertNull(IngestionGuard.silence(listOf(day("2026-12-14", 0), day("2026-12-11", 0), day("2026-12-10", 4))))
+        assertNull(IngestionGuard.silence(listOf(day("2026-12-14", 0), day("2026-12-11", 0))))
+        // Quiet Wednesday to Friday, but the feed answered on Saturday.
+        val recovered = listOf(day("2026-12-12", 7), day("2026-12-11", 0), day("2026-12-10", 0), day("2026-12-09", 0))
+        assertNull(IngestionGuard.silence(recovered))
     }
 }

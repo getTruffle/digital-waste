@@ -23,6 +23,7 @@ object Eligibility {
     // Bump on any rule change; stored with every verdict sent to a member.
     // 2 (2026-12-14): a source region counts only when the text names no region of its own.
     // 3 (2026-12-14): the same for a source age; announcements for a specific group are a check.
+    // 4 (2026-12-14): a residence quote that names an office, head office or company is a business location.
     const val VERSION = 4
 
     private val RESIDENCE_WORDS = Regex("거주|주민등록|주소|전입")

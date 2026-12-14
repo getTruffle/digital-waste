@@ -17,6 +17,7 @@ import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 
@@ -32,6 +33,7 @@ class AnnouncementIngestion(
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
     private val running: MutableSet<Source> = ConcurrentHashMap.newKeySet()
+    private val silenceAlertedOn = ConcurrentHashMap<Source, LocalDate>()
 
     fun runAll() {
         val today = clock.todayInSeoul().dayOfWeek
@@ -93,6 +95,7 @@ class AnnouncementIngestion(
                 }
             if (reason == null) {
                 apply(source.source, runId, batch, started)
+                if (source.incremental) checkSilence(source.source, batch)
             } else {
                 runs.suspect(
                     runId,
@@ -143,7 +146,7 @@ class AnnouncementIngestion(
             }
         }
         val counts = IngestionCounts(batch.fetched, created, updated, failedIds.size)
-        runs.succeed(runId, counts, batch.apiCalls, failureNote(failedIds))
+        runs.succeed(runId, counts, batch.apiCalls, failureNote(failedIds), batch.scanned)
         log.info(
             "Ingestion finished: source={} fetched={} created={} updated={} failed={} apiCalls={} tookMs={}",
             source,
@@ -154,6 +157,19 @@ class AnnouncementIngestion(
             batch.apiCalls,
             Duration.between(started, clock.instant()).toMillis(),
         )
+    }
+
+    // The guard is skipped for incremental sources, so this is what notices one that silently stopped answering.
+    // Once per Seoul day per source; OpsAlerts takes this over in M5.
+    private fun checkSilence(
+        source: Source,
+        batch: SourceBatch,
+    ) {
+        val reason = IngestionGuard.silence(runs.scannedByDay(source)) ?: return
+        val today = clock.todayInSeoul()
+        if (silenceAlertedOn.put(source, today) == today) return
+        log.warn("Incremental source read nothing for weekdays: source={} reason={}", source, reason)
+        alert(source, "원본 0건 지속 (조용한 고장 의심, 반영은 계속)", reason, batch.fetched, batch.apiCalls)
     }
 
     // An enabled source without a key would otherwise stop collecting without anyone noticing.

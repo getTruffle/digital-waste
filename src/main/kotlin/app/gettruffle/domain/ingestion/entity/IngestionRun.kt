@@ -52,6 +52,10 @@ class IngestionRun(
     var errorMessage: String? = null
         protected set
 
+    @Column(name = "scanned")
+    var scanned: Int? = null
+        protected set
+
     val validCount: Int get() = fetched - failed
 
     fun succeed(
@@ -59,8 +63,10 @@ class IngestionRun(
         apiCalls: Int,
         note: String?,
         at: Instant,
+        scanned: Int? = null,
     ) {
         record(counts, apiCalls)
+        this.scanned = scanned
         finish(IngestionStatus.SUCCEEDED, note, at)
     }
 

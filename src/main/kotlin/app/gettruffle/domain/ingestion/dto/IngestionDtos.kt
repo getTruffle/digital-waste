@@ -3,6 +3,7 @@ package app.gettruffle.domain.ingestion.dto
 import app.gettruffle.domain.announcement.dto.Source
 import com.fasterxml.jackson.annotation.JsonValue
 import java.time.Instant
+import java.time.LocalDate
 import java.util.UUID
 
 enum class IngestionStatus {
@@ -45,4 +46,11 @@ sealed interface IngestionStart {
     data object AlreadyRunning : IngestionStart
 
     data object Unavailable : IngestionStart
+}
+
+// Native projection: rows an incremental source read on one Seoul day.
+interface DailyScan {
+    fun getDay(): LocalDate
+
+    fun getScanned(): Long
 }

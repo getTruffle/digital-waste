@@ -225,4 +225,34 @@ interface AnnouncementAnalysisRepository : JpaRepository<AnnouncementAnalysis, U
         latencyMs: Int,
         now: Instant,
     ): Int
+
+    // A row is superseded once a real analysis of the announcement's current text finished after it; it goes when
+    // that happened before the cutoff. Rows still queued or running are left to the worker.
+    @Modifying
+    @Query(
+        value = """
+            delete from announcement_analysis
+            where id in (
+                select old.id
+                from announcement_analysis old
+                join announcement a on a.id = old.announcement_id
+                where old.status in ('SUCCEEDED', 'FAILED')
+                  and exists (
+                      select 1 from announcement_analysis cur
+                      where cur.announcement_id = old.announcement_id and cur.id <> old.id
+                        and cur.content_hash = a.content_hash and cur.status = 'SUCCEEDED'
+                        and cur.model <> :stubModel and cur.completed_at < :cutoff
+                        and coalesce(old.completed_at, old.updated_at) < cur.completed_at
+                  )
+                order by old.created_at
+                limit :limit
+            )
+        """,
+        nativeQuery = true,
+    )
+    fun deleteSupersededBefore(
+        cutoff: Instant,
+        stubModel: String,
+        limit: Int,
+    ): Int
 }

@@ -1,6 +1,7 @@
 package app.gettruffle.domain.ingestion.service
 
 import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.ingestion.dto.DailyScan
 import app.gettruffle.domain.ingestion.dto.IngestionCounts
 import app.gettruffle.domain.ingestion.dto.IngestionRunResponse
 import app.gettruffle.domain.ingestion.dto.IngestionStatus
@@ -12,6 +13,7 @@ import org.springframework.data.repository.findByIdOrNull
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.time.Duration
 import java.util.UUID
 
 @Service
@@ -35,7 +37,13 @@ class IngestionRuns(
         counts: IngestionCounts,
         apiCalls: Int,
         note: String?,
-    ) = require(id).succeed(counts, apiCalls, note, clock.instant())
+        scanned: Int? = null,
+    ) = require(id).succeed(counts, apiCalls, note, clock.instant(), scanned)
+
+    // Rows read per Seoul day by a source's successful runs over the last two weeks, newest day first.
+    @Transactional(readOnly = true)
+    fun scannedByDay(source: Source): List<DailyScan> =
+        runs.scannedByDay(source.name, clock.instant().minus(SCAN_WINDOW))
 
     @Transactional
     fun suspect(
@@ -79,4 +87,8 @@ class IngestionRuns(
             apiCalls = apiCalls,
             errorMessage = errorMessage,
         )
+
+    private companion object {
+        val SCAN_WINDOW: Duration = Duration.ofDays(14)
+    }
 }
