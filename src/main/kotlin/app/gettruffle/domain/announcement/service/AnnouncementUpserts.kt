@@ -4,12 +4,14 @@ import app.gettruffle.domain.announcement.dto.AnnouncementDraft
 import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.announcement.dto.UpsertOutcome
 import app.gettruffle.domain.announcement.repository.AnnouncementRepository
+import app.gettruffle.global.common.time.SEOUL
 import app.gettruffle.global.common.time.todayInSeoul
 import org.hibernate.id.uuid.UuidVersion7Strategy
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 
@@ -51,17 +53,29 @@ class AnnouncementUpserts(
     @Transactional(readOnly = true)
     fun openCount(source: Source): Int = announcements.countOpen(source.name, clock.todayInSeoul()).toInt()
 
-    // Programmes that ended since a day, before today in Seoul, and are not in the new batch: a date-filtered feed drops
-    // them without being broken. A feed that keeps listing closed programmes still has them, so they are not counted.
+    // Programmes seen in the baseline run that ended since its day, before today in Seoul, and are not in the new batch:
+    // a date-filtered feed drops them without being broken. A feed that keeps listing closed programmes still has them,
+    // and rows the baseline run never saw were never part of its count, so neither is counted.
     @Transactional(readOnly = true)
     fun endedSince(
         source: Source,
-        since: LocalDate,
+        baselineStartedAt: Instant,
         listed: Collection<String>,
     ): Int {
         val today = clock.todayInSeoul()
-        if (listed.isEmpty()) return announcements.countEndedBetween(source.name, since, today).toInt()
-        return announcements.countEndedBetweenExcept(source.name, since, today, listed.distinct()).toInt()
+        val since = baselineStartedAt.atZone(SEOUL).toLocalDate()
+        if (listed.isEmpty()) {
+            return announcements
+                .countEndedBetween(
+                    source.name,
+                    since,
+                    today,
+                    baselineStartedAt,
+                ).toInt()
+        }
+        return announcements
+            .countEndedBetweenExcept(source.name, since, today, baselineStartedAt, listed.distinct())
+            .toInt()
     }
 
     // Only announcements already stored are closed, so closed programmes never seen open are not added.
