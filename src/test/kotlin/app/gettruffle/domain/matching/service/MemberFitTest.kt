@@ -103,6 +103,9 @@ class MemberFitTest {
         val limited =
             OtherCondition("취업 상태", "실업급여 수급 중인 자는 참여 제한", null, OtherCategory.EMPLOYMENT)
         assertEquals(listOf(OtherCategory.EMPLOYMENT), MemberFit.unmet(listOf(limited), seeker))
+        // Nor is it a sign that an employed member is someone else.
+        val employed = ApplicantProfile(statuses = setOf(MemberStatus.EMPLOYED))
+        assertEquals(0, MemberFit.penalty(candidate("청년 면접비 지원"), analyzed(limited), employed))
     }
 
     @Test

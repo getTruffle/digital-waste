@@ -164,15 +164,19 @@ object MemberFit {
             }
 
             // Given up looking is not looking: a job seeker is someone else too.
+            // A limit or exclusion turns the status around (benefit recipients may not take part): no sign either way.
             OtherCategory.EMPLOYMENT -> {
-                (
-                    SEEKING.containsMatchIn(text) &&
+                !TURNED.containsMatchIn(text) &&
+                    (
                         (
-                            MemberStatus.JOB_SEEKING !in statuses || statuses.any { it in WORKING_STATUSES } ||
-                                DISCOURAGED.containsMatchIn(text)
-                        )
-                ) ||
-                    (WORKING.containsMatchIn(text) && MemberStatus.EMPLOYED !in statuses)
+                            SEEKING.containsMatchIn(text) &&
+                                (
+                                    MemberStatus.JOB_SEEKING !in statuses || statuses.any { it in WORKING_STATUSES } ||
+                                        DISCOURAGED.containsMatchIn(text)
+                                )
+                        ) ||
+                            (WORKING.containsMatchIn(text) && MemberStatus.EMPLOYED !in statuses)
+                    )
             }
 
             OtherCategory.STUDENT -> {
