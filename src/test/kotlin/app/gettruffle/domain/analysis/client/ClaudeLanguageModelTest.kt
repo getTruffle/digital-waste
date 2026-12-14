@@ -157,6 +157,37 @@ class ClaudeLanguageModelTest {
     }
 
     @Test
+    fun `서버 오류·요청 시간 초과·연결 실패는 일시 오류로, 바쁨·쓸 수 없음은 아니라고 표시한다`() {
+        body = fixture("anthropic/error-unauthorized.json")
+        listOf(408, 500, 502, 504).forEach { code ->
+            status = code
+            assertTrue(assertFailsWith<LanguageModelException> { model.complete(request()) }.transient, "$code")
+        }
+        listOf(401, 429, 529).forEach { code ->
+            status = code
+            assertFalse(assertFailsWith<LanguageModelException> { model.complete(request()) }.transient, "$code")
+        }
+
+        val closed = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).also { it.start() }
+        val port = closed.address.port
+        closed.stop(0)
+        val unreachable =
+            ClaudeLanguageModel(
+                AnalysisProperties(model = AnalysisProperties.Model(ClaudeLanguageModel.PROVIDER, settings)),
+                TEST_JSON,
+                AnthropicOkHttpClient
+                    .builder()
+                    .apiKey("test-key")
+                    .baseUrl("http://127.0.0.1:$port")
+                    .maxRetries(0)
+                    .build(),
+            )
+        val lost = assertFailsWith<LanguageModelException> { unreachable.complete(request()) }
+        assertTrue(lost.transient)
+        assertTrue(lost.message.orEmpty().startsWith("Claude call failed: "))
+    }
+
+    @Test
     fun `Claude를 고르면 키가 있어야 하고 설정 문자열에 키가 드러나지 않는다`() {
         assertFailsWith<IllegalArgumentException> { AnalysisProperties.Model(ClaudeLanguageModel.PROVIDER) }
         assertFalse("test-key" in settings.toString())

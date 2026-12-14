@@ -55,11 +55,13 @@ data class AnalysisOutput(
     val conditions: ExtractedConditions,
 )
 
+// evidenceCheckVersion: the EvidenceCheck version that checked the conditions; missing on analyses before it was kept.
 data class AnalysisFlags(
     val truncated: Boolean = false,
     val evidenceFailures: List<String> = emptyList(),
     val summaryFailures: List<String> = emptyList(),
     val deadlineMismatch: Boolean = false,
+    val evidenceCheckVersion: Int? = null,
 )
 
 data class AnalysisRun(

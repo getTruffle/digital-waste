@@ -26,11 +26,13 @@ sealed interface CallOutcome {
         override val latencyMs: Int,
     ) : CallOutcome
 
+    // Transient: a server error or lost connection, which the worker weighs against the rest of its run.
     data class Failed(
         val reason: AnalysisFailureReason,
         val error: String,
         override val response: ModelResponse?,
         override val latencyMs: Int,
+        val transient: Boolean = false,
     ) : CallOutcome
 }
 
@@ -64,7 +66,7 @@ class AnalysisCall(
                         model?.unavailable == true -> AnalysisFailureReason.MODEL_UNAVAILABLE
                         else -> AnalysisFailureReason.MODEL_ERROR
                     }
-                return CallOutcome.Failed(reason, error, null, since(started))
+                return CallOutcome.Failed(reason, error, null, since(started), transient = model?.transient == true)
             }
         val latency = since(started)
         if (!response.finished) {
@@ -96,6 +98,7 @@ class AnalysisCall(
             AnalysisFlags(
                 truncated = built.truncated,
                 evidenceFailures = checked.failures,
+                evidenceCheckVersion = EvidenceCheck.VERSION,
                 summaryFailures = summary.failures + others.failures,
                 deadlineMismatch =
                     !eventBased && deadline != null && input.applyEndDate != null && deadline != input.applyEndDate,

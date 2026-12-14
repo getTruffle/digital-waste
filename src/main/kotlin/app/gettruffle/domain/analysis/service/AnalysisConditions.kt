@@ -1,6 +1,7 @@
 package app.gettruffle.domain.analysis.service
 
 import app.gettruffle.domain.analysis.client.StubLanguageModel
+import app.gettruffle.domain.analysis.config.AnalysisProperties
 import app.gettruffle.domain.analysis.dto.AnalyzedConditions
 import app.gettruffle.domain.analysis.entity.AnnouncementAnalysis
 import app.gettruffle.domain.analysis.repository.AnnouncementAnalysisRepository
@@ -18,6 +19,7 @@ import java.util.UUID
 @Service
 class AnalysisConditions(
     private val analyses: AnnouncementAnalysisRepository,
+    private val properties: AnalysisProperties,
     private val json: JsonMapper,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
@@ -26,7 +28,7 @@ class AnalysisConditions(
     fun current(announcementIds: Collection<UUID>): Map<UUID, AnalyzedConditions> {
         if (announcementIds.isEmpty()) return emptyMap()
         return analyses
-            .findLatestSucceeded(announcementIds, StubLanguageModel.MODEL)
+            .findLatestSucceeded(announcementIds, StubLanguageModel.MODEL, properties.promptVersion)
             .mapNotNull { analysis -> read(analysis)?.let { analysis.announcementId to it } }
             .toMap()
     }

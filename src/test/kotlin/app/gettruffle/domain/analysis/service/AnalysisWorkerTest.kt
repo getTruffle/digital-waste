@@ -5,6 +5,7 @@ import app.gettruffle.domain.analysis.client.StubLanguageModel
 import app.gettruffle.domain.analysis.config.AnalysisProperties
 import app.gettruffle.domain.analysis.dto.AnalysisRun
 import app.gettruffle.domain.announcement.service.AnnouncementOriginals
+import app.gettruffle.domain.eligibility.dto.ExtractedConditions
 import app.gettruffle.global.mail.AdminMail
 import app.gettruffle.support.ANALYSIS_BODY
 import app.gettruffle.support.FakeLanguageModel
@@ -18,6 +19,7 @@ import tools.jackson.databind.node.ObjectNode
 import java.sql.Timestamp
 import java.time.Duration
 import java.time.LocalDate
+import java.time.ZoneOffset
 import java.util.UUID
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.TimeUnit
@@ -114,6 +116,29 @@ class AnalysisWorkerTest : IntegrationTest() {
             )
         assertEquals("false", stored)
         assertEquals(false, conditions.current(listOf(id)).getValue(id).applicable)
+    }
+
+    @Test
+    fun `바뀐 내용이 활성 버전이 아닌 행으로만 대기 중이면 옛 분석을 쓰지 않는다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+        val oldHash = "f".repeat(64)
+        insertAnalysis(id, oldHash, properties.promptVersion, "SUCCEEDED")
+        insertAnalysis(id, currentHash(id), "v-retired", "PENDING")
+
+        assertTrue(conditions.current(listOf(id)).isEmpty())
+
+        insertAnalysis(id, currentHash(id), properties.promptVersion, "PENDING")
+        assertEquals(oldHash, conditions.current(listOf(id)).getValue(id).contentHash)
+    }
+
+    @Test
+    fun `같은 내용의 분석이 여러 버전이면 활성 프롬프트 버전을 먼저 쓴다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+        insertAnalysis(id, currentHash(id), properties.promptVersion, "SUCCEEDED", applicable = true)
+        clock.advance(Duration.ofHours(1))
+        insertAnalysis(id, currentHash(id), "v-newer", "SUCCEEDED", applicable = false)
+
+        assertEquals(true, conditions.current(listOf(id)).getValue(id).applicable)
     }
 
     @Test
@@ -275,6 +300,55 @@ class AnalysisWorkerTest : IntegrationTest() {
         val alert = mailer.sentTo(OPS).single()
         assertEquals("[Truffle 운영] 분석 호출이 30분 넘게 막힘", alert.subject)
         assertTrue("오류: Claude answered 429" in alert.text)
+    }
+
+    @Test
+    fun `한 실행의 호출이 모두 서버 오류·연결 실패면 장애로 보고 시도 횟수를 되돌리며 공고를 돌아가며 한 건씩 확인한다`() {
+        val first = createAnnouncement(applyEndDate = TODAY.plusDays(1), bodyText = ANALYSIS_BODY)
+        val second = createAnnouncement(applyEndDate = TODAY.plusDays(2), bodyText = ANALYSIS_BODY)
+        fakeModel.responder = { throw LanguageModelException("Claude answered 502", transient = true) }
+        val watched = workerWith(properties)
+
+        assertEquals(AnalysisRun(2, 2, 0, 2, 0, false), watched.runOnce())
+        listOf(first, second).forEach { id ->
+            assertEquals("PENDING", analysis(id)["status"])
+            assertEquals(0, analysis(id)["attempts"])
+        }
+        assertEquals(0, watched.runOnce().claimed)
+
+        // Hours of outage cost no attempts, and each probe is one call.
+        repeat(12) {
+            clock.advance(Duration.ofMinutes(11))
+            assertEquals(1, watched.runOnce().claimed)
+        }
+        listOf(first, second).forEach { id -> assertEquals(0, analysis(id)["attempts"]) }
+        assertEquals("[Truffle 운영] 분석 호출이 30분 넘게 막힘", mailer.sentTo(OPS).single().subject)
+
+        fakeModel.reset()
+        clock.advance(Duration.ofMinutes(11))
+        assertEquals(1, watched.runOnce().succeeded)
+        assertEquals("[Truffle 운영] 분석 호출 복구", mailer.sentTo(OPS).last().subject)
+        clock.advance(Duration.ofMinutes(11))
+        watched.runOnce()
+        listOf(first, second).forEach { id -> assertEquals("SUCCEEDED", analysis(id)["status"]) }
+    }
+
+    @Test
+    fun `다른 호출이 답을 받으면 서버 오류는 그 공고의 실패로 시도 횟수를 쓴다`() {
+        val failing = createAnnouncement(bodyText = "$ANALYSIS_BODY\n늘 실패하는 공고")
+        val fine = createAnnouncement(bodyText = ANALYSIS_BODY)
+        fakeModel.responder = { request ->
+            if ("늘 실패하는 공고" in request.input) {
+                throw LanguageModelException("Claude answered 500", transient = true)
+            }
+            FakeLanguageModel.respond(fixture("llm/valid.json"))
+        }
+
+        assertEquals(AnalysisRun(2, 2, 1, 1, 0, false), worker.runOnce())
+
+        assertEquals("SUCCEEDED", analysis(fine)["status"])
+        assertEquals(1, analysis(failing)["attempts"])
+        assertEquals("MODEL_ERROR", analysis(failing)["failure_reason"])
     }
 
     @Test
@@ -455,6 +529,45 @@ class AnalysisWorkerTest : IntegrationTest() {
             attempts,
             Timestamp.from(clock.instant().minusSeconds(1)),
             announcementId,
+        )
+    }
+
+    private fun currentHash(announcementId: UUID): String =
+        checkNotNull(
+            jdbc.queryForObject(
+                "select content_hash from announcement where id = ?",
+                String::class.java,
+                announcementId,
+            ),
+        )
+
+    private fun insertAnalysis(
+        announcementId: UUID,
+        contentHash: String,
+        promptVersion: String,
+        status: String,
+        applicable: Boolean = true,
+    ) {
+        val at = clock.instant().atOffset(ZoneOffset.UTC)
+        val done = status == "SUCCEEDED"
+        jdbc.update(
+            """
+            insert into announcement_analysis (
+                id, announcement_id, content_hash, prompt_version, status, attempts, summary, conditions, flags, model,
+                completed_at, created_at, updated_at
+            ) values (?, ?, ?, ?, ?, 1, cast(? as jsonb), cast(? as jsonb), '{"truncated":false}'::jsonb, ?, ?, ?, ?)
+            """.trimIndent(),
+            UUID.randomUUID(),
+            announcementId,
+            contentHash,
+            promptVersion,
+            status,
+            if (done) """{"target":"청년","applicable":$applicable}""" else null,
+            if (done) json.writeValueAsString(ExtractedConditions()) else null,
+            if (done) "test-model" else null,
+            if (done) at else null,
+            at,
+            at,
         )
     }
 

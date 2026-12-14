@@ -25,10 +25,12 @@ data class ModelResponse(
 
 // A provider call that failed (timeout, rate limit, server error); the worker retries it later. Busy means the
 // provider asked us to slow down (rate limit, overload); unavailable means the account or model cannot be used (key,
-// billing, permission, unknown model) until an operator acts. Neither is the announcement's fault.
+// billing, permission, unknown model) until an operator acts. Neither is the announcement's fault. Transient means a
+// server error or a lost connection: an outage when every call fails so, the announcement's own trouble otherwise.
 class LanguageModelException(
     message: String,
     cause: Throwable? = null,
     val busy: Boolean = false,
     val unavailable: Boolean = false,
+    val transient: Boolean = false,
 ) : RuntimeException(message, cause)

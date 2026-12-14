@@ -6,7 +6,9 @@ import app.gettruffle.support.ANALYSIS_BODY
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SummaryCheckTest {
     private val summary =
@@ -113,6 +115,20 @@ class SummaryCheckTest {
         assertEquals(listOf("benefit", "documents"), result.failures)
         assertNull(result.summary.benefit)
         assertEquals(emptyList(), result.summary.documents)
+    }
+
+    @Test
+    fun `역할이나 행위를 말하는 팀장·대리와 연락처 없는 문의는 연락처로 보지 않는다`() {
+        assertFalse(SummaryCheck.mentionsContact("팀장 포함 전원 만 39세 이하"))
+        assertFalse(SummaryCheck.mentionsContact("대리인 위임장(대리 신청 시)"))
+        assertFalse(SummaryCheck.mentionsContact("자세한 사항은 홈페이지 공지를 확인하거나 문의 바랍니다"))
+
+        assertTrue(SummaryCheck.mentionsContact("홍길동 대리"))
+        assertTrue(SummaryCheck.mentionsContact("김철수 팀장(경영지원팀)"))
+        assertTrue(SummaryCheck.mentionsContact("문의처 경영지원팀"))
+        assertTrue(SummaryCheck.mentionsContact("문의: 경영지원팀"))
+        assertTrue(SummaryCheck.mentionsContact("담당 주무관"))
+        assertTrue(SummaryCheck.mentionsContact("032-890-8083"))
     }
 
     @Test

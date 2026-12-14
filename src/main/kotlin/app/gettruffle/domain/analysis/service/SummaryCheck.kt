@@ -30,7 +30,14 @@ object SummaryCheck {
         )
     private val KOREAN_AMOUNT = Regex("[일이삼사오육칠팔구십백천]+(?:억|만)")
     private val CLAIM = Regex("무상|무료|전액|면제|상환의무없|갚지않")
-    private val CONTACT = Regex("\\d{2,4}-\\d{3,4}-\\d{4}|@|\\[이메일]|\\[휴대전화]|담당자|주무관|팀장|대리|문의|연락처")
+
+    // A number, an address or a person's title. Title words that also name a role or an act ("팀장 포함", "대리인",
+    // "대리 신청") and "문의" without a contact after it do not count.
+    private val CONTACT =
+        Regex(
+            "\\d{2,4}-\\d{3,4}-\\d{4}|@|\\[이메일]|\\[휴대전화]|담당자|주무관|연락처|문의\\s*(?:처|[:：(])|" +
+                "(?:팀장|대리)(?!\\s*(?:포함|이상|이하|급|및|인|점|운전|신청|수령|접수|출석|참석))",
+        )
     private val LOAN_WORD = Regex("융자|대출")
 
     fun apply(

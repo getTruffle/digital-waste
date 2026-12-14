@@ -6,6 +6,8 @@ import com.anthropic.client.okhttp.AnthropicOkHttpClient
 import com.anthropic.core.JsonValue
 import com.anthropic.core.LogLevel
 import com.anthropic.errors.AnthropicException
+import com.anthropic.errors.AnthropicIoException
+import com.anthropic.errors.AnthropicRetryableException
 import com.anthropic.errors.AnthropicServiceException
 import com.anthropic.models.messages.CacheControlEphemeral
 import com.anthropic.models.messages.JsonOutputFormat
@@ -43,9 +45,14 @@ class ClaudeLanguageModel(
                     failure,
                     busy = status in BUSY_STATUSES,
                     unavailable = status in UNAVAILABLE_STATUSES,
+                    transient = status == REQUEST_TIMEOUT || (status >= SERVER_ERROR && status !in BUSY_STATUSES),
                 )
             } catch (failure: AnthropicException) {
-                throw LanguageModelException("Claude call failed: ${failure.javaClass.simpleName}", failure)
+                throw LanguageModelException(
+                    "Claude call failed: ${failure.javaClass.simpleName}",
+                    failure,
+                    transient = failure is AnthropicIoException || failure is AnthropicRetryableException,
+                )
             }
         // A cut-off or refused answer may not match the schema. It comes back unfinished rather than as an exception,
         // so the call that was billed is still counted before it is retried.
@@ -131,6 +138,8 @@ class ClaudeLanguageModel(
 
         // Revoked key, billing problem, no permission, model unknown to the account: every call fails alike.
         private val UNAVAILABLE_STATUSES = setOf(401, 402, 403, 404)
+        private const val REQUEST_TIMEOUT = 408
+        private const val SERVER_ERROR = 500
         private const val PROPERTIES = "properties"
         private val MAP = object : TypeReference<Map<String, Any?>>() {}
         private val UNSUPPORTED =

@@ -68,9 +68,10 @@ interface AnnouncementAnalysisRepository : JpaRepository<AnnouncementAnalysis, U
         leaseUntil: Instant,
     ): List<UUID>
 
-    // The latest successful real analysis per announcement: one of the current content (any prompt version), or one of
-    // earlier content only while the current content is still being analysed. Once that re-analysis has failed, the
-    // old summary is withdrawn rather than shown against a text it no longer describes.
+    // The successful real analysis per announcement: one of the current content, the active prompt version first (so a
+    // rolled-back prompt takes effect), or one of earlier content only while the current content is still queued under
+    // the active version, the only one the worker claims. Once that re-analysis has failed, or when only another
+    // version is left queued, the old summary is withdrawn rather than shown against a text it no longer describes.
     @Query(
         value = """
             select distinct on (aa.announcement_id) aa.*
@@ -82,17 +83,56 @@ interface AnnouncementAnalysisRepository : JpaRepository<AnnouncementAnalysis, U
                   or exists (
                       select 1 from announcement_analysis cur
                       where cur.announcement_id = a.id and cur.content_hash = a.content_hash
-                        and cur.status in ('PENDING', 'RUNNING')
+                        and cur.prompt_version = :promptVersion and cur.status in ('PENDING', 'RUNNING')
                   )
               )
-            order by aa.announcement_id, (aa.content_hash = a.content_hash) desc, aa.completed_at desc, aa.id desc
+            order by aa.announcement_id, (aa.content_hash = a.content_hash) desc,
+                     (aa.prompt_version = :promptVersion) desc, aa.completed_at desc, aa.id desc
         """,
         nativeQuery = true,
     )
     fun findLatestSucceeded(
         announcementIds: Collection<UUID>,
         stubModel: String,
+        promptVersion: String,
     ): List<AnnouncementAnalysis>
+
+    // Successful real analyses of the current text checked by an older evidence check; none recorded counts as the first.
+    @Query(
+        value = """
+            select aa.*
+            from announcement_analysis aa
+            join announcement a on a.id = aa.announcement_id and a.content_hash = aa.content_hash
+            where aa.status = 'SUCCEEDED' and aa.model <> :stubModel
+              and coalesce(cast(aa.flags ->> 'evidenceCheckVersion' as integer), 1) < :version
+            order by aa.id
+            limit :limit
+        """,
+        nativeQuery = true,
+    )
+    fun findCheckedBefore(
+        version: Int,
+        stubModel: String,
+        limit: Int,
+    ): List<AnnouncementAnalysis>
+
+    // Only while the row still describes the text it was checked against.
+    @Modifying
+    @Query(
+        value = """
+            update announcement_analysis
+            set conditions = cast(:conditions as jsonb), flags = cast(:flags as jsonb), updated_at = :now
+            where id = :id and status = 'SUCCEEDED' and content_hash = :contentHash
+        """,
+        nativeQuery = true,
+    )
+    fun recordRecheck(
+        id: UUID,
+        contentHash: String,
+        conditions: String?,
+        flags: String,
+        now: Instant,
+    ): Int
 
     // Stub results say nothing (every condition AMBIGUOUS), so once a real provider is active they go back in the
     // queue instead of standing in for an analysis under the same prompt version.
