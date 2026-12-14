@@ -9,6 +9,7 @@ import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.EligibilityResult
 import app.gettruffle.domain.eligibility.dto.EvaluationFlags
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
+import app.gettruffle.domain.eligibility.dto.MemberStatus
 import app.gettruffle.domain.eligibility.dto.Provenance
 import app.gettruffle.domain.eligibility.dto.RegionBasis
 import app.gettruffle.domain.eligibility.dto.RegionCondition
@@ -30,7 +31,9 @@ object Eligibility {
     // 7 (2026-12-14): a member with no plan to found is a check, never ineligible, for a stage-limited programme.
     // 8 (2026-12-14): outdated text decides nothing; an extra condition dropped for a bad quote, a business-location
     //   region for a member who may run a business elsewhere and a job-seeker answer next to an employed one are checks.
-    const val VERSION = 8
+    // 9 (2026-12-14): "running a business" includes the status answer, a region whose quote names an office or company
+    //   counts as a business location whatever its basis, and a dropped condition of no core kind is no check.
+    const val VERSION = 9
 
     private val RESIDENCE_WORDS = Regex("거주|주민등록|주소|전입")
     private val LOCATION_WORDS = Regex("사업장|소재|사무소|본점|본사|법인")
@@ -271,8 +274,12 @@ object Eligibility {
                 ?: return judged(ConditionResult.UNKNOWN, "$name: 공고 '$wanted' · 프로필에 지역 없음", condition.evidence)
         val listed = home in condition.regions
         // The profile region is where they live, and a business may sit elsewhere: only a residence condition can rule
-        // a member out, and a business-location one confirms nothing for a member who may run a business already.
-        val elsewhere = basis == RegionBasis.BUSINESS_LOCATION && profile.stage.mayRunBusiness()
+        // a member out, and a business-location one confirms nothing for a member who may run a business already. A
+        // quote that names an office or company may mean the business too, whatever basis the model gave.
+        val maybeBusiness =
+            basis == RegionBasis.UNSPECIFIED && condition.provenance == Provenance.LLM &&
+                LOCATION_WORDS.containsMatchIn(evidence)
+        val elsewhere = (basis == RegionBasis.BUSINESS_LOCATION || maybeBusiness) && profile.mayRunBusiness()
         val result =
             when {
                 listed && (condition.subRegionOnly || elsewhere) -> ConditionResult.UNKNOWN
@@ -282,11 +289,29 @@ object Eligibility {
             }
         val base = "$name: 공고 '$wanted' · 회원님 거주 ${home.label}"
         return when {
-            result != ConditionResult.UNKNOWN -> limit(result, base, condition.evidence, flags)
-            listed && condition.subRegionOnly -> judged(result, "$base (시·군·구까지 맞는지)", condition.evidence)
-            listed -> judged(result, "$base (사업장 소재지 기준, 사업장이 사는 곳과 다를 수 있음)", condition.evidence)
-            basis == RegionBasis.BUSINESS_LOCATION -> judged(result, "$base (사업장 소재지 기준)", condition.evidence)
-            else -> judged(result, "$base (거주·사업장 중 어느 기준인지 분명하지 않음)", condition.evidence)
+            result != ConditionResult.UNKNOWN -> {
+                limit(result, base, condition.evidence, flags)
+            }
+
+            listed && condition.subRegionOnly -> {
+                judged(result, "$base (시·군·구까지 맞는지)", condition.evidence)
+            }
+
+            listed && maybeBusiness -> {
+                judged(result, "$base (사업장 소재지 기준일 수 있음, 사업장이 사는 곳과 다를 수 있음)", condition.evidence)
+            }
+
+            listed -> {
+                judged(result, "$base (사업장 소재지 기준, 사업장이 사는 곳과 다를 수 있음)", condition.evidence)
+            }
+
+            basis == RegionBasis.BUSINESS_LOCATION -> {
+                judged(result, "$base (사업장 소재지 기준)", condition.evidence)
+            }
+
+            else -> {
+                judged(result, "$base (거주·사업장 중 어느 기준인지 분명하지 않음)", condition.evidence)
+            }
         }
     }
 
@@ -365,8 +390,10 @@ object Eligibility {
             }
         }
 
-    // Without a stage, or once founded, the member may run a business somewhere other than where they live.
-    private fun StartupStage?.mayRunBusiness(): Boolean = this == null || this in StartupStage.FOUNDED
+    // Without a stage, once founded, or by their own answer, the member may run a business somewhere other than where
+    // they live.
+    private fun ApplicantProfile.mayRunBusiness(): Boolean =
+        stage == null || stage in StartupStage.FOUNDED || MemberStatus.BUSINESS_OWNER in statuses
 
     private fun unreadable(
         name: String,

@@ -4,6 +4,7 @@ import app.gettruffle.domain.analysis.dto.AnalysisOutput
 import app.gettruffle.domain.eligibility.dto.AgeCondition
 import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
+import app.gettruffle.domain.eligibility.dto.OtherCategory
 import app.gettruffle.domain.eligibility.dto.Region
 import app.gettruffle.domain.eligibility.dto.StartupStage
 
@@ -19,6 +20,9 @@ data class EvidenceResult(
 object EvidenceCheck {
     private val WHITESPACE = Regex("\\s+")
     private const val MIN_CHARS = 5
+
+    // Suffix on a dropped extra condition's mark when it was of no core kind (AnalysisConditions reads it).
+    const val MINOR = "minor"
 
     // A preference, extra points or a conditional route is not a limit; the words are read just past the quote too.
     private val PREFERENCE = Regex("우대|가점|가산|우선|조건부")
@@ -233,6 +237,12 @@ object EvidenceCheck {
                     it.copy(newLoan = null, newLoanEvidence = null)
                 }
             }
+        // A dropped condition of no core kind (documents, a plan) is marked, so it does not hold the verdict at a check.
+        conditions.others.forEachIndexed { index, other ->
+            if ("others[$index]" in failures && other.resolvedCategory() == OtherCategory.OTHER) {
+                failures += "others[$index].$MINOR"
+            }
+        }
         return EvidenceResult(
             output.copy(attributes = attributes, conditions = ExtractedConditions(age, region, stage, others)),
             failures,

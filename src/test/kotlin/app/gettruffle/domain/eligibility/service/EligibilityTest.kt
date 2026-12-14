@@ -12,6 +12,7 @@ import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.EligibilityResult
 import app.gettruffle.domain.eligibility.dto.EvaluationFlags
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
+import app.gettruffle.domain.eligibility.dto.MemberStatus
 import app.gettruffle.domain.eligibility.dto.OtherCategory
 import app.gettruffle.domain.eligibility.dto.OtherCondition
 import app.gettruffle.domain.eligibility.dto.Provenance
@@ -154,6 +155,61 @@ class EligibilityTest {
                     conditions,
                     null,
                     member.copy(stage = StartupStage.PRE_FOUNDING),
+                ).of(ConditionKey.REGION),
+        )
+    }
+
+    @Test
+    fun `사업 운영 중이라고 답한 회원과 사무소·법인을 말하는 인용은 사업장 기준처럼 확인 필요다`() {
+        fun region(
+            basis: RegionBasis,
+            evidence: String,
+            provenance: Provenance = Provenance.LLM,
+        ) = notLimited.copy(
+            region =
+                RegionCondition(
+                    ConditionStatus.SPECIFIED,
+                    listOf(Region.SEOUL),
+                    false,
+                    basis,
+                    evidence,
+                    provenance,
+                ),
+        )
+        val preFounder = member.copy(stage = StartupStage.PRE_FOUNDING)
+        val runsOne = preFounder.copy(statuses = setOf(MemberStatus.BUSINESS_OWNER))
+
+        val business = region(RegionBasis.BUSINESS_LOCATION, "서울 소재 기업")
+        assertEquals(UNKNOWN, Eligibility.evaluate(business, null, runsOne).of(ConditionKey.REGION))
+        assertEquals(MATCH, Eligibility.evaluate(business, null, preFounder).of(ConditionKey.REGION))
+
+        // Read as residence, but the quote is about where the company's office is.
+        val office = region(RegionBasis.RESIDENCE, "주된 사무소 주소지가 서울인 법인")
+        val officeResult = Eligibility.evaluate(office, null, member)
+        assertEquals(UNKNOWN, officeResult.of(ConditionKey.REGION))
+        assertTrue(
+            officeResult.reasons
+                .single { it.condition == ConditionKey.REGION }
+                .message
+                .contains("사업장 소재지 기준일 수 있음"),
+        )
+        assertEquals(MATCH, Eligibility.evaluate(office, null, preFounder).of(ConditionKey.REGION))
+        assertEquals(
+            UNKNOWN,
+            Eligibility.evaluate(region(RegionBasis.UNSPECIFIED, "서울 소재 기업"), null, member).of(ConditionKey.REGION),
+        )
+        // A plain region with no office word, and a source region whose agency name has one, stay as they were.
+        assertEquals(
+            MATCH,
+            Eligibility.evaluate(region(RegionBasis.UNSPECIFIED, "서울 지역 청년"), null, member).of(ConditionKey.REGION),
+        )
+        assertEquals(
+            MATCH,
+            Eligibility
+                .evaluate(
+                    region(RegionBasis.UNSPECIFIED, "보조금24 소관기관(시도): 서울특별시 사무소", Provenance.SOURCE),
+                    null,
+                    member,
                 ).of(ConditionKey.REGION),
         )
     }

@@ -1,10 +1,12 @@
 package app.gettruffle.domain.matching.service
 
+import app.gettruffle.domain.analysis.dto.AnalyzedConditions
 import app.gettruffle.domain.announcement.dto.ApplicantType
 import app.gettruffle.domain.announcement.dto.Audience
 import app.gettruffle.domain.announcement.dto.MatchingCandidate
 import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.eligibility.dto.ApplicantProfile
+import app.gettruffle.domain.eligibility.dto.ExtractedConditions
 import app.gettruffle.domain.eligibility.dto.Industry
 import app.gettruffle.domain.eligibility.dto.MemberStatus
 import app.gettruffle.domain.eligibility.dto.OtherCategory
@@ -94,7 +96,28 @@ class MemberFitTest {
         assertEquals(listOf(OtherCategory.STUDENT), MemberFit.unmet(listOf(freshman), thirdYear))
         // A job seeker with no answer against it still settles "unemployed".
         assertEquals(emptyList(), MemberFit.unmet(listOf(unemployed), seeker))
+        // "주민등록 전입" is a residence registration, not "before registering a business".
+        val movedIn = OtherCondition("재학", "주민등록 전입 후 대학에 재학 중인 학생", null, OtherCategory.STUDENT)
+        assertEquals(emptyList(), MemberFit.unmet(listOf(movedIn), thirdYear))
     }
+
+    @Test
+    fun `구직 중인 회원에게 구직단념 청년 공고는 뒤로 미는 신호다`() {
+        val seeker = ApplicantProfile(statuses = setOf(MemberStatus.JOB_SEEKING))
+        val discouraged = OtherCondition("취업 상태", "구직단념 청년", "구직단념 청년", OtherCategory.EMPLOYMENT)
+        val unemployedOnly = OtherCondition("취업 상태", "미취업 청년", "미취업 청년", OtherCategory.EMPLOYMENT)
+
+        assertEquals(1, MemberFit.penalty(candidate("청년 도전 지원"), analyzed(discouraged), seeker))
+        assertEquals(0, MemberFit.penalty(candidate("청년 도전 지원"), analyzed(unemployedOnly), seeker))
+    }
+
+    private fun analyzed(vararg others: OtherCondition) =
+        AnalyzedConditions(
+            "hash",
+            ExtractedConditions(null, null, null, others.toList()),
+            truncated = false,
+            organizationOnly = false,
+        )
 
     @Test
     fun `다른 학교급 장학금, 다른 업종, 창업 계획 없음의 창업 공고는 순서를 뒤로 미는 신호다`() {

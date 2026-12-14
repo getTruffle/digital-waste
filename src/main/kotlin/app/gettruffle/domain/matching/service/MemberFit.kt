@@ -34,7 +34,7 @@ object MemberFit {
     // not enrolled, exempt, discharged) or narrows it to something the profile does not hold (size, sales, tenure,
     // field) leaves it to the member to check.
     private val TURNED =
-        Regex("제외|불가|미가입|미등록|등록\\s*전|아닌|않은|없는|면제|병역필|필한|마친|제대|전역|졸업|휴학|폐업|휴업|이전|외에")
+        Regex("제외|불가|미가입|미등록|(?<!주민)등록\\s*전|아닌|않은|없는|면제|병역필|필한|마친|제대|전역|졸업|휴학|폐업|휴업|이전|외에")
     private val NARROWED =
         Regex(
             "매출|상시\\s*근로자|업종|규모|법인|소상공인|중소|중견|정규직|기간제|개월|년\\s*이상|이내|전공|학년|학과|특성화|업력|" +
@@ -157,10 +157,14 @@ object MemberFit {
                 MemberStatus.MILITARY !in statuses
             }
 
+            // Given up looking is not looking: a job seeker is someone else too.
             OtherCategory.EMPLOYMENT -> {
                 (
                     SEEKING.containsMatchIn(text) &&
-                        (MemberStatus.JOB_SEEKING !in statuses || statuses.any { it in WORKING_STATUSES })
+                        (
+                            MemberStatus.JOB_SEEKING !in statuses || statuses.any { it in WORKING_STATUSES } ||
+                                DISCOURAGED.containsMatchIn(text)
+                        )
                 ) ||
                     (WORKING.containsMatchIn(text) && MemberStatus.EMPLOYED !in statuses)
             }
