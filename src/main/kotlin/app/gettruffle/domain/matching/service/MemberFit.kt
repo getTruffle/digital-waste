@@ -14,15 +14,23 @@ import app.gettruffle.domain.eligibility.dto.StartupStage
 
 // What a member told us beyond age, province and stage (status, school level, industry). It settles core requirements
 // those answers confirm and counts signs that an announcement is meant for someone else, to order the feed. Word
-// matching is never proof, so it never makes anything ineligible.
+// matching is never proof, so it never makes anything ineligible. Changing what unmet settles changes verdicts: bump
+// Eligibility.VERSION with it.
 object MemberFit {
     private val SEEKING = Regex("미취업|구직|실업|취업\\s*준비|구직\\s*단념")
-    private val WORKING = Regex("재직|근로자|직장인|고용보험")
+    private val WORKING = Regex("재직|근로자|직장인")
+    private val SERVING = Regex("복무\\s*중|현역|장병|군인")
+    private val REGISTERED = Regex("사업자\\s*등록|사업\\s*운영|사업자")
     private val GRADUATE_WORDS = Regex("대학원")
-    private val HIGH_SCHOOL_WORDS = Regex("고등|고교")
+    private val HIGH_SCHOOL_WORDS = Regex("고등학|고교")
     private val UNIVERSITY_WORDS = Regex("대학(?!원)")
-    private const val KOSAF_UNIVERSITY = "u:"
-    private const val KOSAF_HIGH_SCHOOL = "h:"
+
+    // An answer only settles a requirement that asks for exactly that status. Any word that turns it around (excluded,
+    // not enrolled, exempt, discharged) or narrows it to something the profile does not hold (size, sales, tenure,
+    // field) leaves it to the member to check.
+    private val TURNED = Regex("제외|불가|미가입|미등록|아닌|않은|없는|면제|병역필|필한|마친|제대|전역|졸업|휴학|이전|외에")
+    private val NARROWED =
+        Regex("매출|상시\\s*근로자|업종|규모|법인|소상공인|중소|중견|정규직|기간제|개월|년\\s*이상|이내|전공|학년|학과|특성화|업력")
     private val STARTUP_FIELDS = setOf("commercialization", "facility_incubation", "r_and_d")
 
     // Title words that tie a programme to an industry; an empty match says nothing.
@@ -74,9 +82,10 @@ object MemberFit {
     ): Boolean {
         val text = "${other.label} ${other.description}"
         val statuses = profile.statuses
+        if (TURNED.containsMatchIn(text) || NARROWED.containsMatchIn(text)) return false
         return when (other.resolvedCategory()) {
             OtherCategory.MILITARY -> {
-                MemberStatus.MILITARY in statuses
+                SERVING.containsMatchIn(text) && MemberStatus.MILITARY in statuses
             }
 
             OtherCategory.EMPLOYMENT -> {
@@ -84,12 +93,14 @@ object MemberFit {
                     (WORKING.containsMatchIn(text) && MemberStatus.EMPLOYED in statuses)
             }
 
+            // Only a stated school level the member shares; "a student" alone may still mean another level or year.
             OtherCategory.STUDENT -> {
-                MemberStatus.STUDENT in statuses && level(text).let { it == null || it == profile.schoolLevel }
+                MemberStatus.STUDENT in statuses && level(text)?.let { it == profile.schoolLevel } == true
             }
 
+            // Only a member who said they run a business, for a requirement that is just being registered.
             OtherCategory.BUSINESS -> {
-                MemberStatus.BUSINESS_OWNER in statuses || profile.stage in StartupStage.FOUNDED
+                REGISTERED.containsMatchIn(text) && MemberStatus.BUSINESS_OWNER in statuses
             }
 
             else -> {
@@ -131,11 +142,13 @@ object MemberFit {
     // Scholarship sets name their school level in the id; other titles may say it in words.
     private fun schoolLevel(candidate: MatchingCandidate): SchoolLevel? =
         when {
-            candidate.source == Source.KOSAF_SCHOLARSHIP && candidate.externalId.startsWith(KOSAF_UNIVERSITY) -> {
+            candidate.source == Source.KOSAF_SCHOLARSHIP &&
+                candidate.externalId.startsWith(Source.SCHOLARSHIP_UNIVERSITY_PREFIX) -> {
                 SchoolLevel.UNIVERSITY
             }
 
-            candidate.source == Source.KOSAF_SCHOLARSHIP && candidate.externalId.startsWith(KOSAF_HIGH_SCHOOL) -> {
+            candidate.source == Source.KOSAF_SCHOLARSHIP &&
+                candidate.externalId.startsWith(Source.SCHOLARSHIP_HIGH_SCHOOL_PREFIX) -> {
                 SchoolLevel.HIGH_SCHOOL
             }
 
