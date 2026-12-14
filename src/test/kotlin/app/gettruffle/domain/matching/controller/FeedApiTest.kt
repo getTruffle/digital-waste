@@ -257,6 +257,23 @@ class FeedApiTest : IntegrationTest() {
         }
     }
 
+    @Test
+    fun `두 출처가 같은 제목·마감으로 올린 공고는 피드에 한 번만 나온다`() {
+        val userId = member()
+        createAnnouncement(title = "2026년 기업인력애로센터 활용 취업지원", applyEndDate = LocalDate.parse("2026-12-20"))
+        createAnnouncement(
+            source = "BIZINFO",
+            title = "2026년 기업인력애로센터  활용 취업지원",
+            applyEndDate = LocalDate.parse("2026-12-20"),
+        )
+        createAnnouncement(title = "2026년 기업인력애로센터 활용 취업지원", applyEndDate = LocalDate.parse("2026-12-28"))
+
+        mockMvc.get("/api/v1/me/feed") { with(asUser(userId)) }.andExpect {
+            status { isOk() }
+            jsonPath("$.totalItems") { value(2) }
+        }
+    }
+
     private fun profile(
         announcementId: UUID,
         kind: String = "SUPPORT_PROGRAM",

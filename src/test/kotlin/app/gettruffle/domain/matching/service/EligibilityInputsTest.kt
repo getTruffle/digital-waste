@@ -140,6 +140,7 @@ class EligibilityInputsTest {
             "군인 금연 지원" to "군인",
             "신혼부부 주택자금(구매,전세) 대출이자 지원" to "신혼부부",
             "신생아 특례 구입·전세대출" to "신생아",
+            "해외취업정착지원금" to "해외취업",
         ).forEach { (title, group) ->
             val result = inputs.evaluate(candidate.copy(title = title), analyzed, member)
 

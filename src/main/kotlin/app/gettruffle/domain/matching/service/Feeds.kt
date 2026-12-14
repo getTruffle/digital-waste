@@ -56,6 +56,8 @@ class Feeds(
                     )
                 }.filter { verdict == null || it.result.verdict == verdict }
                 .sortedWith(ORDER)
+                // The same title and deadline from two sources is one program; the better-placed copy stays.
+                .distinctBy { SPACES.replace(it.candidate.title, "") to it.candidate.applyEndDate }
         val slice = judged.drop(page * size).take(size)
         val summaries = announcements.summaries(slice.map { it.candidate.id })
         val items =
@@ -102,6 +104,7 @@ class Feeds(
 
     private companion object {
         val VERDICT_RANK = mapOf(Verdict.ELIGIBLE to 0, Verdict.NEEDS_CHECK to 1, Verdict.INELIGIBLE to 2)
+        val SPACES = Regex("\\s+")
 
         // Ineligible last; before that interests first, then programs open where the member lives.
         val ORDER: Comparator<Judged> =

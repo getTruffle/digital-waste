@@ -13,14 +13,19 @@ import app.gettruffle.domain.eligibility.dto.Region
 object BizinfoEventProfile : SourceProfile {
     private val AREA_SEPARATOR = Regex("@")
     private val TITLE_TAG = Regex("^\\s*\\[([^\\]]+)]")
+    private const val HR_CATEGORY = "인력"
     private val TAG_SEPARATOR = Regex("[ㆍ·,]")
 
     override fun kind(input: ProfileInput) = AnnouncementKind.EVENT
 
     override fun applicantType(input: ProfileInput) = ApplicantType.UNKNOWN
 
-    override fun interestFields(input: ProfileInput) =
-        setOfNotNull(InterestField.EVENT_NETWORK, BizinfoProfile.FIELDS[input.category?.trim()])
+    // An event in the HR category is a training session (payroll, labour law), not help with hiring.
+    override fun interestFields(input: ProfileInput): Set<InterestField> {
+        val category = input.category?.trim()
+        val field = if (category == HR_CATEGORY) InterestField.MENTORING_EDUCATION else BizinfoProfile.FIELDS[category]
+        return setOfNotNull(InterestField.EVENT_NETWORK, field)
+    }
 
     override fun places(input: ProfileInput): List<Place> =
         listedFor(input) +
