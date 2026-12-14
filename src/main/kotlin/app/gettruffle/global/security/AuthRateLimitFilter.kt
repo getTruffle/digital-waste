@@ -7,6 +7,7 @@ import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 import org.springframework.web.filter.OncePerRequestFilter
 
 // The address is the client's own only when a trusted reverse proxy sets X-Forwarded-For (prod profile).
@@ -14,8 +15,8 @@ class AuthRateLimitFilter(
     private val limiter: AuthRateLimiter,
     private val problems: ProblemDetailSecurityHandler,
 ) : OncePerRequestFilter() {
-    override fun shouldNotFilter(request: HttpServletRequest): Boolean =
-        request.method != HttpMethod.POST.name() || !request.requestURI.startsWith(PREFIX)
+    // Matched on the decoded path like the routes, so a percent-encoded spelling of the same path is counted too.
+    override fun shouldNotFilter(request: HttpServletRequest): Boolean = !SIGN_IN_FLOW.matches(request)
 
     override fun doFilterInternal(
         request: HttpServletRequest,
@@ -29,6 +30,10 @@ class AuthRateLimitFilter(
     }
 
     private companion object {
-        const val PREFIX = "/api/v1/auth/"
+        val SIGN_IN_FLOW: PathPatternRequestMatcher =
+            PathPatternRequestMatcher.pathPattern(
+                HttpMethod.POST,
+                "/api/v1/auth/**",
+            )
     }
 }

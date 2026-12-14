@@ -7,6 +7,7 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.request.RequestPostProcessor
+import java.net.URI
 import java.time.Duration
 import java.util.UUID
 
@@ -24,6 +25,21 @@ class AuthRateLimitTest : IntegrationTest() {
 
         clock.advance(Duration.ofMinutes(10))
         request(FIRST).andExpect { status { isAccepted() } }
+    }
+
+    @Test
+    fun `퍼센트 인코딩한 경로도 같은 로그인 흐름으로 센다`() {
+        repeat(20) { request(FIRST).andExpect { status { isAccepted() } } }
+
+        listOf("/api/v1/%61uth/magic-links", "/api/v1/auth/magic%2Dlinks").forEach { path ->
+            mockMvc
+                .post(URI.create(path)) {
+                    with(from(FIRST))
+                    with(xsrf())
+                    contentType = MediaType.APPLICATION_JSON
+                    content = """{"email":"probe-${UUID.randomUUID()}@example.com"}"""
+                }.andExpect { status { isTooManyRequests() } }
+        }
     }
 
     @Test
