@@ -356,6 +356,8 @@ data class EvaluationFlags(
     val targetGroup: String? = null,
     // Kinds of core extra requirement the text states (military service, income), which a profile cannot confirm.
     val requirements: List<OtherCategory> = emptyList(),
+    // An extra condition was dropped because its quote is not in the body; it may have been a core requirement.
+    val unverifiedRequirements: Boolean = false,
     // The analysis judged it something nobody applies for (internal project, information service, advert). Unverified,
     // so it never hides the announcement; it only asks the member to check.
     val maybeNotApplicable: Boolean = false,

@@ -28,7 +28,9 @@ object Eligibility {
     // 5 (2026-12-14): a text age that rules the member out is a check when the source's own age admits them.
     // 6 (2026-12-14): a core extra requirement (military service, income, job status) is a check (owner decision).
     // 7 (2026-12-14): a member with no plan to found is a check, never ineligible, for a stage-limited programme.
-    const val VERSION = 7
+    // 8 (2026-12-14): outdated text decides nothing; an extra condition dropped for a bad quote, a business-location
+    //   region for a member who may run a business elsewhere and a job-seeker answer next to an employed one are checks.
+    const val VERSION = 8
 
     private val RESIDENCE_WORDS = Regex("거주|주민등록|주소|전입")
     private val LOCATION_WORDS = Regex("사업장|소재|사무소|본점|본사|법인")
@@ -79,10 +81,7 @@ object Eligibility {
             reasons +=
                 unknown(ConditionKey.APPLICANT, "신청 대상: 신청해서 받는 공고가 아닐 수 있음(기관 사업·안내·광고) → 원문 확인 필요", null)
         }
-        if (flags.requirements.isNotEmpty()) {
-            val kinds = flags.requirements.distinct().joinToString("·") { it.label }
-            reasons += unknown(ConditionKey.REQUIREMENT, "추가 조건: $kinds 조건이 있음 → 본인이 해당하는지 확인 필요", null)
-        }
+        requirement(flags)?.let { reasons += unknown(ConditionKey.REQUIREMENT, it, null) }
         flags.targetGroup?.let { group ->
             reasons += unknown(ConditionKey.TARGET_GROUP, "대상: '$group' 대상 공고로 보임 → 본인이 해당하는지 확인 필요", null)
         }
@@ -98,6 +97,28 @@ object Eligibility {
         // The kind shown with each extra check is the one the verdict used, even for analyses made before kinds.
         val checks = text?.others.orEmpty().map { it.copy(category = it.resolvedCategory()) }
         return EligibilityResult(verdict, reasons, checks, VERSION)
+    }
+
+    // An extra condition whose quote did not check out was dropped, and it may have been a core one.
+    private fun requirement(flags: EvaluationFlags): String? {
+        val kinds = flags.requirements.distinct().joinToString("·") { it.label }
+        return when {
+            kinds.isNotEmpty() && flags.unverifiedRequirements -> {
+                "추가 조건: $kinds 조건과 원문 문장으로 확인하지 못한 조건이 있음 → 본인이 해당하는지 확인 필요"
+            }
+
+            kinds.isNotEmpty() -> {
+                "추가 조건: $kinds 조건이 있음 → 본인이 해당하는지 확인 필요"
+            }
+
+            flags.unverifiedRequirements -> {
+                "추가 조건: 원문 문장으로 확인하지 못한 조건이 있음 → 원문에서 확인 필요"
+            }
+
+            else -> {
+                null
+            }
+        }
     }
 
     // A source region is where the program runs, with no word on whether it means residence. It keeps an unstated
@@ -249,11 +270,12 @@ object Eligibility {
             profile.region
                 ?: return judged(ConditionResult.UNKNOWN, "$name: 공고 '$wanted' · 프로필에 지역 없음", condition.evidence)
         val listed = home in condition.regions
-        // Only a residence condition can rule a member out: the profile region is where they live, and a business
-        // may sit elsewhere.
+        // The profile region is where they live, and a business may sit elsewhere: only a residence condition can rule
+        // a member out, and a business-location one confirms nothing for a member who may run a business already.
+        val elsewhere = basis == RegionBasis.BUSINESS_LOCATION && profile.stage.mayRunBusiness()
         val result =
             when {
-                listed && condition.subRegionOnly -> ConditionResult.UNKNOWN
+                listed && (condition.subRegionOnly || elsewhere) -> ConditionResult.UNKNOWN
                 listed -> ConditionResult.MATCH
                 basis == RegionBasis.RESIDENCE -> ConditionResult.MISMATCH
                 else -> ConditionResult.UNKNOWN
@@ -261,7 +283,8 @@ object Eligibility {
         val base = "$name: 공고 '$wanted' · 회원님 거주 ${home.label}"
         return when {
             result != ConditionResult.UNKNOWN -> limit(result, base, condition.evidence, flags)
-            listed -> judged(result, "$base (시·군·구까지 맞는지)", condition.evidence)
+            listed && condition.subRegionOnly -> judged(result, "$base (시·군·구까지 맞는지)", condition.evidence)
+            listed -> judged(result, "$base (사업장 소재지 기준, 사업장이 사는 곳과 다를 수 있음)", condition.evidence)
             basis == RegionBasis.BUSINESS_LOCATION -> judged(result, "$base (사업장 소재지 기준)", condition.evidence)
             else -> judged(result, "$base (거주·사업장 중 어느 기준인지 분명하지 않음)", condition.evidence)
         }
@@ -291,7 +314,8 @@ object Eligibility {
         return limit(result, "$name: 공고 '$wanted' · 회원님 ${stage.label}", condition.evidence, flags)
     }
 
-    // A conflict found in a cut, overview-only or outdated text may miss the exception that widens it.
+    // Outdated text may have changed since (a new age limit, a narrower region), so it decides nothing; a conflict found
+    // in a cut or overview-only text may miss the exception that widens it.
     private fun limit(
         result: ConditionResult,
         base: String,
@@ -299,13 +323,14 @@ object Eligibility {
         flags: EvaluationFlags,
     ): Judged =
         when {
-            result != ConditionResult.MISMATCH -> judged(result, base, evidence)
+            result == ConditionResult.UNKNOWN -> judged(result, base, evidence)
             flags.textOutdated -> judged(ConditionResult.UNKNOWN, "$base (바뀌기 전 공고 기준이라 다시 확인)", evidence)
+            result == ConditionResult.MATCH -> judged(result, base, evidence)
             flags.textIncomplete -> judged(ConditionResult.UNKNOWN, "$base (본문이 잘렸거나 개요뿐이라 예외를 확인 못 함)", evidence)
             else -> judged(result, base, evidence)
         }
 
-    // NOT_MENTIONED is a match only when the whole body was read; AMBIGUOUS is always left to the member.
+    // NOT_MENTIONED is a match only when the whole, current body was read; AMBIGUOUS is always left to the member.
     private fun unstated(
         name: String,
         status: ConditionStatus,
@@ -322,6 +347,10 @@ object Eligibility {
                 )
             }
 
+            flags.textOutdated -> {
+                Judged(ConditionResult.UNKNOWN, "$name: 공고 내용이 바뀌어 다시 분석하기 전 → 확인 필요", null, false)
+            }
+
             flags.textIncomplete -> {
                 Judged(
                     ConditionResult.UNKNOWN,
@@ -335,6 +364,9 @@ object Eligibility {
                 Judged(ConditionResult.MATCH, "$name: 공고 본문에 명시된 제한 없음 → 충족", null, false)
             }
         }
+
+    // Without a stage, or once founded, the member may run a business somewhere other than where they live.
+    private fun StartupStage?.mayRunBusiness(): Boolean = this == null || this in StartupStage.FOUNDED
 
     private fun unreadable(
         name: String,

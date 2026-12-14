@@ -52,6 +52,12 @@ class AnalysisConditions(
             truncated = analysis.flags["truncated"] != false,
             organizationOnly = analysis.summary?.get("applicantType") == ApplicantType.ORGANIZATION.json(),
             applicable = analysis.summary?.get("applicable") != false,
+            othersDropped = (analysis.flags["evidenceFailures"] as? List<*>).orEmpty().any { DROPPED.matches("$it") },
         )
+    }
+
+    private companion object {
+        // EvidenceCheck's mark for an extra condition removed whole, not one that only lost its quote.
+        val DROPPED = Regex("others\\[\\d+]")
     }
 }

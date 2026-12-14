@@ -114,6 +114,7 @@ class AnalysisWorkerTest : IntegrationTest() {
             )
         assertEquals("false", stored)
         assertEquals(false, conditions.current(listOf(id)).getValue(id).applicable)
+        assertEquals(false, conditions.current(listOf(id)).getValue(id).othersDropped)
     }
 
     @Test
@@ -127,6 +128,8 @@ class AnalysisWorkerTest : IntegrationTest() {
         assertEquals("SUCCEEDED", row["status"])
         assertTrue("\"evidenceFailures\": [\"age\", \"region\", \"others[0]\"]" in row["flags"].toString())
         assertTrue("\"maxAge\": 45" !in row["conditions"].toString())
+        // The dropped extra condition reaches the verdict as one the member must check.
+        assertTrue(conditions.current(listOf(id)).getValue(id).othersDropped)
     }
 
     @Test

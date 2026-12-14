@@ -48,6 +48,7 @@ class EligibilityInputs(
                         .ifEmpty { null },
                 // Core requirements the member's answers settle (a job seeker for "unemployed youth") drop out.
                 requirements = MemberFit.unmet(text?.conditions?.others.orEmpty(), profile),
+                unverifiedRequirements = text?.othersDropped == true,
                 maybeNotApplicable = text?.applicable == false,
             )
         return Eligibility.evaluate(text?.conditions, sourceConditions(candidate), profile, flags)

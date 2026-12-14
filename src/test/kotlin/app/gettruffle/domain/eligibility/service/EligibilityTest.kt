@@ -99,13 +99,14 @@ class EligibilityTest {
                 Case(Region.BUSAN, listOf(Region.SEOUL), RegionBasis.UNSPECIFIED, "서울 지역", false, UNKNOWN),
                 Case(Region.SEOUL, listOf(Region.SEOUL), RegionBasis.RESIDENCE, "서울 강남구 거주자", true, UNKNOWN),
                 Case(Region.BUSAN, listOf(Region.SEOUL), RegionBasis.RESIDENCE, "서울 강남구 거주자", true, MISMATCH),
+                // The member runs a business (1-3 years), which may sit outside the province they live in.
                 Case(
                     Region.JEONNAM_GWANGJU,
                     listOf(Region.JEONNAM_GWANGJU),
                     RegionBasis.BUSINESS_LOCATION,
                     "광주 소재",
                     false,
-                    MATCH,
+                    UNKNOWN,
                 ),
             )
 
@@ -122,6 +123,39 @@ class EligibilityTest {
             val result = Eligibility.evaluate(notLimited.copy(region = region), null, member.copy(region = case.home))
             assertEquals(case.expected, result.of(ConditionKey.REGION), case.toString())
         }
+    }
+
+    @Test
+    fun `사업장 소재지 조건은 사업을 하고 있을 수 있는 회원에게 충족이 아니라 확인 필요다`() {
+        val region =
+            RegionCondition(
+                ConditionStatus.SPECIFIED,
+                listOf(Region.SEOUL),
+                false,
+                RegionBasis.BUSINESS_LOCATION,
+                "서울 소재 기업",
+                Provenance.LLM,
+            )
+        val conditions = notLimited.copy(region = region)
+
+        val founded = Eligibility.evaluate(conditions, null, member)
+        assertEquals(UNKNOWN, founded.of(ConditionKey.REGION))
+        assertTrue(
+            founded.reasons
+                .single { it.condition == ConditionKey.REGION }
+                .message
+                .contains("사업장이 사는 곳과"),
+        )
+        assertEquals(UNKNOWN, Eligibility.evaluate(conditions, null, member.copy(stage = null)).of(ConditionKey.REGION))
+        assertEquals(
+            MATCH,
+            Eligibility
+                .evaluate(
+                    conditions,
+                    null,
+                    member.copy(stage = StartupStage.PRE_FOUNDING),
+                ).of(ConditionKey.REGION),
+        )
     }
 
     @Test
@@ -192,6 +226,40 @@ class EligibilityTest {
                 ).verdict,
         )
         assertEquals(Verdict.INELIGIBLE, Eligibility.evaluate(notLimited.copy(age = upTo29), null, member).verdict)
+
+        // Outdated text decides nothing either way: a limit added since, or a narrower one, would not show.
+        val outdated = EvaluationFlags(textOutdated = true)
+        val silent = Eligibility.evaluate(notLimited, null, member, outdated)
+        assertEquals(listOf(UNKNOWN, UNKNOWN, UNKNOWN), silent.reasons.map { it.result })
+        assertEquals(Verdict.NEEDS_CHECK, silent.verdict)
+        val upTo39 = upTo29.copy(maxAge = 39, evidence = "만 39세 이하")
+        assertEquals(
+            UNKNOWN,
+            Eligibility.evaluate(notLimited.copy(age = upTo39), null, member, outdated).of(ConditionKey.AGE),
+        )
+        assertEquals(MATCH, Eligibility.evaluate(notLimited.copy(age = upTo39), null, member).of(ConditionKey.AGE))
+    }
+
+    @Test
+    fun `원문 문장으로 확인하지 못해 빠진 추가 조건이 있으면 확인 필요다`() {
+        val dropped = Eligibility.evaluate(notLimited, null, member, EvaluationFlags(unverifiedRequirements = true))
+
+        assertEquals(Verdict.NEEDS_CHECK, dropped.verdict)
+        assertTrue(
+            dropped.reasons
+                .single { it.condition == ConditionKey.REQUIREMENT }
+                .message
+                .contains("확인하지 못한"),
+        )
+        assertEquals(Verdict.ELIGIBLE, Eligibility.evaluate(notLimited, null, member).verdict)
+        val both =
+            Eligibility.evaluate(
+                notLimited,
+                null,
+                member,
+                EvaluationFlags(requirements = listOf(OtherCategory.INCOME), unverifiedRequirements = true),
+            )
+        assertEquals(1, both.reasons.count { it.condition == ConditionKey.REQUIREMENT })
     }
 
     @Test
