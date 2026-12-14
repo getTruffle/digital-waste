@@ -50,6 +50,7 @@ class IngestionRun(
 
     @Column(length = MAX_ERROR_MESSAGE)
     var errorMessage: String? = null
+        protected set
 
     @Column(name = "scanned")
     var scanned: Int? = null

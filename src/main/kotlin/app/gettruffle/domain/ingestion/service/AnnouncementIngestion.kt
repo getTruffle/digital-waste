@@ -95,7 +95,7 @@ class AnnouncementIngestion(
                 }
             if (reason == null) {
                 apply(source.source, runId, batch, started)
-                if (source.incremental) checkSilence(source.source, batch.apiCalls)
+                if (source.incremental) checkSilence(source.source, batch)
             } else {
                 runs.suspect(
                     runId,
@@ -163,13 +163,13 @@ class AnnouncementIngestion(
     // Once per Seoul day per source; OpsAlerts takes this over in M5.
     private fun checkSilence(
         source: Source,
-        apiCalls: Int,
+        batch: SourceBatch,
     ) {
         val reason = IngestionGuard.silence(runs.scannedByDay(source)) ?: return
         val today = clock.todayInSeoul()
         if (silenceAlertedOn.put(source, today) == today) return
         log.warn("Incremental source read nothing for weekdays: source={} reason={}", source, reason)
-        alert(source, "원본 0건 지속 (조용한 고장 의심, 반영은 계속)", reason, 0, apiCalls)
+        alert(source, "원본 0건 지속 (조용한 고장 의심, 반영은 계속)", reason, batch.fetched, batch.apiCalls)
     }
 
     // An enabled source without a key would otherwise stop collecting without anyone noticing.

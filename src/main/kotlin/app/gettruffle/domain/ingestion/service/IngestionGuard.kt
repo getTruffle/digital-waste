@@ -10,7 +10,10 @@ object IngestionGuard {
     // feed that stopped answering rather than to quiet days. The newest days come first.
     fun silence(days: List<DailyScan>): String? {
         val weekdays = days.filter { it.getDay().dayOfWeek !in WEEKEND }.take(QUIET_WEEKDAYS)
-        if (weekdays.size < QUIET_WEEKDAYS || weekdays.any { it.getScanned() > 0 }) return null
+        if (weekdays.size < QUIET_WEEKDAYS) return null
+        // Rows read on any day in that span, a weekend included, mean the feed is answering.
+        val since = weekdays.last().getDay()
+        if (days.any { !it.getDay().isBefore(since) && it.getScanned() > 0 }) return null
         val span = "${weekdays.last().getDay()} to ${weekdays.first().getDay()}"
         return "no rows read on $QUIET_WEEKDAYS weekdays in a row ($span)"
     }

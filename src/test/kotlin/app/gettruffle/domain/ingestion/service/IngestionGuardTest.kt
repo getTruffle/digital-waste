@@ -41,5 +41,8 @@ class IngestionGuardTest {
         assertEquals("no rows read on 3 weekdays in a row (2026-12-10 to 2026-12-14)", IngestionGuard.silence(quiet))
         assertNull(IngestionGuard.silence(listOf(day("2026-12-14", 0), day("2026-12-11", 0), day("2026-12-10", 4))))
         assertNull(IngestionGuard.silence(listOf(day("2026-12-14", 0), day("2026-12-11", 0))))
+        // Quiet Wednesday to Friday, but the feed answered on Saturday.
+        val recovered = listOf(day("2026-12-12", 7), day("2026-12-11", 0), day("2026-12-10", 0), day("2026-12-09", 0))
+        assertNull(IngestionGuard.silence(recovered))
     }
 }
