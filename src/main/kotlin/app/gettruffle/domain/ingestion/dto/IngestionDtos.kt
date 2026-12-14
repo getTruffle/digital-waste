@@ -38,6 +38,14 @@ data class IngestionRunResponse(
     val errorMessage: String?,
 )
 
+// What a new batch is compared with: the latest run that finished with counts, suspicious or not, so a drop the next
+// run confirms is applied instead of blocking the source until the old count comes back.
+data class GuardBaseline(
+    val validCount: Int,
+    val startedAt: Instant,
+    val suspicious: Boolean,
+)
+
 sealed interface IngestionStart {
     data class Started(
         val run: IngestionRunResponse,

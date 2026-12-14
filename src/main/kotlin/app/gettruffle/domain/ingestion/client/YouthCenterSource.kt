@@ -64,7 +64,8 @@ class YouthCenterSource(
                             )
                         }
                     }
-                if (result.items.size < settings.pageSize || page * settings.pageSize >= result.totalCount) break
+                // A short page before the total is a gap, not the end, so paging goes on; an empty one ends it.
+                if (page * settings.pageSize >= result.totalCount || result.items.isEmpty()) break
                 page++
                 if (page > settings.maxPages) throw SourceFetchException("YouthCenter has too many pages")
             }

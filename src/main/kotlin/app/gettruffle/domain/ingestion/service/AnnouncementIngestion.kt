@@ -7,8 +7,10 @@ import app.gettruffle.domain.ingestion.client.AnnouncementSource
 import app.gettruffle.domain.ingestion.client.SourceBatch
 import app.gettruffle.domain.ingestion.client.SourceFetchException
 import app.gettruffle.domain.ingestion.config.IngestionProperties
+import app.gettruffle.domain.ingestion.dto.GuardBaseline
 import app.gettruffle.domain.ingestion.dto.IngestionCounts
 import app.gettruffle.domain.ingestion.dto.IngestionStart
+import app.gettruffle.global.common.time.SEOUL
 import app.gettruffle.global.common.time.todayInSeoul
 import app.gettruffle.global.mail.AdminMail
 import org.slf4j.LoggerFactory
@@ -45,6 +47,9 @@ class AnnouncementIngestion(
             }
             try {
                 execute(source, runs.start(source.source).id)
+            } catch (e: RuntimeException) {
+                // A source whose run could not even be recorded must not cost the sources after it their daily run.
+                log.error("Ingestion could not be recorded: source={}", source.source, e)
             } finally {
                 running.remove(source.source)
             }
@@ -81,42 +86,59 @@ class AnnouncementIngestion(
         runId: UUID,
     ) {
         val started = clock.instant()
-        try {
-            val batch = source.fetch()
-            val reason =
-                if (source.incremental) {
-                    null
+        val applied =
+            try {
+                val batch = source.fetch()
+                val baseline = if (source.incremental) null else runs.baseline(source.source)
+                val reason = if (source.incremental) null else suspicion(source.source, batch, baseline)
+                if (reason == null) {
+                    apply(source.source, runId, batch, started, afterSuspicious = baseline?.suspicious == true)
+                    batch
                 } else {
-                    IngestionGuard.suspicion(
-                        batch.drafts.size,
-                        runs.lastValidCount(source.source),
-                        properties.dropThreshold,
+                    runs.suspect(
+                        runId,
+                        IngestionCounts(batch.fetched, 0, 0, batch.rejectedIds.size),
+                        batch.apiCalls,
+                        reason,
                     )
+                    log.warn("Ingestion suspicious, nothing applied: source={} reason={}", source.source, reason)
+                    alert(source.source, "이상치 감지 (아무것도 반영하지 않음)", reason, batch.fetched, batch.apiCalls)
+                    null
                 }
-            if (reason == null) {
-                apply(source.source, runId, batch, started)
-                if (source.incremental) checkSilence(source.source, batch)
-            } else {
-                runs.suspect(
-                    runId,
-                    IngestionCounts(batch.fetched, 0, 0, batch.rejectedIds.size),
-                    batch.apiCalls,
-                    reason,
-                )
-                log.warn("Ingestion suspicious, nothing applied: source={} reason={}", source.source, reason)
-                alert(source.source, "이상치 감지 (아무것도 반영하지 않음)", reason, batch.fetched, batch.apiCalls)
+            } catch (e: SourceFetchException) {
+                val reason = e.message.orEmpty()
+                runs.fail(runId, e.apiCalls, reason)
+                log.warn("Ingestion failed: source={} reason={}", source.source, reason)
+                alert(source.source, "수집 실패", reason, 0, e.apiCalls)
+                null
+            } catch (e: RuntimeException) {
+                runs.fail(runId, 0, "unexpected ${e.javaClass.simpleName}")
+                log.error("Ingestion failed unexpectedly: source={}", source.source, e)
+                alert(source.source, "수집 실패", "unexpected ${e.javaClass.simpleName}", 0, 0)
+                null
             }
-        } catch (e: SourceFetchException) {
-            val reason = e.message.orEmpty()
-            runs.fail(runId, e.apiCalls, reason)
-            log.warn("Ingestion failed: source={} reason={}", source.source, reason)
-            alert(source.source, "수집 실패", reason, 0, e.apiCalls)
-        } catch (e: RuntimeException) {
-            runs.fail(runId, 0, "unexpected ${e.javaClass.simpleName}")
-            log.error("Ingestion failed unexpectedly: source={}", source.source, e)
-            alert(source.source, "수집 실패", "unexpected ${e.javaClass.simpleName}", 0, 0)
+        // The run is already recorded, so a problem here must neither reopen it nor stop the sources after this one.
+        if (applied != null && source.incremental) {
+            try {
+                checkSilence(source.source, applied)
+            } catch (e: RuntimeException) {
+                log.warn("Silence check failed: source={} error={}", source.source, e.javaClass.simpleName)
+            }
         }
     }
+
+    private fun suspicion(
+        source: Source,
+        batch: SourceBatch,
+        baseline: GuardBaseline?,
+    ): String? =
+        IngestionGuard.suspicion(
+            batch.drafts.size,
+            batch.valid,
+            baseline?.validCount,
+            baseline?.let { upserts.endedSince(source, it.startedAt.atZone(SEOUL).toLocalDate()) } ?: 0,
+            properties.dropThreshold,
+        )
 
     // Each announcement commits on its own, so one bad row never rolls back the rest of the run.
     private fun apply(
@@ -124,6 +146,7 @@ class AnnouncementIngestion(
         runId: UUID,
         batch: SourceBatch,
         started: Instant,
+        afterSuspicious: Boolean,
     ) {
         var created = 0
         var updated = 0
@@ -147,8 +170,11 @@ class AnnouncementIngestion(
         }
         val closureNote = close(source, batch)
         val counts = IngestionCounts(batch.fetched, created, updated, failedIds.size)
-        val note = listOfNotNull(failureNote(failedIds), closureNote).joinToString("; ").ifEmpty { null }
+        val confirmed = if (afterSuspicious) "applied after a suspicious run: ${batch.valid} valid" else null
+        val note = listOfNotNull(failureNote(failedIds), closureNote, confirmed).joinToString("; ").ifEmpty { null }
         runs.succeed(runId, counts, batch.apiCalls, note, batch.scanned)
+        // The suspicious run held everything back; say that this one, measured against it, went in.
+        confirmed?.let { alert(source, "이상치 다음 실행 반영함 (직전 이상치 건수 기준)", it, batch.fetched, batch.apiCalls) }
         log.info(
             "Ingestion finished: source={} fetched={} created={} updated={} failed={} apiCalls={} tookMs={}",
             source,

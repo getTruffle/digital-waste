@@ -49,7 +49,8 @@ class KStartupSource(
                         log.warn("K-Startup item rejected: externalId={} reason={}", externalId, e.javaClass.simpleName)
                     }
                 }
-                if (result.items.size < settings.pageSize || page * settings.pageSize >= result.matchCount) break
+                // A short page before the total is a gap, not the end, so paging goes on; an empty one ends it.
+                if (page * settings.pageSize >= result.matchCount || result.items.isEmpty()) break
                 if (++page >
                     settings.maxPages
                 ) {

@@ -20,9 +20,9 @@ interface IngestionRunRepository : JpaRepository<IngestionRun, UUID> {
         status: IngestionStatus,
     ): List<IngestionRun>
 
-    fun findFirstBySourceAndStatusOrderByStartedAtDesc(
+    fun findFirstBySourceAndStatusInOrderByStartedAtDesc(
         source: Source,
-        status: IngestionStatus,
+        statuses: Collection<IngestionStatus>,
     ): IngestionRun?
 
     @Modifying

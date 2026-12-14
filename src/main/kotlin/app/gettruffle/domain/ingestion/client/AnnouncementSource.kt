@@ -31,7 +31,10 @@ data class SourceBatch(
     val scanned: Int? = null,
     val closedIds: List<String> = emptyList(),
 ) {
-    val fetched: Int get() = drafts.size + rejectedIds.size
+    // Closed ids were read like any other item, so they count as fetched and as valid volume for the guard.
+    val valid: Int get() = drafts.size + closedIds.size
+
+    val fetched: Int get() = valid + rejectedIds.size
 }
 
 // data.go.kr omits the charset on some responses, and the HTTP default (ISO-8859-1) would garble Korean text.

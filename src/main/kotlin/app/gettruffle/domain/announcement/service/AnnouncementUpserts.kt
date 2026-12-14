@@ -10,6 +10,7 @@ import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import tools.jackson.databind.json.JsonMapper
 import java.time.Clock
+import java.time.LocalDate
 import java.util.UUID
 
 @Service
@@ -49,6 +50,13 @@ class AnnouncementUpserts(
 
     @Transactional(readOnly = true)
     fun openCount(source: Source): Int = announcements.countOpen(source.name, clock.todayInSeoul()).toInt()
+
+    // Programmes that ended since a day, before today in Seoul: a date-filtered feed drops them without being broken.
+    @Transactional(readOnly = true)
+    fun endedSince(
+        source: Source,
+        since: LocalDate,
+    ): Int = announcements.countEndedBetween(source.name, since, clock.todayInSeoul()).toInt()
 
     // Only announcements already stored are closed, so closed programmes never seen open are not added.
     @Transactional

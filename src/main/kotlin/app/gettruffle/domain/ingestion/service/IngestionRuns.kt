@@ -2,6 +2,7 @@ package app.gettruffle.domain.ingestion.service
 
 import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.ingestion.dto.DailyScan
+import app.gettruffle.domain.ingestion.dto.GuardBaseline
 import app.gettruffle.domain.ingestion.dto.IngestionCounts
 import app.gettruffle.domain.ingestion.dto.IngestionRunResponse
 import app.gettruffle.domain.ingestion.dto.IngestionStatus
@@ -61,8 +62,10 @@ class IngestionRuns(
     ) = require(id).fail(apiCalls, reason, clock.instant())
 
     @Transactional(readOnly = true)
-    fun lastValidCount(source: Source): Int? =
-        runs.findFirstBySourceAndStatusOrderByStartedAtDesc(source, IngestionStatus.SUCCEEDED)?.validCount
+    fun baseline(source: Source): GuardBaseline? =
+        runs.findFirstBySourceAndStatusInOrderByStartedAtDesc(source, FINISHED_WITH_COUNTS)?.let {
+            GuardBaseline(it.validCount, it.startedAt, it.status == IngestionStatus.SUSPICIOUS)
+        }
 
     @Transactional(readOnly = true)
     fun list(
@@ -90,5 +93,6 @@ class IngestionRuns(
 
     private companion object {
         val SCAN_WINDOW: Duration = Duration.ofDays(14)
+        val FINISHED_WITH_COUNTS = setOf(IngestionStatus.SUCCEEDED, IngestionStatus.SUSPICIOUS)
     }
 }

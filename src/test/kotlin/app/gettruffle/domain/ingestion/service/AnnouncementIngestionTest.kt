@@ -17,6 +17,8 @@ import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.DayOfWeek
 import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -158,6 +160,82 @@ class AnnouncementIngestionTest : IntegrationTest() {
         val alert = mailer.sentTo("ops@gettruffle.app").single()
         assertTrue(alert.subject.contains("이상치"))
         assertTrue(alert.text.contains("valid announcements dropped from 132 to 20"))
+    }
+
+    @Test
+    fun `급감이 다음 실행에도 이어지면 직전 이상치 건수를 기준으로 반영하고 알린다`() {
+        fakeSource.next = kStartupBatch("kstartup/announcements-open-all.json")
+        ingestion.runAll()
+        val dropped =
+            SourceBatch(
+                kStartupBatch("kstartup/announcements-open.json").drafts.map { it.copy(bodyText = "바뀐 본문") },
+                emptyList(),
+                1,
+            )
+        fakeSource.next = dropped
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
+
+        assertEquals(listOf("SUCCEEDED", "SUSPICIOUS", "SUCCEEDED"), runs().map { it.status })
+        assertEquals(Counts(20, 0, 20, 0, 1), runs()[2].counts)
+        assertEquals("applied after a suspicious run: 20 valid", runs()[2].errorMessage)
+        assertEquals(20, count("select count(*) from announcement where body_text = '바뀐 본문'"))
+        val alerts = mailer.sentTo("ops@gettruffle.app")
+        assertEquals(2, alerts.size)
+        assertTrue(alerts[1].subject.contains("이상치 다음 실행 반영함"))
+
+        // The baseline is now the applied run, so the next normal run is quiet.
+        mailer.clear()
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
+        assertEquals("SUCCEEDED", runs()[3].status)
+        assertNull(runs()[3].errorMessage)
+        assertTrue(mailer.all().isEmpty())
+    }
+
+    @Test
+    fun `해가 바뀌어 접수 기간이 끝난 공고가 한꺼번에 빠져도 급감으로 보지 않는다`() {
+        val all = kStartupBatch("kstartup/announcements-open-all.json").drafts
+        val newYear = LocalDate.parse("2027-01-01")
+        val lastDay = LocalDate.parse("2026-12-31")
+        clock.set(Instant.parse("2026-12-30T21:00:00Z"))
+        fakeSource.next = SourceBatch(all.filter { (it.applyEndDate ?: LocalDate.MAX) >= lastDay }, emptyList(), 1)
+        ingestion.runAll()
+        val stillOpen = all.filter { (it.applyEndDate ?: LocalDate.MAX) >= newYear }
+        clock.advance(Duration.ofDays(1))
+        fakeSource.next = SourceBatch(stillOpen, emptyList(), 1)
+
+        ingestion.runAll()
+
+        assertEquals(listOf("SUCCEEDED", "SUCCEEDED"), runs().map { it.status })
+        // 56 of the 77 recruiting on 12-31 ended that day; without that allowance 21 of 77 is a drop.
+        assertEquals(listOf(77, 21), runs().map { it.counts.fetched })
+        assertTrue(mailer.all().isEmpty())
+    }
+
+    @Test
+    fun `마감 id로 절반 넘게 닫혀도 급감으로 보지 않고 마감을 반영한다`() {
+        val ids = (1..100).map { it.toString() }
+        fakeSource.next = SourceBatch(ids.map { draft(externalId = it) }, emptyList(), 1)
+        ingestion.runAll()
+        clock.advance(Duration.ofDays(1))
+        fakeSource.next =
+            SourceBatch(ids.drop(60).map { draft(externalId = it) }, emptyList(), 1, closedIds = ids.take(60))
+
+        ingestion.runAll()
+
+        assertEquals("SUCCEEDED", runs().last().status)
+        assertEquals(Counts(100, 0, 0, 0, 1), runs().last().counts)
+        assertEquals(60, count("select count(*) from announcement where closed_on is not null"))
+        assertTrue(
+            mailer
+                .sentTo("ops@gettruffle.app")
+                .single()
+                .subject
+                .contains("마감 급증"),
+        )
     }
 
     @Test
