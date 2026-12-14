@@ -1,5 +1,7 @@
 package app.gettruffle.domain.matching.service
 
+import app.gettruffle.domain.announcement.dto.ApplicantType
+import app.gettruffle.domain.announcement.dto.Audience
 import app.gettruffle.domain.announcement.dto.MatchingCandidate
 import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.eligibility.dto.ApplicantProfile
@@ -105,6 +107,24 @@ class MemberFitTest {
             MemberFit.penalty(candidate("해외박사 장학생", Source.KOSAF_SCHOLARSHIP, "o:재단|해외박사 장학생"), null, highSchooler),
         )
         assertEquals(1, MemberFit.penalty(candidate("포스트닥 장학 프로그램"), null, highSchooler))
+        val universityOnly = candidate("글로벌 현장학습", Source.GOV24).copy(audience = setOf(Audience.SCHOOL))
+        assertEquals(1, MemberFit.penalty(universityOnly, null, highSchooler))
+    }
+
+    @Test
+    fun `사업을 하지 않는 회원에게 기업·기관만 신청하는 공고는 뒤로 미는 신호다`() {
+        val organizations = candidate("중소기업 ESG 컨설팅 지원").copy(applicantType = ApplicantType.ORGANIZATION)
+
+        assertEquals(1, MemberFit.penalty(organizations, null, ApplicantProfile(stage = StartupStage.PRE_FOUNDING)))
+        assertEquals(
+            1,
+            MemberFit.penalty(organizations, null, ApplicantProfile(statuses = setOf(MemberStatus.JOB_SEEKING))),
+        )
+        assertEquals(0, MemberFit.penalty(organizations, null, ApplicantProfile(stage = StartupStage.YEARS_3_TO_7)))
+        assertEquals(
+            0,
+            MemberFit.penalty(organizations, null, ApplicantProfile(statuses = setOf(MemberStatus.BUSINESS_OWNER))),
+        )
     }
 
     private fun candidate(

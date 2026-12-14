@@ -1,6 +1,8 @@
 package app.gettruffle.domain.matching.service
 
 import app.gettruffle.domain.analysis.dto.AnalyzedConditions
+import app.gettruffle.domain.announcement.dto.ApplicantType
+import app.gettruffle.domain.announcement.dto.Audience
 import app.gettruffle.domain.announcement.dto.MatchingCandidate
 import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.eligibility.dto.ApplicantProfile
@@ -90,7 +92,11 @@ object MemberFit {
                     MemberStatus.MILITARY !in profile.statuses &&
                         others.any { it.resolvedCategory() == OtherCategory.MILITARY }
                 )
-        return statusConflicts + listOf(school, industry, notFounding, group).count { it }
+        // Only businesses or bodies file it, and the member runs none.
+        val forOrganizations =
+            MemberStatus.BUSINESS_OWNER !in profile.statuses && profile.stage !in StartupStage.FOUNDED &&
+                (candidate.applicantType == ApplicantType.ORGANIZATION || analyzed?.organizationOnly == true)
+        return statusConflicts + listOf(school, industry, notFounding, group, forOrganizations).count { it }
     }
 
     fun industries(title: String): Set<Industry> = INDUSTRY_WORDS.filterValues { it.containsMatchIn(title) }.keys
@@ -175,6 +181,11 @@ object MemberFit {
             candidate.source == Source.KOSAF_SCHOLARSHIP &&
                 candidate.externalId.startsWith(Source.SCHOLARSHIP_OVERSEAS_PREFIX) -> {
                 level(candidate.title)?.takeIf { it != SchoolLevel.HIGH_SCHOOL } ?: SchoolLevel.UNIVERSITY
+            }
+
+            // Gov24 marks its university-only services (JA0320 alone) as a school audience.
+            candidate.source == Source.GOV24 && Audience.SCHOOL in candidate.audience -> {
+                level(candidate.title) ?: SchoolLevel.UNIVERSITY
             }
 
             else -> {
