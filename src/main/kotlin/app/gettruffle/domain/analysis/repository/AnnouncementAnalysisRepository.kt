@@ -20,7 +20,7 @@ interface AnnouncementAnalysisRepository : JpaRepository<AnnouncementAnalysis, U
             )
             select uuidv7(), a.id, a.content_hash, :promptVersion, 'PENDING', 0, cast(:flags as jsonb), :now, :now
             from announcement a
-            where a.apply_end_date is null or a.apply_end_date >= :today
+            where (a.apply_end_date is null or a.apply_end_date >= :today) and a.closed_on is null
             on conflict (announcement_id, content_hash, prompt_version) do nothing
         """,
         nativeQuery = true,
@@ -42,7 +42,7 @@ interface AnnouncementAnalysisRepository : JpaRepository<AnnouncementAnalysis, U
                 join announcement a on a.id = aa.announcement_id and a.content_hash = aa.content_hash
                 where aa.prompt_version = :promptVersion
                   and aa.attempts < :maxAttempts
-                  and (a.apply_end_date is null or a.apply_end_date >= :today)
+                  and (a.apply_end_date is null or a.apply_end_date >= :today) and a.closed_on is null
                   and (
                       (aa.status = 'PENDING' and (aa.lease_until is null or aa.lease_until <= :now))
                       or (aa.status = 'RUNNING' and aa.lease_until <= :now)

@@ -210,6 +210,62 @@ class AnnouncementIngestionTest : IntegrationTest() {
     }
 
     @Test
+    fun `출처가 마감으로 알린 공고는 저장분만 마감하고 처음 보는 것은 만들지 않으며 다시 나오면 마감을 푼다`() {
+        fakeSource.next = SourceBatch(listOf(draft(externalId = "1"), draft(externalId = "2")), emptyList(), 1)
+        ingestion.runAll()
+        clock.advance(Duration.ofDays(1))
+        fakeSource.next = SourceBatch(listOf(draft(externalId = "2")), emptyList(), 1, closedIds = listOf("1", "999"))
+
+        ingestion.runAll()
+
+        assertEquals(2, count("select count(*) from announcement"))
+        assertEquals(
+            1,
+            count("select count(*) from announcement where external_id = '1' and closed_on = date '2026-12-15'"),
+        )
+        assertEquals(1, count("select count(*) from announcement where external_id = '2' and closed_on is null"))
+
+        assertEquals("closed by source: 1", runs().last().errorMessage)
+
+        clock.advance(Duration.ofDays(1))
+        fakeSource.next = SourceBatch(listOf(draft(externalId = "1"), draft(externalId = "2")), emptyList(), 1)
+        ingestion.runAll()
+        assertEquals(0, count("select count(*) from announcement where closed_on is not null"))
+    }
+
+    @Test
+    fun `한 번에 모집 중의 5분의 1 넘게 마감되면 반영은 하고 관리자에게 알린다`() {
+        val ids = (1..100).map { it.toString() }
+        fakeSource.next = SourceBatch(ids.map { draft(externalId = it) }, emptyList(), 1)
+        ingestion.runAll()
+        clock.advance(Duration.ofDays(1))
+        fakeSource.next =
+            SourceBatch(ids.drop(25).map { draft(externalId = it) }, emptyList(), 1, closedIds = ids.take(25))
+
+        ingestion.runAll()
+
+        assertEquals(25, count("select count(*) from announcement where closed_on is not null"))
+        assertEquals("SUCCEEDED", runs().last().status)
+        assertEquals("closed by source: 25", runs().last().errorMessage)
+        val alert = mailer.sentTo("ops@gettruffle.app").single()
+        assertTrue(alert.subject.contains("마감 급증"))
+        assertTrue(alert.text.contains("closed 25 of 100 open announcements in one run"))
+    }
+
+    @Test
+    fun `이상치로 아무것도 반영하지 않은 실행은 마감도 반영하지 않는다`() {
+        fakeSource.next = SourceBatch(listOf(draft(externalId = "1")), emptyList(), 1)
+        ingestion.runAll()
+        clock.advance(Duration.ofDays(1))
+        fakeSource.next = SourceBatch(emptyList(), emptyList(), 1, closedIds = listOf("1"))
+
+        ingestion.runAll()
+
+        assertEquals("SUSPICIOUS", runs().last().status)
+        assertEquals(0, count("select count(*) from announcement where closed_on is not null"))
+    }
+
+    @Test
     fun `국고보조금 응답도 두 번 수집해 중복이 없다`() {
         fakeSource.source = Source.SUBSIDY
         fakeSource.incremental = true

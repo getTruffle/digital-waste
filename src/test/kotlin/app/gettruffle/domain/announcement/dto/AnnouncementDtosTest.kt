@@ -28,7 +28,7 @@ class AnnouncementDtosTest {
         today: LocalDate,
         expected: AnnouncementStatus,
     ) {
-        val status = AnnouncementStatus.of(start, end, today)
+        val status = AnnouncementStatus.of(start, end, today, null)
 
         assertEquals(expected, status)
     }

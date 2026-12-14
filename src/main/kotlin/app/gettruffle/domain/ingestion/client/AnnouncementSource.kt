@@ -23,11 +23,13 @@ interface AnnouncementSource {
 }
 
 // Scanned is what an incremental source read before its scope filter; null when the source does not report it.
+// Closed ids are items the source lists as closed without dates, to close what is already stored.
 data class SourceBatch(
     val drafts: List<AnnouncementDraft>,
     val rejectedIds: List<String>,
     val apiCalls: Int,
     val scanned: Int? = null,
+    val closedIds: List<String> = emptyList(),
 ) {
     val fetched: Int get() = drafts.size + rejectedIds.size
 }
