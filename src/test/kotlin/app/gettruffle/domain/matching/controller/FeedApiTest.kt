@@ -15,6 +15,7 @@ import app.gettruffle.support.DEFAULT_NOW
 import app.gettruffle.support.IntegrationTest
 import app.gettruffle.support.asUser
 import org.hamcrest.Matchers.contains
+import org.hamcrest.Matchers.containsInAnyOrder
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.get
@@ -255,6 +256,61 @@ class FeedApiTest : IntegrationTest() {
         }
         mockMvc.get("/api/v1/me/feed/$organization") { with(asUser(userId)) }.andExpect {
             jsonPath("$.reasons[3].condition") { value("applicant") }
+        }
+    }
+
+    @Test
+    fun `장학금과 행사는 그 관심 분야를 고른 회원의 피드에만 나온다`() {
+        val userId = member()
+        val scholarship = createAnnouncement(source = "KOSAF_SCHOLARSHIP", title = "장학생 선발")
+        profile(scholarship, kind = "SCHOLARSHIP", interestFields = listOf("scholarship"))
+        // The portals tag every scholarship with education too.
+        val localScholarship = createAnnouncement(source = "GOV24", title = "구 장학금")
+        profile(
+            localScholarship,
+            kind = "PUBLIC_SERVICE",
+            interestFields = listOf("mentoring_education", "scholarship"),
+        )
+        val loanScholarship = createAnnouncement(source = "KOSAF_SCHOLARSHIP", title = "학자금 대출 장학")
+        profile(loanScholarship, kind = "SCHOLARSHIP", interestFields = listOf("scholarship", "loan"))
+        val event = createAnnouncement(source = "BIZINFO_EVENT", title = "창업 세미나")
+        profile(event, kind = "EVENT", interestFields = listOf("loan"))
+        // Also about loans, which this member chose: it stays.
+        val tuitionLoan = createAnnouncement(source = "GOV24", title = "학자금 대출 이자 지원")
+        profile(tuitionLoan, kind = "PUBLIC_SERVICE", interestFields = listOf("scholarship", "loan"))
+        val program = createAnnouncement(title = "청년 창업 융자")
+        profile(program, interestFields = listOf("loan"))
+        // No common format yet: judged by its source.
+        createAnnouncement(source = "KOSAF_SCHOLARSHIP", title = "서식본 없는 장학")
+
+        mockMvc.get("/api/v1/me/feed") { with(asUser(userId)) }.andExpect {
+            jsonPath("$.totalItems") { value(3) }
+            jsonPath("$.items[*].announcement.id") {
+                value(containsInAnyOrder("$tuitionLoan", "$loanScholarship", "$program"))
+            }
+        }
+        // The public list and the verdict detail are unchanged.
+        mockMvc.get("/api/v1/me/feed/$scholarship") { with(asUser(userId)) }.andExpect { status { isOk() } }
+
+        // Education alone does not bring scholarships in.
+        jdbc.update(
+            "insert into user_interest (id, user_id, interest, created_at, updated_at) values (?, ?, ?, now(), now())",
+            UUID.randomUUID(),
+            userId,
+            "MENTORING_EDUCATION",
+        )
+        mockMvc.get("/api/v1/me/feed") { with(asUser(userId)) }.andExpect { jsonPath("$.totalItems") { value(3) } }
+
+        listOf("SCHOLARSHIP", "EVENT_NETWORK").forEach { interest ->
+            jdbc.update(
+                "insert into user_interest (id, user_id, interest, created_at, updated_at) values (?, ?, ?, now(), now())",
+                UUID.randomUUID(),
+                userId,
+                interest,
+            )
+        }
+        mockMvc.get("/api/v1/me/feed") { with(asUser(userId)) }.andExpect {
+            jsonPath("$.totalItems") { value(7) }
         }
     }
 
