@@ -139,6 +139,12 @@ class FeedApiTest : IntegrationTest() {
 
         mockMvc.get("/api/v1/me/feed?verdict=maybe") { with(asUser(userId)) }.andExpect { status { isBadRequest() } }
         mockMvc.get("/api/v1/me/feed?size=101") { with(asUser(userId)) }.andExpect { status { isBadRequest() } }
+        // page × size past Int.MAX_VALUE used to overflow into a negative offset and a 500.
+        mockMvc.get("/api/v1/me/feed?page=21474837&size=100") { with(asUser(userId)) }.andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("INVALID_INPUT") }
+        }
+        mockMvc.get("/api/v1/me/feed?page=10000&size=100") { with(asUser(userId)) }.andExpect { status { isOk() } }
     }
 
     @Test
