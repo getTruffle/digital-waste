@@ -5,9 +5,10 @@ import app.gettruffle.domain.announcement.dto.ApplicantType
 import app.gettruffle.domain.announcement.dto.Place
 import app.gettruffle.domain.announcement.dto.PlaceBasis
 import app.gettruffle.domain.announcement.dto.ProfileInput
+import app.gettruffle.domain.eligibility.dto.ExtractedConditions
 import app.gettruffle.domain.eligibility.dto.InterestField
 
-// Detailed eligibility sits in attachments, so no condition is mapped; the AI reads what the summary says.
+// Detailed eligibility sits in attachments; only the region tags are mapped, and the AI reads what the summary says.
 object BizinfoProfile : SourceProfile {
     private val COMMA = Regex(",")
 
@@ -41,4 +42,15 @@ object BizinfoProfile : SourceProfile {
     // Hashtags list the provinces an announcement is open to, mixed with other tags; every province means nationwide.
     override fun places(input: ProfileInput): List<Place> =
         SourceProfiles.places(SourceProfiles.tokens(SourceProfiles.hint(input, "hashtags"), COMMA), PlaceBasis.COVERAGE)
+
+    // A local programme (title tagged with its province) rarely restates residence in the summary text; its hashtag
+    // provinces stand in when the text sets no region.
+    override fun conditions(input: ProfileInput) =
+        ExtractedConditions(
+            region =
+                SourceProfiles.sourceRegion(
+                    SourceProfiles.tokens(SourceProfiles.hint(input, "hashtags"), COMMA),
+                    "기업마당 지역 태그",
+                ),
+        )
 }

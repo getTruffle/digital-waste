@@ -66,22 +66,14 @@ object SocialEnterpriseProfile : SourceProfile {
 
     // The support region becomes a source region condition, so a program for one province does not read as open to
     // every member when the text says nothing; outsiders get "check needed", never "ineligible".
-    override fun conditions(input: ProfileInput): ExtractedConditions {
-        val names = SourceProfiles.tokens(SourceProfiles.hint(input, "sprtRgnNm"), COMMA)
-        val regions = names.mapNotNull { Region.parse(it) }.distinct()
-        if (Region.NATIONWIDE in names || regions.isEmpty() || regions.size == Region.entries.size) {
-            return ExtractedConditions()
-        }
-        return ExtractedConditions(
+    override fun conditions(input: ProfileInput) =
+        ExtractedConditions(
             region =
-                RegionCondition(
-                    ConditionStatus.SPECIFIED,
-                    regions,
-                    evidence = "사회적기업진흥원 지원 지역: ${names.joinToString(", ")}",
-                    provenance = Provenance.SOURCE,
+                SourceProfiles.sourceRegion(
+                    SourceProfiles.tokens(SourceProfiles.hint(input, "sprtRgnNm"), COMMA),
+                    "사회적기업진흥원 지원 지역",
                 ),
         )
-    }
 
     private fun classes(input: ProfileInput) = SourceProfiles.tokens(SourceProfiles.hint(input, "bizClsfCdNm"), COMMA)
 }
