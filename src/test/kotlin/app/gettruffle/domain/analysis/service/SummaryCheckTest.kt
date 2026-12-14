@@ -154,6 +154,11 @@ class SummaryCheckTest {
             "10.000.000원",
             "(10)100-200만원",
             "01, 02, 03, 04, 05",
+            "1500-3000 만원",
+            "1800-2400 만 원",
+            "연 1800 2000명",
+            "1,050.500.000",
+            "10.000.000 원",
         ).forEach { assertFalse(SummaryCheck.mentionsContact(it), it) }
         listOf(
             "02-123-4567",
@@ -176,6 +181,9 @@ class SummaryCheckTest {
             "1588 1234",
             "02－123－4567",
             "02–123–4567",
+            "T.02-123-4567",
+            "F.02-123-4568",
+            "가.02-123-4567",
         ).forEach { assertTrue(SummaryCheck.mentionsContact(it), it) }
     }
 

@@ -41,13 +41,16 @@ object SummaryCheck {
 
     // A phone number, read on the line as written (spaces and commas kept, so "8590, 8591" stays two numbers and a
     // list item's number before it does not hide one): an area or mobile code with dashes, dots, a bracket or spaces
-    // between the parts, or a representative 15xx, 16xx or 18xx number. A unit right after the digits (a birth-year
-    // range, an amount range, 10.000.000 won) means it is not a number to call.
-    private const val NOT_A_UNIT = "(?![\\d만억원년])"
+    // between the parts, or a representative 15xx, 16xx or 18xx number. A unit after the digits, joined or spaced (a
+    // birth-year range, an amount range, a head count, 10.000.000 won), means it is not a number to call; a word that
+    // merely starts with such a letter (a city hall name) does not. A dot or comma right before the code counts as a
+    // label ("T.") unless a digit stands before it (an amount like 1.050.500.000).
+    private const val NOT_A_UNIT = "(?![\\d만억원년명개건호]|\\s+(?:만\\s*원|억|원(?![가-힣])|년생|명|개|건|호))"
+    private const val NOT_IN_A_NUMBER = "(?<!\\d)(?<!\\d[.,])"
     private val PHONE =
         Regex(
-            "(?<![\\d.,])0\\d{1,3}\\s*[-.)]\\s*\\d{3,4}\\s*[-.\\s]\\s*\\d{3,4}$NOT_A_UNIT|" +
-                "(?<![\\d.,])1[568]\\d{2}\\s*[-.\\s]\\s*\\d{4}$NOT_A_UNIT",
+            "${NOT_IN_A_NUMBER}0\\d{1,3}\\s*[-.)]\\s*\\d{3,4}\\s*[-.\\s]\\s*\\d{3,4}$NOT_A_UNIT|" +
+                "${NOT_IN_A_NUMBER}1[568]\\d{2}\\s*[-.\\s]\\s*\\d{4}$NOT_A_UNIT",
         )
     private val RUN_TOGETHER = Regex("(?<!\\d)0\\d{8,10}$NOT_A_UNIT")
     private val WHITESPACE = Regex("\\s+")
