@@ -264,8 +264,15 @@ class FeedApiTest : IntegrationTest() {
         val userId = member()
         val scholarship = createAnnouncement(source = "KOSAF_SCHOLARSHIP", title = "장학생 선발")
         profile(scholarship, kind = "SCHOLARSHIP", interestFields = listOf("scholarship"))
+        // The portals tag every scholarship with education too.
         val localScholarship = createAnnouncement(source = "GOV24", title = "구 장학금")
-        profile(localScholarship, kind = "PUBLIC_SERVICE", interestFields = listOf("scholarship"))
+        profile(
+            localScholarship,
+            kind = "PUBLIC_SERVICE",
+            interestFields = listOf("mentoring_education", "scholarship"),
+        )
+        val loanScholarship = createAnnouncement(source = "KOSAF_SCHOLARSHIP", title = "학자금 대출 장학")
+        profile(loanScholarship, kind = "SCHOLARSHIP", interestFields = listOf("scholarship", "loan"))
         val event = createAnnouncement(source = "BIZINFO_EVENT", title = "창업 세미나")
         profile(event, kind = "EVENT", interestFields = listOf("loan"))
         // Also about loans, which this member chose: it stays.
@@ -275,11 +282,22 @@ class FeedApiTest : IntegrationTest() {
         profile(program, interestFields = listOf("loan"))
 
         mockMvc.get("/api/v1/me/feed") { with(asUser(userId)) }.andExpect {
-            jsonPath("$.totalItems") { value(2) }
-            jsonPath("$.items[*].announcement.id") { value(containsInAnyOrder("$tuitionLoan", "$program")) }
+            jsonPath("$.totalItems") { value(3) }
+            jsonPath("$.items[*].announcement.id") {
+                value(containsInAnyOrder("$tuitionLoan", "$loanScholarship", "$program"))
+            }
         }
         // The public list and the verdict detail are unchanged.
         mockMvc.get("/api/v1/me/feed/$scholarship") { with(asUser(userId)) }.andExpect { status { isOk() } }
+
+        // Education alone does not bring scholarships in.
+        jdbc.update(
+            "insert into user_interest (id, user_id, interest, created_at, updated_at) values (?, ?, ?, now(), now())",
+            UUID.randomUUID(),
+            userId,
+            "MENTORING_EDUCATION",
+        )
+        mockMvc.get("/api/v1/me/feed") { with(asUser(userId)) }.andExpect { jsonPath("$.totalItems") { value(3) } }
 
         listOf("SCHOLARSHIP", "EVENT_NETWORK").forEach { interest ->
             jdbc.update(
@@ -290,7 +308,7 @@ class FeedApiTest : IntegrationTest() {
             )
         }
         mockMvc.get("/api/v1/me/feed") { with(asUser(userId)) }.andExpect {
-            jsonPath("$.totalItems") { value(5) }
+            jsonPath("$.totalItems") { value(6) }
         }
     }
 

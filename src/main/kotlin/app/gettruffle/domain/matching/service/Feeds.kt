@@ -4,6 +4,7 @@ import app.gettruffle.domain.analysis.service.AnalysisConditions
 import app.gettruffle.domain.announcement.dto.AnnouncementKind
 import app.gettruffle.domain.announcement.dto.MatchingCandidate
 import app.gettruffle.domain.announcement.dto.Place
+import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.announcement.service.Announcements
 import app.gettruffle.domain.eligibility.dto.ApplicantProfile
 import app.gettruffle.domain.eligibility.dto.EligibilityResult
@@ -125,25 +126,35 @@ class Feeds(
     }
 
     // Scholarships and events show only to a member who turned that interest on (owner decision 2026-12-15): for
-    // founders and job seekers they filled the top of the feed. A scholarship that also touches another interest the
-    // member chose stays.
+    // founders and job seekers they filled the top of the feed. A scholarship stays when another of its fields is one
+    // the member chose (a tuition loan for a member who chose loans); education does not count, since the portals tag
+    // every scholarship with it. A copy whose common format is not built yet is judged by its source.
     private fun shown(
         candidate: MatchingCandidate,
         interests: Set<String>,
-    ): Boolean =
-        when {
-            candidate.kind == AnnouncementKind.EVENT -> {
+    ): Boolean {
+        val event =
+            candidate.kind == AnnouncementKind.EVENT ||
+                (candidate.kind == null && candidate.source == Source.BIZINFO_EVENT)
+        val scholarship =
+            candidate.kind == AnnouncementKind.SCHOLARSHIP ||
+                InterestField.SCHOLARSHIP.json() in candidate.interestFields ||
+                (candidate.kind == null && candidate.source == Source.KOSAF_SCHOLARSHIP)
+        return when {
+            event -> {
                 InterestField.EVENT_NETWORK.json() in interests
             }
 
-            candidate.kind == AnnouncementKind.SCHOLARSHIP || candidate.interestFields == SCHOLARSHIP_ONLY -> {
-                InterestField.SCHOLARSHIP.json() in interests
+            scholarship -> {
+                InterestField.SCHOLARSHIP.json() in interests ||
+                    (candidate.interestFields - SCHOLARSHIP_FIELDS).any(interests::contains)
             }
 
             else -> {
                 true
             }
         }
+    }
 
     // An event matches only a member who asked for events: its business field (management, export) would otherwise put
     // seminars at the top of every job seeker's and founder's feed.
@@ -161,7 +172,8 @@ class Feeds(
         ApplicantProfile(ageBand, region, startupStage, statuses.toSet(), schoolLevel, industry)
 
     private companion object {
-        val SCHOLARSHIP_ONLY = listOf(InterestField.SCHOLARSHIP.json())
+        // A scholarship's own field and the education field the portals add to every scholarship.
+        val SCHOLARSHIP_FIELDS = setOf(InterestField.SCHOLARSHIP.json(), InterestField.MENTORING_EDUCATION.json())
         val VERDICT_RANK = mapOf(Verdict.ELIGIBLE to 0, Verdict.NEEDS_CHECK to 1, Verdict.INELIGIBLE to 2)
         val SPACES = Regex("\\s+")
 
