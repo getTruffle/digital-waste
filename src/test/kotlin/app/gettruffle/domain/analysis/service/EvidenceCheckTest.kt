@@ -57,6 +57,16 @@ class EvidenceCheckTest {
 
         assertNull(result.output.attributes.newLoanEvidence)
         assertEquals(false, result.output.attributes.newLoan)
+
+        // A real loan quote with a contact in it keeps the loan call; only the quote goes.
+        val body = "$ANALYSIS_BODY\n본 사업은 융자 지원입니다(문의 02-123-4567)"
+        val loan =
+            valid.copy(
+                attributes = valid.attributes.copy(newLoan = true, newLoanEvidence = "본 사업은 융자 지원입니다(문의 02-123-4567)"),
+            )
+        val loanResult = EvidenceCheck.apply(loan, body)
+        assertEquals(true, loanResult.output.attributes.newLoan)
+        assertNull(loanResult.output.attributes.newLoanEvidence)
     }
 
     @Test

@@ -84,6 +84,23 @@ class EvidenceRecheckTest : IntegrationTest() {
     }
 
     @Test
+    fun `버전 2로 검사한 분석도 다시 검사해 대출 근거의 연락처를 지운다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+        val analysis =
+            insert(
+                id,
+                flags = """{"truncated":false,"evidenceCheckVersion":2}""",
+                summary = """{"target":"청년","newLoan":true,"newLoanEvidence":"융자 지원(문의 02-123-4567)"}""",
+            )
+
+        assertEquals(1, recheck.run())
+
+        val row = row(analysis)
+        assertTrue("\"newLoanEvidence\": null" in row["summary"].toString())
+        assertTrue("\"newLoan\": true" in row["summary"].toString())
+    }
+
+    @Test
     fun `지금 버전으로 검사한 분석과 바뀌기 전 내용의 분석은 건드리지 않는다`() {
         val current = createAnnouncement(bodyText = "$ANALYSIS_BODY\n\n※ 우대: 만 29세 이하 청년")
         val checked =
