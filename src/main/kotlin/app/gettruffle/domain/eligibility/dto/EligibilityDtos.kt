@@ -174,7 +174,58 @@ data class OtherCondition(
     val label: String,
     val description: String,
     val evidence: String?,
-)
+    // Null in analyses made before categories (v7 and earlier); OtherCategory.of then reads the label.
+    val category: OtherCategory? = null,
+) {
+    // A function, not a property, so it is never written into the stored conditions.
+    fun resolvedCategory(): OtherCategory = category ?: OtherCategory.of(label, description)
+}
+
+// What kind of requirement an extra condition is. Every kind but OTHER (paperwork, no double funding) is a core
+// requirement about the person that a profile of age, province and stage cannot confirm.
+enum class OtherCategory(
+    val label: String,
+) {
+    EMPLOYMENT("취업 상태"),
+    STUDENT("학생 신분"),
+    MILITARY("군 복무"),
+    BUSINESS("사업자 요건"),
+    INCOME("소득·재산"),
+    HOUSEHOLD("가구·주거"),
+    SPECIAL_GROUP("특정 대상"),
+    FARMING("농어업"),
+    OTHER("기타"),
+    ;
+
+    @JsonValue
+    fun json(): String = name.lowercase()
+
+    companion object {
+        // For analyses without a category: the first kind whose words appear in the label or description.
+        private val WORDS =
+            listOf(
+                SPECIAL_GROUP to Regex("장애|한부모|자립준비|보호종료|국가유공|보훈|다문화|북한이탈|외국인|학교\\s*밖|경계선"),
+                MILITARY to Regex("군\\s*복무|병사|장병|군인|제대|전역|복무\\s*중"),
+                EMPLOYMENT to Regex("미취업|구직|실업|취업\\s*준비|재직|근로자|직장|고용보험|취업\\s*상태"),
+                STUDENT to Regex("재학|휴학|학생|학교|학년|전공|졸업\\s*예정"),
+                FARMING to Regex("농업|어업|임업|농지|농어|경영체|귀농|귀어"),
+                INCOME to Regex("소득|재산|수급|차상위|저소득|신용|부채|자산"),
+                HOUSEHOLD to Regex("무주택|주택\\s*소유|세대주|가구|혼인|신혼|자녀|출산|임신|부부"),
+                BUSINESS to Regex("사업자|업종|매출|소상공인|법인|중소기업|창업\\s*기업|상시\\s*근로자"),
+            )
+
+        private val EXPLANATION = Regex("예외|대체\\s*경로|다른\\s*길")
+
+        fun of(
+            label: String,
+            description: String,
+        ): OtherCategory {
+            if (EXPLANATION.containsMatchIn(label)) return OTHER
+            val text = "$label $description"
+            return WORDS.firstOrNull { (_, words) -> words.containsMatchIn(text) }?.first ?: OTHER
+        }
+    }
+}
 
 // The analysis output shape. A null condition means nothing has been said about it yet, which differs from
 // NOT_MENTIONED (the text sets no such limit). Source fields only ever give SPECIFIED, never NOT_MENTIONED.
@@ -220,6 +271,7 @@ enum class ConditionKey {
     APPLICANT,
     STUDENT,
     TARGET_GROUP,
+    REQUIREMENT,
     ;
 
     @JsonValue
@@ -244,6 +296,11 @@ data class EvaluationFlags(
     val studentOnly: Boolean = false,
     // The group the announcement is for (soldiers, newlyweds), which a profile cannot confirm.
     val targetGroup: String? = null,
+    // Kinds of core extra requirement the text states (military service, income), which a profile cannot confirm.
+    val requirements: List<OtherCategory> = emptyList(),
+    // The analysis judged it something nobody applies for (internal project, information service, advert). Unverified,
+    // so it never hides the announcement; it only asks the member to check.
+    val maybeNotApplicable: Boolean = false,
 )
 
 // provenance: LLM means the evidence is a verified word-for-word quote of the announcement body; SOURCE means it is

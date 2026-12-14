@@ -30,6 +30,7 @@ class Feeds(
         val result: EligibilityResult,
         val interestMatch: Boolean,
         val nearby: Boolean,
+        val applicable: Boolean,
     )
 
     // Every open announcement: ineligible ones last; before them, the member's interests first, then verdict, then
@@ -43,7 +44,8 @@ class Feeds(
         val member = users.profile(userId)
         val profile = ApplicantProfile(member.ageBand, member.region, member.startupStage)
         val interests = member.interests.map { it.json() }.toSet()
-        // Government-internal projects are not something to apply for, so they stay out of a personal feed.
+        // A source rule that marks government-internal projects keeps them out; an analysis that thinks so only ranks
+        // them last as a check, since its judgement is unverified.
         val candidates = announcements.openForMatching().filter { it.applicable }
         val analyzed = analyses.current(candidates.map { it.id })
         val judged =
@@ -54,6 +56,7 @@ class Feeds(
                         inputs.evaluate(it, analyzed[it.id], profile),
                         it.interestFields.any(interests::contains),
                         nearby(it, member.region),
+                        analyzed[it.id]?.applicable != false,
                     )
                 }.filter { verdict == null || it.result.verdict == verdict }
                 .sortedWith(ORDER)
@@ -122,6 +125,7 @@ class Feeds(
         // Ineligible last; before that interests first, then programs open where the member lives.
         val ORDER: Comparator<Judged> =
             compareBy<Judged> { it.result.verdict == Verdict.INELIGIBLE }
+                .thenBy { !it.applicable }
                 .thenBy { !it.interestMatch }
                 .thenBy { !it.nearby }
                 .thenBy { VERDICT_RANK.getValue(it.result.verdict) }

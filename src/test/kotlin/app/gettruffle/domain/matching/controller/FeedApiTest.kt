@@ -110,6 +110,30 @@ class FeedApiTest : IntegrationTest() {
     }
 
     @Test
+    fun `분석이 신청 대상이 아니라고 본 공고는 숨기지 않고 확인 필요로 맨 뒤에 두며 공개 목록에는 그대로 있다`() {
+        val userId = member()
+        val program = createAnnouncement(title = "청년 월세 지원", applyEndDate = null, rolling = true)
+        createAnalysis(program, open)
+        val advert = createAnnouncement(title = "AI 챗봇 서비스 홍보", applyEndDate = null, rolling = true)
+        createAnalysis(advert, open)
+        jdbc.update(
+            "update announcement_analysis set summary = summary || '{\"applicable\": false}'::jsonb where announcement_id = ?",
+            advert,
+        )
+
+        mockMvc.get("/api/v1/me/feed") { with(asUser(userId)) }.andExpect {
+            jsonPath("$.totalItems") { value(2) }
+            jsonPath("$.items[0].announcement.title") { value("청년 월세 지원") }
+            jsonPath("$.items[1].announcement.title") { value("AI 챗봇 서비스 홍보") }
+            jsonPath("$.items[1].verdict") { value("needs_check") }
+        }
+        mockMvc.get("/api/v1/me/feed/$advert") { with(asUser(userId)) }.andExpect {
+            jsonPath("$.reasons[3].condition") { value("applicant") }
+        }
+        mockMvc.get("/api/v1/announcements").andExpect { jsonPath("$.totalItems") { value(2) } }
+    }
+
+    @Test
     fun `알 수 없는 판정 값이나 범위 밖 페이지 크기는 400이다`() {
         val userId = member()
 
@@ -128,7 +152,10 @@ class FeedApiTest : IntegrationTest() {
 
         mockMvc.get("/api/v1/me/feed/$id") { with(asUser(userId)) }.andExpect {
             status { isOk() }
-            jsonPath("$.verdict") { value("eligible") }
+            // An income requirement is a core condition the profile cannot confirm (owner decision 2026-12-14).
+            jsonPath("$.verdict") { value("needs_check") }
+            jsonPath("$.reasons[3].condition") { value("requirement") }
+            jsonPath("$.reasons[3].message") { value("추가 조건: 소득·재산 조건이 있음 → 본인이 해당하는지 확인 필요") }
             jsonPath("$.reasons[0].condition") { value("age") }
             jsonPath("$.reasons[0].result") { value("match") }
             jsonPath("$.reasons[0].message") { value("나이: 공고 '만 39세 이하' · 회원님 30~34세 → 충족") }

@@ -9,10 +9,12 @@ import app.gettruffle.global.mail.AdminMail
 import app.gettruffle.support.ANALYSIS_BODY
 import app.gettruffle.support.FakeLanguageModel
 import app.gettruffle.support.IntegrationTest
+import app.gettruffle.support.TEST_JSON
 import app.gettruffle.support.fixture
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.core.io.ClassPathResource
+import tools.jackson.databind.node.ObjectNode
 import java.sql.Timestamp
 import java.time.Duration
 import java.time.LocalDate
@@ -29,6 +31,9 @@ class AnalysisWorkerTest : IntegrationTest() {
 
     @Autowired
     private lateinit var queue: AnalysisQueue
+
+    @Autowired
+    private lateinit var conditions: AnalysisConditions
 
     @Autowired
     private lateinit var usage: AnalysisUsageLedger
@@ -90,6 +95,25 @@ class AnalysisWorkerTest : IntegrationTest() {
             ).getContentAsString(Charsets.UTF_8),
             request.outputSchema,
         )
+    }
+
+    @Test
+    fun `분석이 본 신청 대상 여부는 저장되어 판정 입력으로 다시 읽힌다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+        val output = TEST_JSON.readTree(fixture("llm/valid.json")) as ObjectNode
+        (output.path("attributes") as ObjectNode).put("applicable", false)
+        fakeModel.responder = { FakeLanguageModel.respond(output.toString()) }
+
+        worker.runOnce()
+
+        val stored =
+            jdbc.queryForObject(
+                "select summary ->> 'applicable' from announcement_analysis where announcement_id = ?",
+                String::class.java,
+                id,
+            )
+        assertEquals("false", stored)
+        assertEquals(false, conditions.current(listOf(id)).getValue(id).applicable)
     }
 
     @Test

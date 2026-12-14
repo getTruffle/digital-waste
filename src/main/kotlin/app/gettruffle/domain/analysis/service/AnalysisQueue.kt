@@ -75,6 +75,7 @@ class AnalysisQueue(
                             "newLoan" to attributes.newLoan,
                             "newLoanEvidence" to attributes.newLoanEvidence,
                             "applicantType" to attributes.applicantType.json(),
+                            "applicable" to attributes.applicable,
                         ),
                         SUMMARY_SCHEMA_VERSION,
                     ),

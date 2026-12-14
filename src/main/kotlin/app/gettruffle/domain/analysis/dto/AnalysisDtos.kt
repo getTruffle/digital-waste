@@ -40,6 +40,8 @@ data class AnalysisAttributes(
     val newLoan: Boolean?,
     val newLoanEvidence: String?,
     val applicantType: ApplicantType,
+    // False for a government-internal project, an information service or an advertisement; null before v8.
+    val applicable: Boolean? = null,
 ) {
     companion object {
         val UNKNOWN = AnalysisAttributes(newLoan = null, newLoanEvidence = null, applicantType = ApplicantType.UNKNOWN)
@@ -75,4 +77,5 @@ data class AnalyzedConditions(
     val conditions: ExtractedConditions,
     val truncated: Boolean,
     val organizationOnly: Boolean,
+    val applicable: Boolean = true,
 )

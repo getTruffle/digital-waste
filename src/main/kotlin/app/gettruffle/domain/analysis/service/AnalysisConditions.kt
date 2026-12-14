@@ -51,6 +51,7 @@ class AnalysisConditions(
             // Unknown counts as cut: a cut body read as complete would turn silence into "no limit".
             truncated = analysis.flags["truncated"] != false,
             organizationOnly = analysis.summary?.get("applicantType") == ApplicantType.ORGANIZATION.json(),
+            applicable = analysis.summary?.get("applicable") != false,
         )
     }
 }
