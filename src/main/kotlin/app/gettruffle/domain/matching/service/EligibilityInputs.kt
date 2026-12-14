@@ -41,8 +41,10 @@ class EligibilityInputs(
                         candidate.source == Source.KOSAF_SCHOLARSHIP ||
                         SCHOLARSHIP_TITLE.containsMatchIn(candidate.title),
                 targetGroup =
-                    (listOfNotNull(TARGET_GROUP.find(candidate.title)?.value) + candidate.audience.map { it.label })
-                        .joinToString(", ")
+                    (
+                        listOfNotNull(MemberFit.TARGET_GROUP.find(candidate.title)?.value) +
+                            candidate.audience.map { it.label }
+                    ).joinToString(", ")
                         .ifEmpty { null },
                 // Core requirements the member's answers settle (a job seeker for "unemployed youth") drop out.
                 requirements = MemberFit.unmet(text?.conditions?.others.orEmpty(), profile),
@@ -71,13 +73,5 @@ class EligibilityInputs(
 
         // Scholarships from any source depend on school and year, which the profile does not hold yet (D18).
         val SCHOLARSHIP_TITLE = Regex("장학금|장학생|장학사업|학자금")
-
-        // Groups a member is unlikely to be in by default and the profile cannot confirm. Income and occupation are
-        // left to the extra checks; a false hit only turns "eligible" into "check needed".
-        val TARGET_GROUP =
-            Regex(
-                "전역예정|군인|장병|신혼부부|예비부부|외국인|귀화|북한이탈|탈북|장애인|다문화|한부모|조손|" +
-                    "자립준비|보호종료|가정위탁|임산부|난임|신생아|국가유공|보훈|가족돌봄|경계선|해외취업",
-            )
     }
 }
