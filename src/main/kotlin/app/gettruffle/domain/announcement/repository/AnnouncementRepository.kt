@@ -103,7 +103,7 @@ interface AnnouncementRepository : JpaRepository<Announcement, UUID> {
         """
         select a from Announcement a $PROFILE_JOIN
         where (a.applyEndDate < :today or a.closedOn is not null) and $PROFILE_FILTER
-        order by coalesce(a.closedOn, a.applyEndDate) desc, a.id desc
+        order by least(a.closedOn, a.applyEndDate) desc, a.id desc
         """,
     )
     fun findClosed(
@@ -198,6 +198,12 @@ interface AnnouncementRepository : JpaRepository<Announcement, UUID> {
         externalIds: Collection<String>,
         on: LocalDate,
     ): Int
+
+    @Query(value = "select count(*) from announcement a where a.source = :source and $OPEN_ON_DAY", nativeQuery = true)
+    fun countOpen(
+        source: String,
+        today: LocalDate,
+    ): Long
 
     // Returns the hash stored before this call: null for a new row. updated_at moves only when the content does. Being
     // listed again clears a closure.

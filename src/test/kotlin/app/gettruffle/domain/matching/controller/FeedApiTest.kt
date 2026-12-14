@@ -84,6 +84,19 @@ class FeedApiTest : IntegrationTest() {
     }
 
     @Test
+    fun `출처가 마감으로 알린 공고는 마감일이 없어도 피드에 나오지 않는다`() {
+        val userId = member()
+        createAnnouncement(title = "상시", applyEndDate = null, rolling = true)
+        val closed = createAnnouncement(title = "상시였다 마감", applyEndDate = null, rolling = true)
+        jdbc.update("update announcement set closed_on = ? where id = ?", LocalDate.parse("2026-12-14"), closed)
+
+        mockMvc.get("/api/v1/me/feed") { with(asUser(userId)) }.andExpect {
+            jsonPath("$.totalItems") { value(1) }
+            jsonPath("$.items[0].announcement.title") { value("상시") }
+        }
+    }
+
+    @Test
     fun `알 수 없는 판정 값이나 범위 밖 페이지 크기는 400이다`() {
         val userId = member()
 

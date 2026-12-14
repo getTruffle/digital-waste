@@ -47,6 +47,9 @@ class AnnouncementUpserts(
         }
     }
 
+    @Transactional(readOnly = true)
+    fun openCount(source: Source): Int = announcements.countOpen(source.name, clock.todayInSeoul()).toInt()
+
     // Only announcements already stored are closed, so closed programmes never seen open are not added.
     @Transactional
     fun markClosed(

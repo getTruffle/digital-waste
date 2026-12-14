@@ -145,10 +145,10 @@ class AnnouncementIngestion(
                 )
             }
         }
-        val closed = if (batch.closedIds.isEmpty()) 0 else upserts.markClosed(source, batch.closedIds)
-        if (closed > 0) log.info("Announcements closed by source: source={} closed={}", source, closed)
+        val closureNote = close(source, batch)
         val counts = IngestionCounts(batch.fetched, created, updated, failedIds.size)
-        runs.succeed(runId, counts, batch.apiCalls, failureNote(failedIds), batch.scanned)
+        val note = listOfNotNull(failureNote(failedIds), closureNote).joinToString("; ").ifEmpty { null }
+        runs.succeed(runId, counts, batch.apiCalls, note, batch.scanned)
         log.info(
             "Ingestion finished: source={} fetched={} created={} updated={} failed={} apiCalls={} tookMs={}",
             source,
@@ -159,6 +159,27 @@ class AnnouncementIngestion(
             batch.apiCalls,
             Duration.between(started, clock.instant()).toMillis(),
         )
+    }
+
+    // The rows are already applied, so a closure problem is a note on a successful run, not a failed one.
+    private fun close(
+        source: Source,
+        batch: SourceBatch,
+    ): String? {
+        if (batch.closedIds.isEmpty()) return null
+        return try {
+            val openBefore = upserts.openCount(source)
+            val closed = upserts.markClosed(source, batch.closedIds)
+            if (closed == 0) return null
+            log.info("Announcements closed by source: source={} closed={}", source, closed)
+            IngestionGuard.closureSurge(closed, openBefore)?.let {
+                alert(source, "마감 급증 (반영함, 다시 목록에 나오면 풀림)", it, batch.fetched, batch.apiCalls)
+            }
+            "closed by source: $closed"
+        } catch (e: RuntimeException) {
+            log.warn("Closing announcements failed: source={} error={}", source, e.javaClass.simpleName)
+            "closures failed: ${e.javaClass.simpleName}"
+        }
     }
 
     // The guard is skipped for incremental sources, so this is what notices one that silently stopped answering.

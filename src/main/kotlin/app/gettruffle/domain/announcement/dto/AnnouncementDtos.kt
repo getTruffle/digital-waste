@@ -22,7 +22,7 @@ enum class AnnouncementStatus {
             applyStartDate: LocalDate?,
             applyEndDate: LocalDate?,
             today: LocalDate,
-            closedOn: LocalDate? = null,
+            closedOn: LocalDate?,
         ): AnnouncementStatus =
             when {
                 closedOn != null -> CLOSED
