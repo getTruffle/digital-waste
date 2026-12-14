@@ -4,6 +4,7 @@ import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.ingestion.client.SourceBatch
 import app.gettruffle.domain.ingestion.client.SourceFetchException
 import app.gettruffle.domain.ingestion.dto.IngestionStart
+import app.gettruffle.support.DEFAULT_NOW
 import app.gettruffle.support.IntegrationTest
 import app.gettruffle.support.bizinfoBatch
 import app.gettruffle.support.bizinfoEventBatch
@@ -170,6 +171,41 @@ class AnnouncementIngestionTest : IntegrationTest() {
 
         assertEquals(listOf("SUCCEEDED", "SUCCEEDED"), runs().map { it.status })
         assertEquals(2, count("select count(*) from announcement"))
+        assertTrue(mailer.all().isEmpty())
+    }
+
+    @Test
+    fun `증분 출처가 평일 사흘 연속 원본 0건이면 반영은 하고 하루 한 번만 알린다`() {
+        fakeSource.incremental = true
+        fakeSource.next = SourceBatch(emptyList(), emptyList(), 1, scanned = 0)
+        // Wednesday, Thursday and Friday before the default Monday.
+        clock.set(DEFAULT_NOW.minus(Duration.ofDays(5)))
+        repeat(3) {
+            ingestion.runAll()
+            clock.advance(Duration.ofDays(1))
+        }
+        clock.advance(Duration.ofDays(-1))
+
+        assertEquals(listOf("SUCCEEDED", "SUCCEEDED", "SUCCEEDED"), runs().map { it.status })
+        val alert = mailer.sentTo("ops@gettruffle.app").single()
+        assertTrue(alert.subject.contains("원본 0건 지속"))
+        assertTrue(alert.text.contains("2026-12-09 to 2026-12-11"))
+
+        ingestion.runAll()
+        assertEquals(1, mailer.sentTo("ops@gettruffle.app").size)
+    }
+
+    @Test
+    fun `증분 출처가 원본을 읽으면 결과가 범위 밖이라 0건이어도 알리지 않는다`() {
+        fakeSource.incremental = true
+        fakeSource.next = SourceBatch(emptyList(), emptyList(), 1, scanned = 12)
+        clock.set(DEFAULT_NOW.minus(Duration.ofDays(5)))
+        repeat(3) {
+            ingestion.runAll()
+            clock.advance(Duration.ofDays(1))
+        }
+
+        assertEquals(listOf(12, 12, 12), jdbc.queryForList("select scanned from ingestion_run", Int::class.java))
         assertTrue(mailer.all().isEmpty())
     }
 

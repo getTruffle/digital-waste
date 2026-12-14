@@ -22,10 +22,12 @@ interface AnnouncementSource {
     fun fetch(): SourceBatch
 }
 
+// Scanned is what an incremental source read before its scope filter; null when the source does not report it.
 data class SourceBatch(
     val drafts: List<AnnouncementDraft>,
     val rejectedIds: List<String>,
     val apiCalls: Int,
+    val scanned: Int? = null,
 ) {
     val fetched: Int get() = drafts.size + rejectedIds.size
 }

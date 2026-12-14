@@ -53,7 +53,7 @@ class SubsidySource(
         }
         val batch = SubsidyNormalizer.normalizeAll(rows, json)
         batch.rejectedIds.forEach { log.warn("Subsidy announcement rejected: externalId={}", it) }
-        return SourceBatch(batch.drafts, batch.rejectedIds, calls)
+        return SourceBatch(batch.drafts, batch.rejectedIds, calls, scanned = rows.size)
     }
 
     private fun fetchDay(

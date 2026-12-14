@@ -1,6 +1,7 @@
 package app.gettruffle.domain.ingestion.repository
 
 import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.ingestion.dto.DailyScan
 import app.gettruffle.domain.ingestion.dto.IngestionStatus
 import app.gettruffle.domain.ingestion.entity.IngestionRun
 import org.springframework.data.domain.Page
@@ -36,4 +37,19 @@ interface IngestionRunRepository : JpaRepository<IngestionRun, UUID> {
         cutoff: Instant,
         limit: Int,
     ): Int
+
+    @Query(
+        value = """
+            select cast(started_at at time zone 'Asia/Seoul' as date) as day, sum(scanned) as scanned
+            from ingestion_run
+            where source = :source and status = 'SUCCEEDED' and scanned is not null and started_at >= :since
+            group by 1
+            order by 1 desc
+        """,
+        nativeQuery = true,
+    )
+    fun scannedByDay(
+        source: String,
+        since: Instant,
+    ): List<DailyScan>
 }
