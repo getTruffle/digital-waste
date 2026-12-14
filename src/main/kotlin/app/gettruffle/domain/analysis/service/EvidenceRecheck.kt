@@ -49,22 +49,27 @@ class EvidenceRecheck(
         input: ProfileInput?,
     ): Boolean {
         if (input == null || input.contentHash != analysis.contentHash) return false
-        val stored = conditions(analysis)
+        // Extra conditions stay as stored: an earlier version kept some without their quote (a contact in it), which a
+        // second pass would read as unquoted and drop.
         val checked =
-            stored?.let {
-                EvidenceCheck.apply(
-                    AnalysisOutput(EMPTY_SUMMARY, AnalysisAttributes.UNKNOWN, it),
-                    AnalysisInputs.build(input, properties.maxInputChars, json).evidenceSource,
-                )
+            conditions(analysis)?.let { stored ->
+                val result =
+                    EvidenceCheck.apply(
+                        AnalysisOutput(EMPTY_SUMMARY, AnalysisAttributes.UNKNOWN, stored),
+                        AnalysisInputs.build(input, properties.maxInputChars, json).evidenceSource,
+                    )
+                result.output.conditions.copy(others = stored.others) to
+                    result.failures.filterNot { it.startsWith("others") }
             }
-        val failures = (analysis.flags[FAILURES] as? List<*>).orEmpty().map { "$it" } + checked?.failures.orEmpty()
+        val conditions = checked?.first
+        val failures = (analysis.flags[FAILURES] as? List<*>).orEmpty().map { "$it" } + checked?.second.orEmpty()
         val flags = analysis.flags + mapOf(FAILURES to failures.distinct(), VERSION to EvidenceCheck.VERSION)
         val updated =
             transactions.execute {
                 analyses.recordRecheck(
                     analysis.id,
                     analysis.contentHash,
-                    checked?.let { json.writeValueAsString(it.output.conditions) } ?: analysis.conditions?.let {
+                    conditions?.let { json.writeValueAsString(it) } ?: analysis.conditions?.let {
                         json.writeValueAsString(it)
                     },
                     json.writeValueAsString(flags),

@@ -118,17 +118,29 @@ class SummaryCheckTest {
     }
 
     @Test
-    fun `역할이나 행위를 말하는 팀장·대리와 연락처 없는 문의는 연락처로 보지 않는다`() {
+    fun `역할이나 행위를 말하는 팀장·대리만 연락처로 보지 않고 번호는 어떤 꼴이든 잡는다`() {
         assertFalse(SummaryCheck.mentionsContact("팀장 포함 전원 만 39세 이하"))
         assertFalse(SummaryCheck.mentionsContact("대리인 위임장(대리 신청 시)"))
-        assertFalse(SummaryCheck.mentionsContact("자세한 사항은 홈페이지 공지를 확인하거나 문의 바랍니다"))
+        assertFalse(SummaryCheck.mentionsContact("사업 기간 2026. 1. 1. ~ 2026. 12. 31."))
+        assertFalse(SummaryCheck.mentionsContact("최대 10,000,000원 지원"))
 
-        assertTrue(SummaryCheck.mentionsContact("홍길동 대리"))
-        assertTrue(SummaryCheck.mentionsContact("김철수 팀장(경영지원팀)"))
-        assertTrue(SummaryCheck.mentionsContact("문의처 경영지원팀"))
-        assertTrue(SummaryCheck.mentionsContact("문의: 경영지원팀"))
-        assertTrue(SummaryCheck.mentionsContact("담당 주무관"))
-        assertTrue(SummaryCheck.mentionsContact("032-890-8083"))
+        listOf(
+            "홍길동 대리",
+            "김철수 팀장(경영지원팀)",
+            "담당 홍길동 팀장 및 김영희 연구원(내선 1234)",
+            "담당 팀장 이상민, 대리 이하나",
+            "문의처 경영지원팀",
+            "자세한 사항은 홈페이지 공지를 확인하거나 문의 바랍니다",
+            "담당 주무관",
+            "○ 유선전화 신청(문의) : 1577-5625",
+            "[입점 관련 문의] 1522-6009",
+            "(사업 내용 관련 문의) 사업팀 032-8500-217",
+            "042.868.1234",
+            "042)868-1234",
+            "02 123 4567",
+            "TEL. 02-123-4567",
+            "☎ 1588 0000",
+        ).forEach { assertTrue(SummaryCheck.mentionsContact(it), it) }
     }
 
     @Test

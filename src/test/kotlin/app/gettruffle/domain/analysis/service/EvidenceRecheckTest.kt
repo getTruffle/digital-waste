@@ -3,6 +3,8 @@ package app.gettruffle.domain.analysis.service
 import app.gettruffle.domain.eligibility.dto.AgeCondition
 import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
+import app.gettruffle.domain.eligibility.dto.OtherCategory
+import app.gettruffle.domain.eligibility.dto.OtherCondition
 import app.gettruffle.domain.eligibility.dto.Provenance
 import app.gettruffle.support.ANALYSIS_BODY
 import app.gettruffle.support.IntegrationTest
@@ -44,6 +46,19 @@ class EvidenceRecheckTest : IntegrationTest() {
     }
 
     @Test
+    fun `예전 검사가 근거만 지워 남긴 추가 조건은 다시 검사해도 지우지 않는다`() {
+        val id = createAnnouncement(bodyText = "$ANALYSIS_BODY\n\n※ 우대: 만 29세 이하 청년")
+        val kept = preferredAge.copy(others = listOf(OtherCondition("소득", "소득 확인 서류 필요", null, OtherCategory.INCOME)))
+        val analysis = insert(id, flags = """{"truncated":false}""", conditions = kept)
+
+        assertEquals(1, recheck.run())
+
+        val row = row(analysis)
+        assertTrue("소득 확인 서류 필요" in row["conditions"].toString())
+        assertTrue("others[" !in row["flags"].toString())
+    }
+
+    @Test
     fun `지금 버전으로 검사한 분석과 바뀌기 전 내용의 분석은 건드리지 않는다`() {
         val current = createAnnouncement(bodyText = "$ANALYSIS_BODY\n\n※ 우대: 만 29세 이하 청년")
         val checked =
@@ -63,6 +78,7 @@ class EvidenceRecheckTest : IntegrationTest() {
         announcementId: UUID,
         flags: String,
         contentHash: String? = null,
+        conditions: ExtractedConditions = preferredAge,
     ): UUID {
         val id = UUID.randomUUID()
         val at = clock.instant().atOffset(ZoneOffset.UTC)
@@ -78,7 +94,7 @@ class EvidenceRecheckTest : IntegrationTest() {
             """.trimIndent(),
             id,
             contentHash,
-            json.writeValueAsString(preferredAge),
+            json.writeValueAsString(conditions),
             flags,
             at,
             at,
