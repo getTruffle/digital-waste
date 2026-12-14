@@ -21,7 +21,8 @@ import app.gettruffle.domain.eligibility.dto.Verdict
 // MISMATCH, and a source value that conflicts with the text makes the condition UNKNOWN.
 object Eligibility {
     // Bump on any rule change; stored with every verdict sent to a member.
-    const val VERSION = 1
+    // 2 (2026-12-14): a source region counts only when the text names no region of its own.
+    const val VERSION = 2
 
     private val RESIDENCE_WORDS = Regex("거주|주민등록|주소|전입")
     private val LOCATION_WORDS = Regex("사업장|소재")
@@ -53,7 +54,7 @@ object Eligibility {
                 combine(
                     ConditionKey.REGION,
                     text?.region?.let { region(it, profile, textFlags) },
-                    source?.region?.let { region(it, profile, sourceFlags) },
+                    sourceRegion(text, source)?.let { region(it, profile, sourceFlags) },
                 ),
                 combine(
                     ConditionKey.STAGE,
@@ -76,6 +77,14 @@ object Eligibility {
             }
         return EligibilityResult(verdict, reasons, text?.others.orEmpty(), VERSION)
     }
+
+    // A source region is where the program runs, with no word on whether it means residence. It keeps an unstated
+    // text from reading as open to every province, but a verified region in the text is more precise and must not
+    // be blurred into "check needed" by it.
+    private fun sourceRegion(
+        text: ExtractedConditions?,
+        source: ExtractedConditions?,
+    ): RegionCondition? = source?.region?.takeIf { text?.region?.status != ConditionStatus.SPECIFIED }
 
     // An UNKNOWN side wins (its reason says why); equal results keep the more specific reason; a real conflict
     // between MATCH and MISMATCH is UNKNOWN.

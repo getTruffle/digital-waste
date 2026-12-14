@@ -64,6 +64,28 @@ object YouthCenterNormalizer {
         )
     private val ALL_PROVINCES = PROVINCES.values.toSet()
 
+    // District codes per province in the portal's nationwide lists (2026-12); fewer codes than this mean the policy
+    // covers only part of the province. A changed code set only makes more policies look partial, the safe side.
+    private val DISTRICTS =
+        mapOf(
+            "서울특별시" to 25,
+            "부산광역시" to 16,
+            "대구광역시" to 9,
+            "인천광역시" to 11,
+            "전남광주통합특별시" to 27,
+            "대전광역시" to 5,
+            "울산광역시" to 5,
+            "세종특별자치시" to 1,
+            "경기도" to 47,
+            "강원특별자치도" to 18,
+            "충청북도" to 14,
+            "충청남도" to 16,
+            "전북특별자치도" to 15,
+            "경상북도" to 23,
+            "경상남도" to 22,
+            "제주특별자치도" to 2,
+        )
+
     // Throws IllegalArgumentException when the item cannot become a valid announcement; the run counts it as failed.
     fun normalize(
         node: JsonNode,
@@ -144,16 +166,26 @@ object YouthCenterNormalizer {
 
     // Province names from the district codes, or nationwide when every province is listed.
     fun provinces(zipCodes: String?): List<String> {
-        val names =
-            zipCodes
-                .orEmpty()
-                .split(LIST_SEPARATOR)
-                .filter { it.length >= 2 }
-                .mapNotNull { PROVINCES[it.take(2)] }
-                .toSet()
+        val names = districts(zipCodes).keys
         if (names == ALL_PROVINCES) return listOf(NATIONWIDE)
         return names.sorted()
     }
+
+    // Provinces of which only some districts are listed.
+    fun partialProvinces(zipCodes: String?): List<String> =
+        districts(zipCodes)
+            .filter { (name, codes) -> codes.size < (DISTRICTS[name] ?: Int.MAX_VALUE) }
+            .keys
+            .sorted()
+
+    private fun districts(zipCodes: String?): Map<String, Set<String>> =
+        zipCodes
+            .orEmpty()
+            .split(LIST_SEPARATOR)
+            .filter { it.length >= 2 }
+            .mapNotNull { code -> PROVINCES[code.take(2)]?.let { it to code } }
+            .groupBy({ it.first }, { it.second })
+            .mapValues { it.value.toSet() }
 
     // Structured signals kept verbatim, except that district codes become province names: hundreds of codes would
     // only crowd the model's input, and the full list stays in the payload. The application link points at many
@@ -170,6 +202,7 @@ object YouthCenterNormalizer {
             "sprtTrgtMaxAge" to item.sprtTrgtMaxAge,
             "sprtTrgtAgeLmtYn" to item.sprtTrgtAgeLmtYn,
             "regions" to provinces(item.zipCd),
+            "partialRegions" to partialProvinces(item.zipCd),
             "mrgSttsCd" to item.mrgSttsCd,
             "earnCndSeCd" to item.earnCndSeCd,
             "earnMinAmt" to item.earnMinAmt,
