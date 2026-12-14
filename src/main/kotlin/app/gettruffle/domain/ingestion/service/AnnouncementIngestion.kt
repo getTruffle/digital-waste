@@ -134,7 +134,6 @@ class AnnouncementIngestion(
     ): String? =
         IngestionGuard.suspicion(
             batch.drafts.size,
-            batch.valid,
             baseline?.validCount,
             baseline?.let { upserts.endedSince(source, it.startedAt.atZone(SEOUL).toLocalDate()) } ?: 0,
             properties.dropThreshold,
@@ -170,7 +169,7 @@ class AnnouncementIngestion(
         }
         val closureNote = close(source, batch)
         val counts = IngestionCounts(batch.fetched, created, updated, failedIds.size)
-        val confirmed = if (afterSuspicious) "applied after a suspicious run: ${batch.valid} valid" else null
+        val confirmed = if (afterSuspicious) "applied after a suspicious run: ${batch.drafts.size} valid" else null
         val note = listOfNotNull(failureNote(failedIds), closureNote, confirmed).joinToString("; ").ifEmpty { null }
         runs.succeed(runId, counts, batch.apiCalls, note, batch.scanned)
         // The suspicious run held everything back; say that this one, measured against it, went in.

@@ -34,17 +34,16 @@ object IngestionGuard {
 
     private val WEEKEND = setOf(DayOfWeek.SATURDAY, DayOfWeek.SUNDAY)
 
-    // A feed that suddenly returns nothing open or far less is more likely broken than emptied, so nothing is applied.
-    // Ids listed as closed still count toward the volume, since a closure batch is not a drop, and stored programmes
-    // whose end date passed since the baseline left a date-filtered feed for a known reason (K-Startup on January 1).
+    // A feed that suddenly returns nothing or far less is more likely broken than emptied, so nothing is applied, closures
+    // included: a feed that flips most programmes to closed at once looks the same. Stored programmes whose end date
+    // passed since the baseline left a date-filtered feed for a known reason (K-Startup on January 1).
     fun suspicion(
-        listed: Int,
         valid: Int,
         baseline: Int?,
         ended: Int,
         dropThreshold: Double,
     ): String? {
-        if (listed == 0) return "no valid announcements"
+        if (valid == 0) return "no valid announcements"
         if (baseline == null) return null
         val expected = (baseline - ended).coerceAtLeast(0)
         if (valid >= expected * (1 - dropThreshold)) return null

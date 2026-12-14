@@ -216,26 +216,26 @@ class AnnouncementIngestionTest : IntegrationTest() {
     }
 
     @Test
-    fun `마감 id로 절반 넘게 닫혀도 급감으로 보지 않고 마감을 반영한다`() {
+    fun `마감 id로 절반 넘게 닫히면 첫 실행은 마감도 막고 다음 실행도 같으면 마감을 반영한다`() {
         val ids = (1..100).map { it.toString() }
         fakeSource.next = SourceBatch(ids.map { draft(externalId = it) }, emptyList(), 1)
         ingestion.runAll()
-        clock.advance(Duration.ofDays(1))
         fakeSource.next =
             SourceBatch(ids.drop(60).map { draft(externalId = it) }, emptyList(), 1, closedIds = ids.take(60))
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
 
+        assertEquals("SUSPICIOUS", runs().last().status)
+        assertEquals(0, count("select count(*) from announcement where closed_on is not null"))
+
+        clock.advance(Duration.ofDays(1))
         ingestion.runAll()
 
         assertEquals("SUCCEEDED", runs().last().status)
-        assertEquals(Counts(100, 0, 0, 0, 1), runs().last().counts)
         assertEquals(60, count("select count(*) from announcement where closed_on is not null"))
-        assertTrue(
-            mailer
-                .sentTo("ops@gettruffle.app")
-                .single()
-                .subject
-                .contains("마감 급증"),
-        )
+        val subjects = mailer.sentTo("ops@gettruffle.app").map { it.subject }
+        assertTrue(subjects.any { it.contains("이상치 다음 실행 반영함") })
+        assertTrue(subjects.any { it.contains("마감 급증") })
     }
 
     @Test
