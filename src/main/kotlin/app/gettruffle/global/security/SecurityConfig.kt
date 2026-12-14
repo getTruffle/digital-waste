@@ -63,7 +63,7 @@ class SecurityConfig(
         CookieCsrfTokenRepository.withHttpOnlyFalse().apply {
             setCookieCustomizer { cookie ->
                 cookie.secure(web.cookieSecure).sameSite("Lax")
-                web.csrfCookieDomain?.let { cookie.domain(it) }
+                web.cookieDomain?.let { cookie.domain(it) }
             }
         }
 

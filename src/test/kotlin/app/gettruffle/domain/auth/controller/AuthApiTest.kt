@@ -146,6 +146,16 @@ class AuthApiTest : IntegrationTest() {
     }
 
     @Test
+    fun `메일 서버 응답이 아닌 오류로 보내지 못해도 링크가 남지 않아 바로 다시 요청할 수 있다`() {
+        mailer.failNext = IllegalStateException("template failed")
+
+        requestLink(NEW).andExpect { status { isInternalServerError() } }
+
+        assertEquals(0, rows("magic_link"))
+        requestLink(NEW).andExpect { status { isAccepted() } }
+    }
+
+    @Test
     fun `메일을 보내는 동안 DB 트랜잭션을 잡지 않는다`() {
         var transactionDuringSend: Boolean? = null
         mailer.onSend = { transactionDuringSend = TransactionSynchronizationManager.isActualTransactionActive() }

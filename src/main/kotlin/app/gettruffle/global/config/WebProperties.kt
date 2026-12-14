@@ -12,9 +12,12 @@ data class WebProperties(
     val cookieSecure: Boolean,
     val authRateLimit: RateLimit = RateLimit(),
     // Parent domain for the CSRF cookie when the web app and the API sit on sibling hosts (gettruffle.app and
-    // api.gettruffle.app): the web app's script must read the token. Empty keeps it on the API host (local).
+    // api.gettruffle.app): the web app's script must read the token. Unset or blank keeps it on the API host (local).
     val csrfCookieDomain: String? = null,
 ) {
+    // A blank value (an unset variable passed through compose as "") means no domain, not an invalid one.
+    val cookieDomain: String? get() = csrfCookieDomain?.trim()?.ifEmpty { null }
+
     data class RateLimit(
         val maxRequests: Int = 20,
         val window: Duration = Duration.ofMinutes(10),
@@ -30,7 +33,7 @@ data class WebProperties(
             require(isOrigin(origin)) { "app.web.origins must be scheme://host[:port] without a path: $origin" }
         }
         require(isOrigin(clientUrl)) { "app.web.client-url must be scheme://host[:port] without a path: $clientUrl" }
-        csrfCookieDomain?.let { domain ->
+        cookieDomain?.let { domain ->
             require(
                 DOMAIN.matches(domain),
             ) { "app.web.csrf-cookie-domain must be a bare domain such as gettruffle.app" }

@@ -30,7 +30,8 @@ class MagicLinks(
     private val log = LoggerFactory.getLogger(javaClass)
 
     // The link is committed before the mail goes out, so a slow mail server never holds a database connection or the
-    // address lock. A refused send removes the new link again, and older links close only once the new one is sent.
+    // address lock. A failed send removes the new link again, so it neither starts the wait nor uses up the day's
+    // links; older links close only once the new one is sent.
     fun send(rawEmail: String): MagicLinkResponse {
         val address = users.requireValidEmail(rawEmail)
         val policy = properties.magicLink
@@ -45,14 +46,25 @@ class MagicLinks(
             log.warn("Could not mail a sign-in link: {}", failure.javaClass.simpleName)
             // Locally the log has the link, so a missing mail server must not block anyone.
             if (!policy.logLinks) {
-                transactions.executeWithoutResult { links.deleteById(issued.id) }
+                withdraw(issued)
                 throw BusinessException(AuthErrorCode.AUTH_EMAIL_SEND_FAILED)
             }
+        } catch (failure: RuntimeException) {
+            withdraw(issued)
+            throw failure
         }
-        transactions.executeWithoutResult {
-            links.closeOpenBefore(address, issued.id, checkNotNull(issued.createdAt), clock.instant())
-        }
+        // The mail is out, so the answer stays a success; older links would only stay usable until they expire.
+        runCatching {
+            transactions.executeWithoutResult {
+                links.closeOpenBefore(address, issued.id, checkNotNull(issued.createdAt), clock.instant())
+            }
+        }.onFailure { log.warn("Could not close older sign-in links: {}", it.javaClass.simpleName) }
         return MagicLinkResponse(address, policy.resendAfter.toSeconds(), policy.ttl.toSeconds())
+    }
+
+    private fun withdraw(issued: MagicLink) {
+        runCatching { transactions.executeWithoutResult { links.deleteById(issued.id) } }
+            .onFailure { log.warn("Could not remove an unsent sign-in link: {}", it.javaClass.simpleName) }
     }
 
     // Under the address lock, so the wait and the daily cap hold when requests race.

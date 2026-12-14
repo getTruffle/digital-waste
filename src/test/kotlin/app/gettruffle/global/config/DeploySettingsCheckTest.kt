@@ -2,7 +2,9 @@ package app.gettruffle.global.config
 
 import org.junit.jupiter.api.Test
 import org.springframework.mock.env.MockEnvironment
+import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 class DeploySettingsCheckTest {
     @Test
@@ -38,6 +40,13 @@ class DeploySettingsCheckTest {
         assertFailsWith<IllegalArgumentException> { server().copy(csrfCookieDomain = "example.com") }
         assertFailsWith<IllegalArgumentException> { server().copy(csrfCookieDomain = ".gettruffle.app") }
         assertFailsWith<IllegalArgumentException> { server().copy(csrfCookieDomain = "https://gettruffle.app") }
+    }
+
+    @Test
+    fun `빈 CSRF 쿠키 도메인은 도메인 없음이다`() {
+        assertNull(server().copy(csrfCookieDomain = "").cookieDomain)
+        assertNull(server().copy(csrfCookieDomain = "  ").cookieDomain)
+        assertEquals("gettruffle.app", server().copy(csrfCookieDomain = "gettruffle.app").cookieDomain)
     }
 
     private fun environment(profile: String) = MockEnvironment().apply { setActiveProfiles(profile) }
