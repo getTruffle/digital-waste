@@ -249,14 +249,24 @@ object EvidenceCheck {
                 }
             }
         val attributes =
-            output.attributes.let {
-                if (it.newLoan != true || found(it.newLoanEvidence)) {
-                    it
-                } else {
-                    failures += "newLoan"
-                    it.copy(newLoan = null, newLoanEvidence = null)
+            output.attributes
+                .let {
+                    if (it.newLoan != true || found(it.newLoanEvidence)) {
+                        it
+                    } else {
+                        failures += "newLoan"
+                        it.copy(newLoan = null, newLoanEvidence = null)
+                    }
+                }.let {
+                    // Stored with the summary whatever the call: a quote that names a contact is not kept.
+                    if (it.newLoanEvidence?.let(SummaryCheck::mentionsContact) ==
+                        true
+                    ) {
+                        it.copy(newLoanEvidence = null)
+                    } else {
+                        it
+                    }
                 }
-            }
         // A dropped condition of no core kind (documents, a plan) is marked, so it does not hold the verdict at a check.
         // The model's kind is unverified, so its words must not name a core kind either.
         conditions.others.forEachIndexed { index, other ->

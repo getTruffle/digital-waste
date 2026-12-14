@@ -57,7 +57,11 @@ class AnalysisWorker(
     @Volatile
     private var modelErrorAlertedAt: Instant? = null
 
-    // Announcements whose server errors were taken for an outage in the current spell of trouble.
+    // Announcements whose server errors came with no other answer, and when. Kept for a while even before an outage is
+    // declared: a spell that starts busy probes one announcement per run, so two failures only ever meet across runs.
+    private val transientFailures = mutableMapOf<UUID, Instant>()
+
+    // Announcements given back in the outage declared in the current spell of trouble; it lasts until a success.
     private val outageAnnouncements = mutableSetOf<UUID>()
 
     // Attempts used up by model errors since the last alert, so a held-back alert still reports them.
@@ -134,6 +138,7 @@ class AnalysisWorker(
                 lastTroubleAt = null
                 alertedUnavailable = false
                 alertedBusy = false
+                transientFailures.clear()
                 outageAnnouncements.clear()
             }
         }
@@ -147,6 +152,7 @@ class AnalysisWorker(
             troubleSince = null
             alertedUnavailable = false
             alertedBusy = false
+            transientFailures.clear()
             outageAnnouncements.clear()
         }
         lastTroubleAt = now
@@ -204,18 +210,23 @@ class AnalysisWorker(
     // probe tries another, so one announcement that always fails cannot hold the queue. Next to any other answer the
     // provider is up, so the failure is that announcement's own and costs an attempt.
     // Busy or unavailable answers say nothing about whether the provider is up for the rest. One announcement failing
-    // alone is its own trouble, not an outage: it takes two different announcements failing so, in this run or earlier
-    // in the same spell of trouble, so a single announcement that always fails uses up its attempts instead of being
-    // probed forever.
+    // alone is its own trouble, not an outage: it takes two different announcements failing so within TROUBLE_GAP, in
+    // this run or earlier ones with no success between, so a single announcement that always fails uses up its
+    // attempts instead of being probed forever. The first of the two may already have spent an attempt.
     private fun settleTransient(results: List<Processed>): List<Processed> {
         if (results.none { it.deferred != null }) return results
+        val now = clock.instant()
+        transientFailures.entries.removeIf { Duration.between(it.value, now) > TROUBLE_GAP }
         val failedHere = results.mapNotNull { it.deferred?.first?.announcementId }.toSet()
         val answered =
             results.any {
                 it.status == AnalysisStatus.SUCCEEDED ||
                     (it.reason != null && it.deferred == null && it.reason !in GIVEN_BACK)
             }
-        val outage = !answered && (outageAnnouncements + failedHere).size >= OUTAGE_MIN_ANNOUNCEMENTS
+        if (!answered) failedHere.forEach { transientFailures[it] = now }
+        // Once declared, the outage holds until a success, even when the probes keep landing on one announcement.
+        val outage =
+            !answered && (outageAnnouncements.isNotEmpty() || transientFailures.size >= OUTAGE_MIN_ANNOUNCEMENTS)
         if (outage) outageAnnouncements += failedHere
         return results.map { processed ->
             val (item, outcome) = processed.deferred ?: return@map processed
@@ -234,7 +245,16 @@ class AnalysisWorker(
                     outcome.reason,
                     outcome.error,
                 )
-                val status = queue.fail(item, outcome, properties.maxAttempts, properties.retryDelay)
+                // While in trouble the next one-call probe must pick another announcement, or two failures never meet.
+                val delay =
+                    if (troubleSince !=
+                        null
+                    ) {
+                        maxOf(properties.retryDelay, OUTAGE_ROW_DELAY)
+                    } else {
+                        properties.retryDelay
+                    }
+                val status = queue.fail(item, outcome, properties.maxAttempts, delay)
                 Processed(status, outcome.reason, outcome.error)
             }
         }

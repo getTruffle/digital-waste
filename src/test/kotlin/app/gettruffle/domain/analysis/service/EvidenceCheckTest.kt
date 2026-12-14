@@ -47,6 +47,19 @@ class EvidenceCheckTest {
     }
 
     @Test
+    fun `대출이 아니라고 본 근거라도 연락처가 들어 있으면 저장하지 않는다`() {
+        val output =
+            valid.copy(
+                attributes = valid.attributes.copy(newLoan = false, newLoanEvidence = "융자 아님(문의 02-123-4567)"),
+            )
+
+        val result = EvidenceCheck.apply(output, ANALYSIS_BODY)
+
+        assertNull(result.output.attributes.newLoanEvidence)
+        assertEquals(false, result.output.attributes.newLoan)
+    }
+
+    @Test
     fun `원문에 없는 근거의 조건은 모호함으로 바꾸고 값을 버리며 그 밖의 조건은 뺀다`() {
         val output = AnalysisOutputs.parse(fixture("llm/invented-evidence.json"), TEST_JSON, 2)
 
