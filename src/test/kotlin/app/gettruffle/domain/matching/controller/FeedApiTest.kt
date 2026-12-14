@@ -144,6 +144,7 @@ class FeedApiTest : IntegrationTest() {
             status { isBadRequest() }
             jsonPath("$.code") { value("INVALID_INPUT") }
         }
+        mockMvc.get("/api/v1/me/feed?page=10001") { with(asUser(userId)) }.andExpect { status { isBadRequest() } }
         mockMvc.get("/api/v1/me/feed?page=10000&size=100") { with(asUser(userId)) }.andExpect { status { isOk() } }
     }
 

@@ -39,6 +39,20 @@ class AdminIngestionRunApiTest : IntegrationTest() {
     }
 
     @Test
+    fun `수집 이력의 범위 밖 페이지는 400이다`() {
+        mockMvc.get("/api/v1/admin/ingestion-runs?page=21474837&size=100") { with(asAdmin(adminId)) }.andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("INVALID_INPUT") }
+        }
+        mockMvc.get("/api/v1/admin/ingestion-runs?page=10001") { with(asAdmin(adminId)) }.andExpect {
+            status { isBadRequest() }
+        }
+        mockMvc.get("/api/v1/admin/ingestion-runs?page=10000&size=100") { with(asAdmin(adminId)) }.andExpect {
+            status { isOk() }
+        }
+    }
+
+    @Test
     fun `같은 출처가 수집 중이면 409`() {
         var nested: ResultActionsDsl? = null
         fakeSource.next = SourceBatch(listOf(draft()), emptyList(), 1)

@@ -119,6 +119,10 @@ class AnnouncementApiTest : IntegrationTest() {
             status { isBadRequest() }
             jsonPath("$.code") { value("INVALID_INPUT") }
         }
+        mockMvc.get("/api/v1/announcements?page=10001").andExpect {
+            status { isBadRequest() }
+            jsonPath("$.errors[0].field") { value("page") }
+        }
         mockMvc.get("/api/v1/announcements?page=10000&size=100").andExpect { status { isOk() } }
     }
 
