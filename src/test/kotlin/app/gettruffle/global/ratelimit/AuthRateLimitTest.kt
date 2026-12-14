@@ -5,8 +5,10 @@ import app.gettruffle.support.xsrf
 import org.junit.jupiter.api.Test
 import org.springframework.http.HttpHeaders
 import org.springframework.http.MediaType
+import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
 import org.springframework.test.web.servlet.request.RequestPostProcessor
+import java.net.URI
 import java.time.Duration
 import java.util.UUID
 
@@ -27,6 +29,22 @@ class AuthRateLimitTest : IntegrationTest() {
     }
 
     @Test
+    fun `퍼센트 인코딩한 경로도 같은 로그인 흐름으로 센다`() {
+        repeat(20) { request(FIRST).andExpect { status { isAccepted() } } }
+
+        listOf("/api/v1/%61uth/magic-links", "/api/v1/auth/magic%2Dlinks").forEach { path ->
+            request(FIRST, path).andExpect { status { isTooManyRequests() } }
+        }
+    }
+
+    @Test
+    fun `인코딩한 경로로 쓴 횟수도 일반 경로의 한도에 들어간다`() {
+        repeat(20) { request(FIRST, "/api/v1/%61uth/magic-links").andExpect { status { isAccepted() } } }
+
+        request(FIRST).andExpect { status { isTooManyRequests() } }
+    }
+
+    @Test
     fun `로그인 흐름이 아닌 요청은 세지 않는다`() {
         repeat(25) {
             mockMvc.post("/api/v1/me/bookmarks/0193e000-0000-7000-8000-000000000000") {
@@ -38,14 +56,26 @@ class AuthRateLimitTest : IntegrationTest() {
         request(FIRST).andExpect { status { isAccepted() } }
     }
 
-    // A fresh address per request, so the per-address link wait never answers before the filter does.
-    private fun request(address: String) =
-        mockMvc.post("/api/v1/auth/magic-links") {
-            with(from(address))
-            with(xsrf())
-            contentType = MediaType.APPLICATION_JSON
-            content = """{"email":"probe-${UUID.randomUUID()}@example.com"}"""
+    @Test
+    fun `로그인 흐름의 GET은 세지 않는다`() {
+        repeat(25) {
+            mockMvc.get("/api/v1/auth/csrf") { with(from(FIRST)) }.andExpect { status { is2xxSuccessful() } }
         }
+
+        request(FIRST).andExpect { status { isAccepted() } }
+    }
+
+    // A fresh email per request, so the per-email link wait never answers before the filter does. URI keeps the
+    // percent signs as sent; a string template would encode them again.
+    private fun request(
+        address: String,
+        path: String = "/api/v1/auth/magic-links",
+    ) = mockMvc.post(URI.create(path)) {
+        with(from(address))
+        with(xsrf())
+        contentType = MediaType.APPLICATION_JSON
+        content = """{"email":"probe-${UUID.randomUUID()}@example.com"}"""
+    }
 
     private fun from(address: String) =
         RequestPostProcessor {
