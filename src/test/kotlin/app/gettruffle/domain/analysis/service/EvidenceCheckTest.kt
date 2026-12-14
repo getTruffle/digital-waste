@@ -37,6 +37,13 @@ class EvidenceCheckTest {
         val result = EvidenceCheck.apply(output, ANALYSIS_BODY)
 
         assertEquals(listOf("age", "region", "others[0]", "others[0].minor"), result.failures)
+
+        // The model calls it "other", but its words name a job status: not marked.
+        val misfiled =
+            fixture("llm/invented-evidence.json")
+                .replace("\"중소기업 재직자\"", "\"중소기업 재직자\", \"category\": \"other\"")
+        val misfiledResult = EvidenceCheck.apply(AnalysisOutputs.parse(misfiled, TEST_JSON, 2), ANALYSIS_BODY)
+        assertEquals(listOf("age", "region", "others[0]"), misfiledResult.failures)
     }
 
     @Test

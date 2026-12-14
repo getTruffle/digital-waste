@@ -235,8 +235,12 @@ object EvidenceCheck {
                 }
             }
         // A dropped condition of no core kind (documents, a plan) is marked, so it does not hold the verdict at a check.
+        // The model's kind is unverified, so its words must not name a core kind either.
         conditions.others.forEachIndexed { index, other ->
-            if ("others[$index]" in failures && other.resolvedCategory() == OtherCategory.OTHER) {
+            val minor =
+                other.resolvedCategory() == OtherCategory.OTHER &&
+                    OtherCategory.of(other.label, other.description) == OtherCategory.OTHER
+            if ("others[$index]" in failures && minor) {
                 failures += "others[$index].$MINOR"
             }
         }
