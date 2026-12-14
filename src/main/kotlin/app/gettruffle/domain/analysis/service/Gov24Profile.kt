@@ -2,6 +2,7 @@ package app.gettruffle.domain.analysis.service
 
 import app.gettruffle.domain.announcement.dto.AnnouncementKind
 import app.gettruffle.domain.announcement.dto.ApplicantType
+import app.gettruffle.domain.announcement.dto.Audience
 import app.gettruffle.domain.announcement.dto.Place
 import app.gettruffle.domain.announcement.dto.PlaceBasis
 import app.gettruffle.domain.announcement.dto.ProfileInput
@@ -21,8 +22,14 @@ object Gov24Profile : SourceProfile {
     private val USER_SEPARATOR = Regex("""\|\|""")
     private val INDIVIDUALS = setOf("개인", "가구")
     private val ORGANIZATIONS = setOf("소상공인", "법인/시설/단체")
+
+    // University students flagged without workers, job seekers or "none of these": a student-only service, read the
+    // same way the collection scope reads it.
+    private const val STUDENT = "JA0320"
+    private val GENERAL_STATUSES = listOf("JA0326", "JA0327", "JA0322")
     private const val DISTRICT_AGENCY = "시군구"
     private const val SUPPORT_CONDITIONS = "지원조건"
+    private const val FLAG = "Y"
     private const val MIN_AGE = "JA0110"
     private const val MAX_AGE = "JA0111"
     private const val NO_LIMIT = 120
@@ -83,6 +90,12 @@ object Gov24Profile : SourceProfile {
     override fun loan(input: ProfileInput) = SourceProfiles.hint(input, "지원유형")?.contains(LOAN_SUPPORT) == true
 
     override fun conditions(input: ProfileInput) = ExtractedConditions(age = age(input), region = region(input))
+
+    override fun audience(input: ProfileInput): Set<Audience> {
+        val flags = input.sourceHints[SUPPORT_CONDITIONS] as? Map<*, *> ?: return emptySet()
+        val student = flags[STUDENT] == FLAG && GENERAL_STATUSES.none { flags[it] == FLAG }
+        return if (student) setOf(Audience.SCHOOL) else emptySet()
+    }
 
     private fun region(input: ProfileInput): RegionCondition? {
         val type = SourceProfiles.hint(input, "소관기관유형")

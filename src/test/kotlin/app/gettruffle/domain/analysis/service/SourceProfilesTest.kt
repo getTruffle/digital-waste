@@ -473,6 +473,44 @@ class SourceProfilesTest {
     }
 
     @Test
+    fun `보조금24 대학생 표시만 있으면 학생 대상이고 근로자·구직자와 함께면 아니다`() {
+        val central = gov24.first { it.sourceHints["소관기관유형"] == "중앙행정기관" }
+
+        fun flags(vararg codes: String) =
+            central.copy(sourceHints = central.sourceHints + ("지원조건" to codes.associateWith { "Y" }))
+
+        assertEquals(listOf("school"), build(flags("JA0101", "JA0320")).audience)
+        assertEquals(emptyList(), build(flags("JA0320", "JA0326")).audience)
+        assertEquals(emptyList(), build(flags("JA0101")).audience)
+    }
+
+    @Test
+    fun `사회적기업진흥원 지원 지역은 출처 지역 조건이고 전국이면 조건이 없다`() {
+        val base = socialEnterprise.first()
+
+        fun region(names: String) =
+            TEST_JSON
+                .convertValue(
+                    build(base.copy(sourceHints = base.sourceHints + ("sprtRgnNm" to names))).conditions,
+                    ExtractedConditions::class.java,
+                ).region
+
+        assertEquals(listOf(Region.GYEONGGI), region("경기")?.regions)
+        assertEquals(Provenance.SOURCE, region("경기")?.provenance)
+        assertNull(region("전국"))
+    }
+
+    @Test
+    fun `행사 정보의 인력 분류는 채용 지원이 아니라 교육 관심 분야다`() {
+        val event = events.first().copy(category = "인력")
+
+        val fields = build(event).interestFields
+
+        assertTrue("mentoring_education" in fields)
+        assertFalse("hiring" in fields)
+    }
+
+    @Test
     fun `출처마다 매핑기가 있다`() {
         Source.entries.forEach { SourceProfiles.of(it) }
     }
