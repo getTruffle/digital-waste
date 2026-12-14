@@ -96,7 +96,7 @@ class MemberFitTest {
         assertEquals(listOf(OtherCategory.STUDENT), MemberFit.unmet(listOf(freshman), thirdYear))
         // A job seeker with no answer against it still settles "unemployed".
         assertEquals(emptyList(), MemberFit.unmet(listOf(unemployed), seeker))
-        // "주민등록 전입" is a residence registration, not "before registering a business".
+        // Moving one's resident registration is not "before registering a business".
         val movedIn = OtherCondition("재학", "주민등록 전입 후 대학에 재학 중인 학생", null, OtherCategory.STUDENT)
         assertEquals(emptyList(), MemberFit.unmet(listOf(movedIn), thirdYear))
     }
