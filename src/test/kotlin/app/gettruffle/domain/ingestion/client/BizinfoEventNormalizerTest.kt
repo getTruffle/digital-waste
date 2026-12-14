@@ -102,7 +102,7 @@ class BizinfoEventNormalizerTest {
 
         assertTrue(draft.bodyText.startsWith("[행사 내용]\n문의: [이메일] / [휴대전화]"))
         val payload = TEST_JSON.readTree(draft.rawPayload)
-        listOf("flpthNm", "fileNm", "printFlpthNm", "printFileNm").forEach { assertFalse(payload.has(it), it) }
+        listOf("flpthNm", "fileNm", "printFlpthNm", "printFileNm", "nttCn").forEach { assertFalse(payload.has(it), it) }
         assertFalse(draft.rawPayload.contains("staff@kotra.or.kr") || draft.rawPayload.contains("010-1234-5678"))
     }
 

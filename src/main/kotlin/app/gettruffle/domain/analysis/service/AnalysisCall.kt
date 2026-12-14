@@ -56,8 +56,17 @@ class AnalysisCall(
                 model.complete(ModelRequest(prompt.system, built.text, prompt.schema, properties.maxOutputTokens))
             } catch (e: RuntimeException) {
                 // Our own model-error messages carry only a status or exception name, never request text.
-                val error = (e as? LanguageModelException)?.message ?: e.javaClass.simpleName
-                return CallOutcome.Failed(AnalysisFailureReason.MODEL_ERROR, error, null, since(started))
+                val model = e as? LanguageModelException
+                val error = model?.message ?: e.javaClass.simpleName
+                val reason =
+                    if (model?.busy ==
+                        true
+                    ) {
+                        AnalysisFailureReason.MODEL_BUSY
+                    } else {
+                        AnalysisFailureReason.MODEL_ERROR
+                    }
+                return CallOutcome.Failed(reason, error, null, since(started))
             }
         val latency = since(started)
         if (!response.finished) {

@@ -38,7 +38,7 @@ interface SourceProfile {
 
 object SourceProfiles {
     // Bump when any mapping or the stored shape changes; every stored copy is then rebuilt from the original.
-    const val VERSION = 12
+    const val VERSION = 13
     const val NATIONWIDE = Place.NATIONWIDE
 
     // Applying leads to new borrowing: a loan, a guarantee-backed loan or a loan with subsidised interest (local

@@ -125,7 +125,8 @@ object BizinfoEventNormalizer {
         val item = requireNotNull(node as? ObjectNode) { "item is not an object" }
         return item.deepCopy().apply {
             DROPPED_FIELDS.forEach { remove(it) }
-            path(CONTENT).takeIf { it.isString }?.let { put(CONTENT, Contacts.redact(it.asString())) }
+            // Entities and links can hide contacts that text redaction misses; the plain text is the body already.
+            remove(CONTENT)
         }
     }
 

@@ -89,6 +89,24 @@ class AnalysisQueue(
         ) == 1
     }
 
+    // A busy provider: back to the queue as it was, retried after the pause.
+    @Transactional
+    fun release(
+        claimed: ClaimedAnalysis,
+        outcome: CallOutcome.Failed,
+        pause: Duration,
+    ): Boolean {
+        val now = clock.instant()
+        return analyses.release(
+            claimed.id,
+            claimed.attempts,
+            outcome.reason.name,
+            outcome.error.take(ERROR_CHARS),
+            now.plus(pause),
+            now,
+        ) == 1
+    }
+
     // Retries with a doubling delay until the last attempt, then gives up; null when the lease was lost.
     @Transactional
     fun fail(

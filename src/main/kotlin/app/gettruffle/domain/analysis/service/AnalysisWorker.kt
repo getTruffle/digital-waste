@@ -2,6 +2,7 @@ package app.gettruffle.domain.analysis.service
 
 import app.gettruffle.domain.analysis.client.StubLanguageModel
 import app.gettruffle.domain.analysis.config.AnalysisProperties
+import app.gettruffle.domain.analysis.dto.AnalysisFailureReason
 import app.gettruffle.domain.analysis.dto.AnalysisRun
 import app.gettruffle.domain.analysis.dto.AnalysisStatus
 import app.gettruffle.domain.announcement.dto.ProfileInput
@@ -11,6 +12,8 @@ import app.gettruffle.global.mail.AdminMail
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
 import java.time.Clock
+import java.time.Duration
+import java.time.Instant
 import java.time.LocalDate
 import java.util.UUID
 import java.util.concurrent.Executors
@@ -33,12 +36,20 @@ class AnalysisWorker(
     @Volatile
     private var limitAlertedOn: LocalDate? = null
 
+    // Set when the provider says it is busy; no claims until then.
+    @Volatile
+    private var pausedUntil: Instant? = null
+
     fun runOnce(): AnalysisRun {
         val version = properties.promptVersion
         // The stub costs nothing, so it is neither metered nor capped; a real provider starts with a full day's budget.
         val metered = properties.model.provider != StubLanguageModel.PROVIDER
         if (metered) queue.requeueStub(version)
         val enqueued = queue.enqueue(version)
+        if (pausedUntil?.isAfter(clock.instant()) == true) {
+            return AnalysisRun(enqueued, claimed = 0, succeeded = 0, retried = 0, failed = 0, limited = false)
+        }
+        pausedUntil = null
         val budget =
             if (metered) usage.remainingCalls(properties.dailyCalls, properties.dailyTokens) else properties.concurrency
         if (budget <= 0) {
@@ -85,6 +96,12 @@ class AnalysisWorker(
                 AnalysisStatus.SUCCEEDED.takeIf { queue.succeed(item, outcome) }
             }
 
+            is CallOutcome.Failed if outcome.reason == AnalysisFailureReason.MODEL_BUSY -> {
+                pausedUntil = clock.instant().plus(BUSY_PAUSE)
+                log.warn("Analysis provider busy, pausing: analysis={} error={}", item.id, outcome.error)
+                AnalysisStatus.PENDING.takeIf { queue.release(item, outcome, BUSY_PAUSE) }
+            }
+
             is CallOutcome.Failed -> {
                 outcome.response?.takeIf { metered }?.let { usage.recordTokens(it.inputTokens, it.outputTokens) }
                 log.warn(
@@ -117,5 +134,10 @@ class AnalysisWorker(
             시각: ${clock.instant()}
             """.trimIndent(),
         )
+    }
+
+    private companion object {
+        // The client already waited as the API asked; a minute lets a rate-limit window pass.
+        val BUSY_PAUSE: Duration = Duration.ofMinutes(1)
     }
 }

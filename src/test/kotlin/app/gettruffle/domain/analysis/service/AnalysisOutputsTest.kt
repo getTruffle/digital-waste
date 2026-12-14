@@ -179,4 +179,21 @@ class AnalysisOutputsTest {
         ClassPathResource("prompts/analysis/$version.schema.json").getContentAsString(Charsets.UTF_8)
 
     private fun enumOf(node: tools.jackson.databind.JsonNode) = node.path("enum").toList().map { it.asString() }
+
+    @Test
+    fun `지정이라 하고 값을 비운 나이·지역·창업 단계는 분석 전체를 버리지 않고 모호함으로 읽는다`() {
+        val valid = fixture("llm/valid.json")
+        val tree = TEST_JSON.readTree(valid) as ObjectNode
+        val conditions = tree.path("conditions") as ObjectNode
+        (conditions.path("age") as ObjectNode).put("status", "specified").putNull("minAge").putNull("maxAge")
+        (conditions.path("region") as ObjectNode).put("status", "specified").putArray("regions")
+        (conditions.path("stage") as ObjectNode).put("status", "specified").putArray("allowed")
+
+        val output = AnalysisOutputs.parse(tree.toString(), TEST_JSON, 2)
+
+        assertEquals(ConditionStatus.AMBIGUOUS, output.conditions.age?.status)
+        assertEquals(ConditionStatus.AMBIGUOUS, output.conditions.region?.status)
+        assertEquals(ConditionStatus.AMBIGUOUS, output.conditions.stage?.status)
+        assertEquals("공고일 기준 만 39세 이하 예비창업자", output.summary.target)
+    }
 }

@@ -162,6 +162,26 @@ class AnalysisWorkerTest : IntegrationTest() {
     }
 
     @Test
+    fun `제공자가 바쁘면 시도 횟수를 되돌려 대기열에 두고 잠시 점유하지 않는다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+        fakeModel.responder = { throw LanguageModelException("Claude answered 429", busy = true) }
+
+        worker.runOnce()
+
+        val row = analysis(id)
+        assertEquals("PENDING", row["status"])
+        assertEquals(0, row["attempts"])
+        assertEquals("MODEL_BUSY", row["failure_reason"])
+        fakeModel.reset()
+        assertEquals(0, worker.runOnce().claimed)
+        assertEquals(0, fakeModel.requests().size)
+
+        clock.advance(Duration.ofMinutes(2))
+        assertEquals(1, worker.runOnce().succeeded)
+        assertEquals("SUCCEEDED", analysis(id)["status"])
+    }
+
+    @Test
     fun `lease가 지난 실행은 다시 점유하고 마지막 시도였으면 FAILED로 끝낸다`() {
         val resumed = createAnnouncement(bodyText = ANALYSIS_BODY)
         val exhausted = createAnnouncement(bodyText = ANALYSIS_BODY)
