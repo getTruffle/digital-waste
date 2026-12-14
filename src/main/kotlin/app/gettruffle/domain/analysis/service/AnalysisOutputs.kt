@@ -38,9 +38,14 @@ object AnalysisOutputs {
     private const val SUMMARY_CHARS = 200
     private const val DOCUMENTS = 10
     private const val DOCUMENT_CHARS = 100
-    private const val OTHERS = 10
+
+    // The schema asks for 10; the API cannot enforce it, so a few more are kept and only a runaway list is refused.
+    private const val OTHERS = 30
     private const val LABEL_CHARS = 50
     private const val TEXT_CHARS = 300
+
+    // How much of an over-long extra condition the checks read before it is cut to the limits above.
+    private const val CHECKED_CHARS = 2_000
 
     fun parse(
         text: String,
@@ -163,15 +168,21 @@ object AnalysisOutputs {
         )
     }
 
+    // An item whose text runs over a limit is kept whole here and cut only after the checks (shorten), so a contact
+    // across the cut is still seen; the start of a word-for-word quote is still the body's own words, so the condition
+    // keeps counting rather than failing the whole analysis.
     private fun others(node: JsonNode): List<OtherCondition> {
         if (!node.isArray || node.size() > OTHERS) invalid("others")
         return node.toList().map { item ->
             if (!item.isObject) invalid("others")
+            val label = text(item, "label", CHECKED_CHARS, "others.label", cut = true) ?: invalid("others.label")
+            val description =
+                text(item, "description", CHECKED_CHARS, "others.description", cut = true)
+                    ?: invalid("others.description")
             OtherCondition(
-                label = text(item, "label", LABEL_CHARS, "others.label") ?: invalid("others.label"),
-                description =
-                    text(item, "description", TEXT_CHARS, "others.description") ?: invalid("others.description"),
-                evidence = text(item, "evidence", TEXT_CHARS, "others.evidence"),
+                label = label,
+                description = description,
+                evidence = text(item, "evidence", CHECKED_CHARS, "others.evidence", cut = true),
                 category =
                     item.path("category").takeUnless { it.isMissingNode || it.isNull }?.let {
                         enum(it, OtherCategory.entries, OtherCategory::json, "others.category")
@@ -179,6 +190,16 @@ object AnalysisOutputs {
             )
         }
     }
+
+    // Extra conditions cut to their limits once the evidence and summary checks have read them whole.
+    fun shorten(others: List<OtherCondition>): List<OtherCondition> =
+        others.map { other ->
+            other.copy(
+                label = other.label.take(LABEL_CHARS).trim(),
+                description = other.description.take(TEXT_CHARS).trim(),
+                evidence = other.evidence?.take(TEXT_CHARS)?.trim(),
+            )
+        }
 
     private fun status(
         node: JsonNode,
@@ -231,16 +252,21 @@ object AnalysisOutputs {
         return names.map { it.trim() }.filter { it.isNotEmpty() }
     }
 
+    // Text over its limit reads as missing: a summary line becomes "check the original" and a quote no longer backs its
+    // condition, which the evidence check then turns ambiguous. Cut keeps the start instead, for a text nobody sees.
     private fun text(
         node: JsonNode,
         field: String,
         maxChars: Int,
         name: String,
+        cut: Boolean = false,
     ): String? {
         val value = node.path(field)
         if (value.isMissingNode || value.isNull) return null
-        if (!value.isString || value.asString().length > maxChars) invalid(name)
-        return value.asString().trim().ifEmpty { null }
+        if (!value.isString) invalid(name)
+        val raw = value.asString()
+        if (raw.length > maxChars && !cut) return null
+        return raw.take(maxChars).trim().ifEmpty { null }
     }
 
     private fun obj(

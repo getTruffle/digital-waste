@@ -98,6 +98,42 @@ class EvidenceCheckTest {
     }
 
     @Test
+    fun `근거 앞에 붙은 우대 표시도 우대 문장으로 본다`() {
+        val body = "$ANALYSIS_BODY\n\n※ 우대: 만 29세 이하 청년"
+        val preferred = age(valid, null, 29, "만 29세 이하 청년")
+
+        assertEquals(listOf("age"), EvidenceCheck.apply(preferred, body).failures)
+        val plain = "$ANALYSIS_BODY\n\n신청 자격: 만 29세 이하 청년"
+        assertEquals(emptyList(), EvidenceCheck.apply(preferred, plain).failures)
+    }
+
+    @Test
+    fun `경기 침체나 세종대왕처럼 다른 낱말 속 시도 이름은 근거의 시도로 세지 않는다`() {
+        val body = "$ANALYSIS_BODY\n\n경기 침체로 피해를 입은 서울시 소재 소상공인"
+        val seoul = region(valid, listOf(Region.SEOUL), "경기 침체로 피해를 입은 서울시 소재 소상공인")
+
+        assertEquals(emptyList(), EvidenceCheck.apply(seoul, body).failures)
+    }
+
+    @Test
+    fun `빠진 추가 조건과 근거만 뺀 추가 조건은 모델이 준 목록의 번호로 남긴다`() {
+        val body = "$ANALYSIS_BODY\n\n소득 확인 서류는 담당자 032-890-8083 문의"
+        val output =
+            valid.copy(
+                conditions =
+                    valid.conditions.copy(
+                        others =
+                            listOf(
+                                OtherCondition("소득", "지어낸 조건", "본문에 없는 문장입니다"),
+                                OtherCondition("소득", "소득 확인 서류 필요", "소득 확인 서류는 담당자 032-890-8083 문의"),
+                            ),
+                    ),
+            )
+
+        assertEquals(listOf("others[0]", "others[1].evidence"), EvidenceCheck.apply(output, body).failures)
+    }
+
+    @Test
     fun `근거에 나온 시도가 지역 목록에서 빠지면 받지 않는다`() {
         val body = "$ANALYSIS_BODY\n\n서울·경기·인천 소재 기업"
 

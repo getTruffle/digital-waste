@@ -20,6 +20,9 @@ enum class AnalysisFailureReason {
     MODEL_ERROR,
     MODEL_BUSY,
     MODEL_UNAVAILABLE,
+
+    // Given back during an outage (server errors on every call of a run); costs no attempt.
+    MODEL_OUTAGE,
     INVALID_OUTPUT,
     LEASE_EXPIRED,
     ;
@@ -55,11 +58,13 @@ data class AnalysisOutput(
     val conditions: ExtractedConditions,
 )
 
+// evidenceCheckVersion: the EvidenceCheck version that checked the conditions; missing on analyses before it was kept.
 data class AnalysisFlags(
     val truncated: Boolean = false,
     val evidenceFailures: List<String> = emptyList(),
     val summaryFailures: List<String> = emptyList(),
     val deadlineMismatch: Boolean = false,
+    val evidenceCheckVersion: Int? = null,
 )
 
 data class AnalysisRun(

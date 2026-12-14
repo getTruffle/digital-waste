@@ -71,6 +71,43 @@ class AnalysisOutputsTest {
     }
 
     @Test
+    fun `추가 조건이 10개를 넘거나 글이 제한보다 길어도 분석 전체를 버리지 않는다`() {
+        val tree = TEST_JSON.readTree(fixture("llm/valid.json")) as ObjectNode
+        val long = "가".repeat(320)
+        (tree.path("summary") as ObjectNode).put("target", "나".repeat(250))
+        (tree.path("conditions").path("age") as ObjectNode).put("evidence", long)
+        val others = tree.path("conditions").withArray("others")
+        val first = others[0] as ObjectNode
+        repeat(11) { others.add(first.deepCopy()) }
+        (others[1] as ObjectNode).put("evidence", long)
+        (others[2] as ObjectNode).put("description", long)
+
+        val output = AnalysisOutputs.parse(tree.toString(), TEST_JSON, 2)
+
+        assertNull(output.summary.target)
+        assertNull(output.conditions.age?.evidence)
+        assertEquals(12, output.conditions.others.size)
+        assertEquals("기준 중위소득 150% 초과 가구", output.conditions.others[0].evidence)
+        // Kept whole for the checks and cut only after them, so the condition keeps counting.
+        assertEquals(
+            320,
+            output.conditions.others[1]
+                .evidence
+                ?.length,
+        )
+        val shortened = AnalysisOutputs.shorten(output.conditions.others)
+        assertEquals(300, shortened[1].evidence?.length)
+        assertEquals("기준 중위소득 150% 초과 가구", shortened[2].evidence)
+        assertEquals(300, shortened[2].description.length)
+
+        repeat(19) { others.add(first.deepCopy()) }
+        assertEquals(
+            "others",
+            assertFailsWith<InvalidAnalysisOutput> { AnalysisOutputs.parse(tree.toString(), TEST_JSON, 2) }.problem,
+        )
+    }
+
+    @Test
     fun `v1 출력도 읽고 공고 성격은 모름으로 둔다`() {
         val output = AnalysisOutputs.parse(fixture("llm/valid-v1.json"), TEST_JSON, 1)
 

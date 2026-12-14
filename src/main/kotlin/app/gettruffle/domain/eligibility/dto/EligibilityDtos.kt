@@ -52,15 +52,23 @@ enum class Region(
     // The short name shown in reasons; the merged province keeps both former names.
     val label: String get() = if (this == JEONNAM_GWANGJU) "전남광주" else names.last()
 
-    // Whether the text names this province. The bare city name is skipped when the word for "city" follows it:
-    // Gyeonggi has a city by that name too.
+    // Whether the text names this province. A short name is skipped inside a word it starts: the economy (경기 침체),
+    // a turning point (대전환), a king (세종대왕), a by-product (부산물), and the city of 광주 in Gyeonggi (광주시).
     fun mentionedIn(text: String): Boolean =
         names.any { name ->
-            if (name == AMBIGUOUS_CITY) Regex("$name(?!시)").containsMatchIn(text) else name in text
+            NOT_A_PROVINCE[name]?.containsMatchIn(text) ?: (name in text)
         }
 
     companion object {
-        private const val AMBIGUOUS_CITY = "광주"
+        // What may follow a short name when it is not the province.
+        private val NOT_A_PROVINCE =
+            mapOf(
+                "광주" to "시",
+                "경기" to "장|력|\\s*(?:침체|불황|부양|회복|둔화|변동|악화|활성|하강|위축|전망)",
+                "대전" to "환|제",
+                "세종" to "대왕|문화|학당",
+                "부산" to "물",
+            ).mapValues { (name, after) -> Regex("$name(?!$after)") }
         const val NATIONWIDE = "전국"
 
         // Longest names first so the merged province name wins over the old short one it starts with.

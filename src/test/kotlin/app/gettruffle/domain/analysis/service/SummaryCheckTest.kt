@@ -1,12 +1,15 @@
 package app.gettruffle.domain.analysis.service
 
 import app.gettruffle.domain.analysis.dto.AnalysisSummary
+import app.gettruffle.domain.eligibility.dto.OtherCategory
 import app.gettruffle.domain.eligibility.dto.OtherCondition
 import app.gettruffle.support.ANALYSIS_BODY
 import org.junit.jupiter.api.Test
 import java.time.LocalDate
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class SummaryCheckTest {
     private val summary =
@@ -113,6 +116,91 @@ class SummaryCheckTest {
         assertEquals(listOf("benefit", "documents"), result.failures)
         assertNull(result.summary.benefit)
         assertEquals(emptyList(), result.summary.documents)
+    }
+
+    @Test
+    fun `역할이나 행위를 말하는 팀장·대리만 연락처로 보지 않고 번호는 어떤 꼴이든 잡는다`() {
+        assertFalse(SummaryCheck.mentionsContact("팀장 포함 전원 만 39세 이하"))
+        assertFalse(SummaryCheck.mentionsContact("대리인 위임장(대리 신청 시)"))
+        assertFalse(SummaryCheck.mentionsContact("사업 기간 2026. 1. 1. ~ 2026. 12. 31."))
+        assertFalse(SummaryCheck.mentionsContact("최대 10,000,000원 지원"))
+
+        listOf(
+            "홍길동 대리",
+            "김철수 팀장(경영지원팀)",
+            "담당 홍길동 팀장 및 김영희 연구원(내선 1234)",
+            "담당 팀장 이상민, 대리 이하나",
+            "문의처 경영지원팀",
+            "자세한 사항은 홈페이지 공지를 확인하거나 문의 바랍니다",
+            "담당 주무관",
+            "○ 유선전화 신청(문의) : 1577-5625",
+            "[입점 관련 문의] 1522-6009",
+            "(사업 내용 관련 문의) 사업팀 032-8500-217",
+            "042.868.1234",
+            "042)868-1234",
+            "02 123 4567",
+            "TEL. 02-123-4567",
+            "☎ 1588 0000",
+        ).forEach { assertTrue(SummaryCheck.mentionsContact(it), it) }
+    }
+
+    @Test
+    fun `연도·금액 범위와 쉼표로 나열한 숫자는 전화번호로 보지 않는다`() {
+        listOf(
+            "1990-2006년생",
+            "1500-3000만원",
+            "1,800-2,400만 원",
+            "1,950-2,100억",
+            "10.000.000원",
+            "(10)100-200만원",
+            "01, 02, 03, 04, 05",
+            "1500-3000 만원",
+            "1800-2400 만 원",
+            "연 1800 2000명",
+            "1,050.500.000",
+            "10.000.000 원",
+        ).forEach { assertFalse(SummaryCheck.mentionsContact(it), it) }
+        listOf(
+            "02-123-4567",
+            "(02)123-4567",
+            "02.123.4567",
+            "010 1234 5678",
+            "1588-1234",
+            "1544.1234",
+            // Lines from stored feeds where a number sits in a list or next to other figures.
+            "※ 발송 후 061-752-8590, 8591로 접수 여부 확인",
+            "033-250-7568, 7558",
+            "051-600-1389,  051-600-1388",
+            "전화(1366, 02-735-8994)로 상담을 요청한다",
+            "1. 02-123-4567",
+            "2026.12.18. 02-123-4567",
+            "033-123-4567 원주시청",
+            "02-123-4567 만 39세",
+            "(02) 123 4567",
+            "02-123 4567",
+            "1588 1234",
+            "02－123－4567",
+            "02–123–4567",
+            "T.02-123-4567",
+            "F.02-123-4568",
+            "가.02-123-4567",
+        ).forEach { assertTrue(SummaryCheck.mentionsContact(it), it) }
+    }
+
+    @Test
+    fun `저장된 추가 조건에서는 연락처가 든 근거·문구만 지운다`() {
+        val cleaned =
+            SummaryCheck.withoutContacts(
+                listOf(
+                    OtherCondition("소득", "소득 확인 서류 필요", "소득 확인 서류(☎ 1588-1234)", OtherCategory.INCOME),
+                    OtherCondition("서류", "담당자 홍길동에게 제출", "사업계획서 제출", OtherCategory.OTHER),
+                    OtherCondition("재직", "중소기업 재직자", "중소기업에 재직 중인 자", OtherCategory.EMPLOYMENT),
+                ),
+            )
+
+        assertEquals(listOf(null, "사업계획서 제출", "중소기업에 재직 중인 자"), cleaned.map { it.evidence })
+        assertEquals(listOf("소득 확인 서류 필요", "사업계획서 제출", "중소기업 재직자"), cleaned.map { it.description })
+        assertEquals(3, cleaned.size)
     }
 
     @Test

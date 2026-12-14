@@ -1,6 +1,7 @@
 package app.gettruffle.domain.analysis.service
 
 import app.gettruffle.domain.analysis.client.StubLanguageModel
+import app.gettruffle.domain.analysis.config.AnalysisProperties
 import app.gettruffle.domain.analysis.repository.AnnouncementAnalysisRepository
 import app.gettruffle.domain.announcement.dto.ProvidedSummary
 import app.gettruffle.domain.announcement.service.AnnouncementSummaryProvider
@@ -13,12 +14,13 @@ import java.util.UUID
 @Service
 class AnalysisSummaries(
     private val analyses: AnnouncementAnalysisRepository,
+    private val properties: AnalysisProperties,
 ) : AnnouncementSummaryProvider {
     @Transactional(readOnly = true)
     override fun summaries(announcementIds: Collection<UUID>): Map<UUID, ProvidedSummary> {
         if (announcementIds.isEmpty()) return emptyMap()
         return analyses
-            .findLatestSucceeded(announcementIds, StubLanguageModel.MODEL)
+            .findLatestSucceeded(announcementIds, StubLanguageModel.MODEL, properties.promptVersion)
             .mapNotNull { analysis ->
                 val summary = analysis.summary ?: return@mapNotNull null
                 analysis.announcementId to

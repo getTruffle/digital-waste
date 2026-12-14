@@ -57,6 +57,9 @@ class AnalysisWorker(
     @Volatile
     private var modelErrorAlertedAt: Instant? = null
 
+    // Announcements whose server errors were taken for an outage in the current spell of trouble.
+    private val outageAnnouncements = mutableSetOf<UUID>()
+
     // Attempts used up by model errors since the last alert, so a held-back alert still reports them.
     @Volatile
     private var modelErrorsSinceAlert = 0
@@ -82,11 +85,13 @@ class AnalysisWorker(
         val claimed = queue.claim(version, size, properties.lease, properties.maxAttempts)
         val inputs = originals.find(claimed.map { it.announcementId }).associateBy { it.id }
         val results =
-            Executors.newVirtualThreadPerTaskExecutor().use { executor ->
-                claimed
-                    .map { item -> executor.submit<Processed> { process(item, inputs, version, metered) } }
-                    .map { it.get() }
-            }
+            Executors
+                .newVirtualThreadPerTaskExecutor()
+                .use { executor ->
+                    claimed
+                        .map { item -> executor.submit<Processed> { process(item, inputs, version, metered) } }
+                        .map { it.get() }
+                }.let { settleTransient(it) }
         watchProvider(results)
         return AnalysisRun(
             enqueued,
@@ -104,7 +109,7 @@ class AnalysisWorker(
     private fun watchProvider(results: List<Processed>) {
         val now = clock.instant()
         val unavailable = results.firstOrNull { it.reason == AnalysisFailureReason.MODEL_UNAVAILABLE }
-        val busy = results.firstOrNull { it.reason == AnalysisFailureReason.MODEL_BUSY }
+        val busy = results.firstOrNull { it.reason == AnalysisFailureReason.MODEL_BUSY || it.outage }
         val succeeded = results.any { it.status == AnalysisStatus.SUCCEEDED }
         when {
             unavailable != null -> {
@@ -129,6 +134,7 @@ class AnalysisWorker(
                 lastTroubleAt = null
                 alertedUnavailable = false
                 alertedBusy = false
+                outageAnnouncements.clear()
             }
         }
         val exhausted =
@@ -141,6 +147,7 @@ class AnalysisWorker(
             troubleSince = null
             alertedUnavailable = false
             alertedBusy = false
+            outageAnnouncements.clear()
         }
         lastTroubleAt = now
         return troubleSince ?: now.also { troubleSince = it }
@@ -171,8 +178,54 @@ class AnalysisWorker(
                 Processed(status, outcome.reason, outcome.error)
             }
 
+            // Settled once the whole run is in: an outage and one announcement's trouble look alike from here.
+            is CallOutcome.Failed if outcome.transient -> {
+                Processed(null, outcome.reason, outcome.error, deferred = item to outcome)
+            }
+
             is CallOutcome.Failed -> {
                 outcome.response?.takeIf { metered }?.let { usage.recordTokens(it.inputTokens, it.outputTokens) }
+                log.warn(
+                    "Analysis attempt failed: analysis={} announcement={} attempt={} reason={} error={}",
+                    item.id,
+                    item.announcementId,
+                    item.attempts,
+                    outcome.reason,
+                    outcome.error,
+                )
+                val status = queue.fail(item, outcome, properties.maxAttempts, properties.retryDelay)
+                Processed(status, outcome.reason, outcome.error)
+            }
+        }
+    }
+
+    // Server errors or lost connections on every call of a run, with no answer of any other kind, are an outage: the
+    // attempts go back and the run pauses like a busy answer, and each row waits long enough that the next one-call
+    // probe tries another, so one announcement that always fails cannot hold the queue. Next to any other answer the
+    // provider is up, so the failure is that announcement's own and costs an attempt.
+    // Busy or unavailable answers say nothing about whether the provider is up for the rest. One announcement failing
+    // alone is its own trouble, not an outage: it takes two different announcements failing so, in this run or earlier
+    // in the same spell of trouble, so a single announcement that always fails uses up its attempts instead of being
+    // probed forever.
+    private fun settleTransient(results: List<Processed>): List<Processed> {
+        if (results.none { it.deferred != null }) return results
+        val failedHere = results.mapNotNull { it.deferred?.first?.announcementId }.toSet()
+        val answered =
+            results.any {
+                it.status == AnalysisStatus.SUCCEEDED ||
+                    (it.reason != null && it.deferred == null && it.reason !in GIVEN_BACK)
+            }
+        val outage = !answered && (outageAnnouncements + failedHere).size >= OUTAGE_MIN_ANNOUNCEMENTS
+        if (outage) outageAnnouncements += failedHere
+        return results.map { processed ->
+            val (item, outcome) = processed.deferred ?: return@map processed
+            if (outage) {
+                pauseUntil(clock.instant().plus(BUSY_PAUSE))
+                log.warn("Analysis provider unreachable, pausing: analysis={} error={}", item.id, outcome.error)
+                val given = outcome.copy(reason = AnalysisFailureReason.MODEL_OUTAGE)
+                val status = AnalysisStatus.PENDING.takeIf { queue.release(item, given, OUTAGE_ROW_DELAY) }
+                Processed(status, AnalysisFailureReason.MODEL_OUTAGE, outcome.error, outage = true)
+            } else {
                 log.warn(
                     "Analysis attempt failed: analysis={} announcement={} attempt={} reason={} error={}",
                     item.id,
@@ -208,8 +261,8 @@ class AnalysisWorker(
             } else {
                 Triple(
                     "분석 호출이 ${BUSY_ALERT_AFTER.toMinutes()}분 넘게 막힘",
-                    "요청 한도·과부하 응답이 계속됨 (시도 횟수는 쓰지 않고 ${BUSY_PAUSE.toMinutes()}분마다 다시 시도)",
-                    "월 지출 한도·요청 한도(Console), 제공자 장애 공지",
+                    "요청 한도·과부하·서버 오류·연결 실패가 계속됨 (시도 횟수는 쓰지 않고 ${BUSY_PAUSE.toMinutes()}분마다 다시 시도)",
+                    "월 지출 한도·요청 한도(Console), 제공자 장애 공지, 서버의 외부 연결",
                 )
             }
         adminMail.send(
@@ -237,8 +290,8 @@ class AnalysisWorker(
         )
     }
 
-    // A server error or timeout the client could not retry away costs the announcement its attempts; once they are
-    // gone nothing retries it, so operators hear of it, at most once an hour.
+    // A server error or timeout next to other answers costs the announcement its attempts; once they are gone nothing
+    // retries it, so operators hear of it, at most once an hour.
     private fun alertModelErrors(exhausted: List<Processed>) {
         val now = clock.instant()
         modelErrorsSinceAlert += exhausted.size
@@ -278,11 +331,14 @@ class AnalysisWorker(
         )
     }
 
-    // What one claimed call ended as; reason and error only for a failure.
+    // What one claimed call ended as; reason and error only for a failure. Deferred holds a transient failure until the
+    // run is in; outage marks one given back because the whole run failed so.
     private data class Processed(
         val status: AnalysisStatus?,
         val reason: AnalysisFailureReason? = null,
         val error: String? = null,
+        val deferred: Pair<ClaimedAnalysis, CallOutcome.Failed>? = null,
+        val outage: Boolean = false,
     )
 
     private companion object {
@@ -295,6 +351,10 @@ class AnalysisWorker(
 
         // Longer than any pause between probes, so only a spell with no claims at all ends an episode this way.
         val TROUBLE_GAP: Duration = Duration.ofMinutes(30)
+
+        // Longer than the run's pause, so the next probe after an outage run picks a different announcement.
+        val OUTAGE_ROW_DELAY: Duration = Duration.ofMinutes(10)
+        const val OUTAGE_MIN_ANNOUNCEMENTS = 2
         val MODEL_ERROR_ALERT_EVERY: Duration = Duration.ofHours(1)
         val GIVEN_BACK = setOf(AnalysisFailureReason.MODEL_BUSY, AnalysisFailureReason.MODEL_UNAVAILABLE)
     }

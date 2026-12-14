@@ -1,5 +1,6 @@
 package app.gettruffle.domain.matching.controller
 
+import app.gettruffle.domain.analysis.config.AnalysisProperties
 import app.gettruffle.domain.eligibility.dto.AgeCondition
 import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
@@ -15,12 +16,16 @@ import app.gettruffle.support.IntegrationTest
 import app.gettruffle.support.asUser
 import org.hamcrest.Matchers.contains
 import org.junit.jupiter.api.Test
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.web.servlet.get
 import java.time.LocalDate
 import java.time.ZoneOffset
 import java.util.UUID
 
 class FeedApiTest : IntegrationTest() {
+    @Autowired
+    private lateinit var analysisProperties: AnalysisProperties
+
     private val open =
         ExtractedConditions(
             age = AgeCondition(ConditionStatus.NOT_MENTIONED, provenance = Provenance.LLM),
@@ -213,11 +218,13 @@ class FeedApiTest : IntegrationTest() {
         jdbc.update(
             """
             insert into announcement_analysis (id, announcement_id, content_hash, prompt_version, status, attempts, flags, created_at, updated_at)
-            values (?, ?, ?, 'v2', 'PENDING', 0, '{}'::jsonb, now(), now())
+            values (?, ?, ?, ?, 'PENDING', 0, '{}'::jsonb, now(), now())
             """.trimIndent(),
             UUID.randomUUID(),
             id,
             "1".repeat(64),
+            // Only a re-analysis the worker will claim (the active prompt version) keeps the earlier analysis in use.
+            analysisProperties.promptVersion,
         )
 
         mockMvc.get("/api/v1/me/feed/$id") { with(asUser(userId)) }.andExpect {

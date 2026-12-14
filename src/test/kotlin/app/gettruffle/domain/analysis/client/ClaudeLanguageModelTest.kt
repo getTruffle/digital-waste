@@ -10,6 +10,8 @@ import org.junit.jupiter.api.Test
 import tools.jackson.databind.JsonNode
 import java.net.InetSocketAddress
 import java.time.Duration
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -153,6 +155,68 @@ class ClaudeLanguageModelTest {
             val busy = assertFailsWith<LanguageModelException> { model.complete(request()) }
             assertEquals("Claude answered $code", busy.message)
             assertTrue(busy.busy, "$code")
+        }
+    }
+
+    @Test
+    fun `서버 오류·요청 시간 초과·연결 실패는 일시 오류로, 바쁨·쓸 수 없음은 아니라고 표시한다`() {
+        body = fixture("anthropic/error-unauthorized.json")
+        listOf(408, 500, 502, 504).forEach { code ->
+            status = code
+            assertTrue(assertFailsWith<LanguageModelException> { model.complete(request()) }.transient, "$code")
+        }
+        listOf(401, 429, 529).forEach { code ->
+            status = code
+            assertFalse(assertFailsWith<LanguageModelException> { model.complete(request()) }.transient, "$code")
+        }
+
+        val closed = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).also { it.start() }
+        val port = closed.address.port
+        closed.stop(0)
+        val unreachable =
+            ClaudeLanguageModel(
+                AnalysisProperties(model = AnalysisProperties.Model(ClaudeLanguageModel.PROVIDER, settings)),
+                TEST_JSON,
+                AnthropicOkHttpClient
+                    .builder()
+                    .apiKey("test-key")
+                    .baseUrl("http://127.0.0.1:$port")
+                    .maxRetries(0)
+                    .build(),
+            )
+        val lost = assertFailsWith<LanguageModelException> { unreachable.complete(request()) }
+        assertTrue(lost.transient)
+        assertTrue(lost.message.orEmpty().startsWith("Claude call failed: "))
+    }
+
+    @Test
+    fun `답이 오지 않아 읽기 시간을 넘기면 일시 오류다`() {
+        // Holds every request open until the test is done, so the client's read timeout is what ends the call.
+        val release = CountDownLatch(1)
+        val slow = HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0)
+        slow.createContext("/v1/messages") { exchange ->
+            release.await(5, TimeUnit.SECONDS)
+            exchange.close()
+        }
+        slow.start()
+        try {
+            val waiting =
+                ClaudeLanguageModel(
+                    AnalysisProperties(model = AnalysisProperties.Model(ClaudeLanguageModel.PROVIDER, settings)),
+                    TEST_JSON,
+                    AnthropicOkHttpClient
+                        .builder()
+                        .apiKey("test-key")
+                        .baseUrl("http://127.0.0.1:${slow.address.port}")
+                        .timeout(Duration.ofMillis(300))
+                        .maxRetries(0)
+                        .build(),
+                )
+            val timedOut = assertFailsWith<LanguageModelException> { waiting.complete(request()) }
+            assertTrue(timedOut.transient, timedOut.message)
+        } finally {
+            release.countDown()
+            slow.stop(0)
         }
     }
 

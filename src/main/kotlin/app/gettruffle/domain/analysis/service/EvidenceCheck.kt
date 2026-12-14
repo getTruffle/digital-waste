@@ -18,10 +18,15 @@ data class EvidenceResult(
 // business-age boundary. Evidence that reads as a preference rather than a limit does not count either. Otherwise
 // the condition becomes AMBIGUOUS with its values dropped. Other conditions and a "new loan" call without evidence go.
 object EvidenceCheck {
+    // Stored with each analysis; analyses checked by an older version are checked again (EvidenceRecheck).
+    // 2 (2026-12-14): a preference word just before the quote, province names inside other words, contact words.
+    const val VERSION = 2
+
     private val WHITESPACE = Regex("\\s+")
     private const val MIN_CHARS = 5
 
-    // A preference, extra points or a conditional route is not a limit; the words are read just past the quote too.
+    // A preference, extra points or a conditional route is not a limit; the words are read just before (a "preferred:" note) and
+    // just past the quote too.
     private val PREFERENCE = Regex("우대|가점|가산|우선|조건부")
     private const val TRAILING_CHARS = 30
 
@@ -95,27 +100,38 @@ object EvidenceCheck {
                 !SummaryCheck.mentionsContact(evidence) &&
                 normalize(evidence).let { it.length >= MIN_CHARS && it in text }
 
-        // Found, and not a preference: the quote and the words right after it carry none of the preference words.
+        // Where the quote sits in the raw body, so line breaks around it are known.
+        fun located(evidence: String?): MatchResult? {
+            val words = normalize(evidence.orEmpty()).split(' ').filter { it.isNotEmpty() }
+            return Regex(words.joinToString("\\s+") { Regex.escape(it) }).find(source)
+        }
+
+        // The words before a located quote on its own line.
+        fun before(match: MatchResult): String =
+            source
+                .substring(
+                    maxOf(0, match.range.first - LEADING_CHARS),
+                    match.range.first,
+                ).substringAfterLast('\n')
+
+        fun lead(evidence: String?): String = located(evidence)?.let(::before).orEmpty()
+
+        // Found, and not a preference: the quote, the words before it on its line and the words right after it carry
+        // none of the preference words.
         fun limit(evidence: String?): Boolean {
             if (!found(evidence)) return false
             val quote = normalize(evidence.orEmpty())
             val start = text.indexOf(quote)
             val around = text.substring(start, minOf(text.length, start + quote.length + TRAILING_CHARS))
-            return !PREFERENCE.containsMatchIn(around)
+            return !PREFERENCE.containsMatchIn(around) && !PREFERENCE.containsMatchIn(lead(evidence))
         }
 
         // The quote with the words just before it on the same line (lead) and just after it (trail, where a "※ but ..."
         // note on the next line still counts), found in the raw body so line breaks are known.
         fun context(evidence: String?): Pair<String, String> {
             val quote = normalize(evidence.orEmpty())
-            val words = quote.split(' ').filter { it.isNotEmpty() }
-            val match = Regex(words.joinToString("\\s+") { Regex.escape(it) }).find(source) ?: return quote to quote
-            val before =
-                source
-                    .substring(
-                        maxOf(0, match.range.first - LEADING_CHARS),
-                        match.range.first,
-                    ).substringAfterLast('\n')
+            val match = located(evidence) ?: return quote to quote
+            val before = before(match)
             val after =
                 source.substring(
                     match.range.last + 1,
@@ -210,21 +226,28 @@ object EvidenceCheck {
                     it.copy(status = ConditionStatus.AMBIGUOUS, allowed = emptyList(), evidence = null)
                 }
             }
-        // A real quote that names a contact keeps its condition (it still counts) but loses the quote.
+        // A real quote that names a contact keeps its condition (it still counts) but loses the quote. Failures name the
+        // position in the model's list.
         val others =
-            conditions.others
-                .filterIndexed { index, other ->
-                    val quoted =
-                        other.evidence != null && normalize(other.evidence).let { it.length >= MIN_CHARS && it in text }
-                    quoted.also { if (!it) failures += "others[$index]" }
-                }.mapIndexed { index, other ->
-                    if (SummaryCheck.mentionsContact(other.evidence.orEmpty())) {
+            conditions.others.withIndex().mapNotNull { (index, other) ->
+                val quoted =
+                    other.evidence != null && normalize(other.evidence).let { it.length >= MIN_CHARS && it in text }
+                when {
+                    !quoted -> {
+                        failures += "others[$index]"
+                        null
+                    }
+
+                    SummaryCheck.mentionsContact(other.evidence.orEmpty()) -> {
                         failures += "others[$index].evidence"
                         other.copy(evidence = null)
-                    } else {
+                    }
+
+                    else -> {
                         other
                     }
                 }
+            }
         val attributes =
             output.attributes.let {
                 if (it.newLoan != true || found(it.newLoanEvidence)) {
