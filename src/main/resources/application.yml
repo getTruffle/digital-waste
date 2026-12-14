@@ -1,8 +1,6 @@
 spring:
   application:
     name: truffle-server
-  profiles:
-    default: local
   threads:
     virtual:
       enabled: true
@@ -31,6 +29,8 @@ spring:
     properties:
       mail.smtp.auth: ${MAIL_SMTP_AUTH:false}
       mail.smtp.starttls.enable: ${MAIL_SMTP_STARTTLS:false}
+      # With STARTTLS on, refuse to go on in plain text when a server in the middle strips the offer.
+      mail.smtp.starttls.required: ${MAIL_SMTP_STARTTLS:false}
       mail.smtp.ssl.enable: ${MAIL_SMTP_SSL:false}
       mail.smtp.connectiontimeout: 3000
       mail.smtp.timeout: 10000
@@ -59,6 +59,9 @@ spring:
 
 server:
   shutdown: graceful
+  # Behind a TLS-ending proxy, take the client address and https from X-Forwarded-* sent by a proxy on a private address
+  # (Tomcat's internal-proxies default); a public proxy such as a CDN must be added to server.tomcat.remoteip.
+  forward-headers-strategy: native
   compression:
     enabled: true
     min-response-size: 1KB
@@ -95,6 +98,8 @@ app:
     origins: http://localhost:3000
     client-url: http://localhost:3000
     cookie-secure: true
+    # On a server with the API at api.gettruffle.app, the CSRF cookie needs the parent domain (see WebProperties):
+    # csrf-cookie-domain: gettruffle.app
   auth:
     session:
       idle-timeout: 30d

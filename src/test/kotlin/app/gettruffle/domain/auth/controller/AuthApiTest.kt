@@ -17,6 +17,7 @@ import org.springframework.test.web.servlet.ResultActionsDsl
 import org.springframework.test.web.servlet.delete
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.post
+import org.springframework.transaction.support.TransactionSynchronizationManager
 import java.time.Duration
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -142,6 +143,29 @@ class AuthApiTest : IntegrationTest() {
 
         assertEquals(0, rows("magic_link"))
         requestLink(NEW).andExpect { status { isAccepted() } }
+    }
+
+    @Test
+    fun `메일을 보내는 동안 DB 트랜잭션을 잡지 않는다`() {
+        var transactionDuringSend: Boolean? = null
+        mailer.onSend = { transactionDuringSend = TransactionSynchronizationManager.isActualTransactionActive() }
+
+        requestLink(NEW).andExpect { status { isAccepted() } }
+
+        assertEquals(false, transactionDuringSend)
+    }
+
+    @Test
+    fun `새 링크 메일이 거절되면 이전 링크는 그대로 쓸 수 있다`() {
+        requestLink(NEW).andExpect { status { isAccepted() } }
+        val first = tokenIn(mailer.sentTo(NEW).last().text)
+        clock.advance(Duration.ofSeconds(60))
+        mailer.refuseNext = true
+
+        requestLink(NEW).andExpect { status { isBadGateway() } }
+
+        assertEquals(1, rows("magic_link"))
+        signIn(first, CONSENTS).andExpect { status { isOk() } }
     }
 
     @Test

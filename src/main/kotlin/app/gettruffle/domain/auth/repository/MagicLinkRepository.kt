@@ -21,12 +21,16 @@ interface MagicLinkRepository : JpaRepository<MagicLink, UUID> {
     @Query(value = "select count(*) from (select pg_advisory_xact_lock(hashtext(:email))) locked", nativeQuery = true)
     fun lockAddress(email: String): Long
 
+    // Links issued up to the one just sent, that one aside; a newer one from a later request stays open.
     @Modifying
     @Query(
-        "update MagicLink l set l.closedAt = :now where l.email = :email and l.usedAt is null and l.closedAt is null",
+        "update MagicLink l set l.closedAt = :now where l.email = :email and l.id <> :sent " +
+            "and l.createdAt <= :sentAt and l.usedAt is null and l.closedAt is null",
     )
-    fun closeOpen(
+    fun closeOpenBefore(
         email: String,
+        sent: UUID,
+        sentAt: Instant,
         now: Instant,
     ): Int
 

@@ -11,7 +11,7 @@ import app.gettruffle.global.error.BusinessException
 import org.slf4j.LoggerFactory
 import org.springframework.mail.MailException
 import org.springframework.stereotype.Service
-import org.springframework.transaction.annotation.Transactional
+import org.springframework.transaction.support.TransactionTemplate
 import java.time.Clock
 import java.time.Duration
 
@@ -24,25 +24,18 @@ class MagicLinks(
     private val mailer: MagicLinkMailer,
     private val properties: AuthProperties,
     private val web: WebProperties,
+    private val transactions: TransactionTemplate,
     private val clock: Clock,
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
 
-    // The mail goes out before the answer, so a refused address fails the request and rolls the link back.
-    @Transactional
+    // The link is committed before the mail goes out, so a slow mail server never holds a database connection or the
+    // address lock. A refused send removes the new link again, and older links close only once the new one is sent.
     fun send(rawEmail: String): MagicLinkResponse {
         val address = users.requireValidEmail(rawEmail)
         val policy = properties.magicLink
-        links.lockAddress(address)
-        val now = clock.instant()
-        // No remaining seconds in the answer: anyone could otherwise learn when an address last asked for a link.
-        if (isTooSoon(address)) throw BusinessException(AuthErrorCode.AUTH_MAGIC_LINK_TOO_SOON)
-        if (links.countByEmailAndCreatedAtAfter(address, now.minus(DAY)) >= policy.dailyLimit) {
-            throw BusinessException(AuthErrorCode.AUTH_MAGIC_LINK_DAILY_LIMIT)
-        }
-        links.closeOpen(address, now)
         val secret = Tokens.random()
-        links.save(MagicLink(address, Tokens.hash(secret), now.plus(policy.ttl)))
+        val issued = checkNotNull(transactions.execute { issue(address, secret) })
         // The client page posts the token; a mail preview that follows the link cannot use it up.
         val link = "${web.clientUrl}/auth/callback?token=$secret"
         if (policy.logLinks) log.info("Sign-in link (local only): {}", link)
@@ -51,9 +44,30 @@ class MagicLinks(
         } catch (failure: MailException) {
             log.warn("Could not mail a sign-in link: {}", failure.javaClass.simpleName)
             // Locally the log has the link, so a missing mail server must not block anyone.
-            if (!policy.logLinks) throw BusinessException(AuthErrorCode.AUTH_EMAIL_SEND_FAILED)
+            if (!policy.logLinks) {
+                transactions.executeWithoutResult { links.deleteById(issued.id) }
+                throw BusinessException(AuthErrorCode.AUTH_EMAIL_SEND_FAILED)
+            }
+        }
+        transactions.executeWithoutResult {
+            links.closeOpenBefore(address, issued.id, checkNotNull(issued.createdAt), clock.instant())
         }
         return MagicLinkResponse(address, policy.resendAfter.toSeconds(), policy.ttl.toSeconds())
+    }
+
+    // Under the address lock, so the wait and the daily cap hold when requests race.
+    private fun issue(
+        address: String,
+        secret: String,
+    ): MagicLink {
+        links.lockAddress(address)
+        val now = clock.instant()
+        // No remaining seconds in the answer: anyone could otherwise learn when an address last asked for a link.
+        if (isTooSoon(address)) throw BusinessException(AuthErrorCode.AUTH_MAGIC_LINK_TOO_SOON)
+        if (links.countByEmailAndCreatedAtAfter(address, now.minus(DAY)) >= properties.magicLink.dailyLimit) {
+            throw BusinessException(AuthErrorCode.AUTH_MAGIC_LINK_DAILY_LIMIT)
+        }
+        return links.saveAndFlush(MagicLink(address, Tokens.hash(secret), now.plus(properties.magicLink.ttl)))
     }
 
     private fun isTooSoon(address: String): Boolean {

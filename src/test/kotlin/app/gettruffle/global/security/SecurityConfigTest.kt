@@ -19,6 +19,9 @@ import org.springframework.test.web.servlet.MockMvc
 import org.springframework.test.web.servlet.get
 import org.springframework.test.web.servlet.options
 import org.springframework.test.web.servlet.post
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @WebMvcTest(controllers = [ProbeController::class])
@@ -71,6 +74,24 @@ class SecurityConfigTest(
         mockMvc.get("/api/v1/probe") { header(HttpHeaders.AUTHORIZATION, "Bearer $USER_TOKEN") }.andExpect {
             status { isUnauthorized() }
         }
+    }
+
+    @Test
+    fun `CSRF 쿠키는 설정의 Secure와 SameSite를 따르고 도메인 설정이 없으면 API 호스트 전용이다`() {
+        val cookie =
+            checkNotNull(
+                mockMvc
+                    .get("/api/v1/probe/csrf") { cookie(userCookie) }
+                    .andExpect { status { isOk() } }
+                    .andReturn()
+                    .response
+                    .getCookie(CSRF_COOKIE),
+            )
+
+        assertTrue(cookie.secure)
+        assertEquals("Lax", cookie.getAttribute("SameSite"))
+        assertNull(cookie.domain)
+        assertFalse(cookie.isHttpOnly)
     }
 
     @Test
