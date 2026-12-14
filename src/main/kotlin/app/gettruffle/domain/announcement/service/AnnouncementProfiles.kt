@@ -76,6 +76,7 @@ class AnnouncementProfiles(
                 "conditions" to draft.conditions,
                 "sections" to draft.sections,
                 "audience" to draft.audience,
+                "applicable" to draft.applicable,
             )
         profiles.upsert(
             id = UuidVersion7Strategy.INSTANCE.generateUuid(null),

@@ -176,6 +176,8 @@ data class ProfileDraft(
     val conditions: Map<String, Any?>,
     val sections: List<Section>,
     val audience: List<String> = emptyList(),
+    // False for a government-internal project (infrastructure, statistics, promotion) that nobody applies for.
+    val applicable: Boolean = true,
 )
 
 // Public list filters on the common-format copy: values within one filter are alternatives, filters combine. Interest

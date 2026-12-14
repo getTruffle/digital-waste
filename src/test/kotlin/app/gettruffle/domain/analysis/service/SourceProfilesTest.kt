@@ -326,6 +326,23 @@ class SourceProfilesTest {
         )
 
     @Test
+    fun `온통청년 교육비 지원은 장학금 제목일 때만 장학금이고 정책 인프라 구축은 신청 대상이 아니다`() {
+        val base = youthCenter[0]
+
+        fun youth(
+            title: String,
+            middle: String,
+        ) = build(base.copy(title = title, sourceHints = base.sourceHints + ("mclsfNm" to middle)))
+
+        val course = youth("한국형 온라인 공개강좌(K-MOOC)", "교육비지원")
+        assertTrue("mentoring_education" in course.interestFields)
+        assertFalse("scholarship" in course.interestFields)
+        assertTrue("scholarship" in youth("청년 학자금 대출이자 지원", "교육비지원").interestFields)
+        assertTrue(course.applicable)
+        assertFalse(youth("청년통계 기반 강화", "정책인프라구축").applicable)
+    }
+
+    @Test
     fun `온통청년은 지역 코드에서 나온 시도를 지원 지역으로 두고 중분류를 관심 분야로 옮긴다`() {
         val local = build(youthCenter[0])
         assertEquals(listOf("chungnam"), local.regions)

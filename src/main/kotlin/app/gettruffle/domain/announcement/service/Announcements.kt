@@ -183,6 +183,7 @@ class Announcements(
                     .orEmpty()
                     .toSet(),
             sourceConditions = getConditions(),
+            applicable = getApplicable() ?: true,
             summaryHidden = source in properties.summaryHiddenSources,
         )
     }

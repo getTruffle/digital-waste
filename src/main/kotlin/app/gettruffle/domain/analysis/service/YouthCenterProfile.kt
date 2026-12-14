@@ -27,6 +27,8 @@ object YouthCenterProfile : SourceProfile {
     private const val MAX_AGE = 100
     private const val LOCAL_GOVERNMENT = "0054002"
     private val DISTRICT = Regex(".+[시군구]")
+    private val SCHOLARSHIP_TITLE = Regex("장학|학자금")
+    private const val INFRASTRUCTURE = "정책인프라구축"
     private val FIELDS =
         listOf(
             "취업" to InterestField.YOUTH_JOBS,
@@ -37,7 +39,6 @@ object YouthCenterProfile : SourceProfile {
             "기숙사" to InterestField.HOUSING,
             "교육" to InterestField.MENTORING_EDUCATION,
             "미래역량" to InterestField.MENTORING_EDUCATION,
-            "교육비" to InterestField.SCHOLARSHIP,
             "문화" to InterestField.WELFARE_CULTURE,
             "건강" to InterestField.WELFARE_CULTURE,
             "취약계층" to InterestField.WELFARE_CULTURE,
@@ -52,10 +53,15 @@ object YouthCenterProfile : SourceProfile {
     override fun applicantType(input: ProfileInput): ApplicantType =
         if (STARTUP in middleClasses(input).joinToString()) ApplicantType.UNKNOWN else ApplicantType.INDIVIDUAL
 
+    // "Education costs" covers online courses as much as tuition, so only a scholarship or tuition title is one.
     override fun interestFields(input: ProfileInput): Set<InterestField> {
         val classes = middleClasses(input)
-        return FIELDS.filter { (word, _) -> classes.any { word in it } }.map { it.second }.toSet()
+        val fields = FIELDS.filter { (word, _) -> classes.any { word in it } }.map { it.second }.toSet()
+        return if (SCHOLARSHIP_TITLE.containsMatchIn(input.title)) fields + InterestField.SCHOLARSHIP else fields
     }
+
+    // Policy infrastructure (statistics, promotion, delivery systems) is run by government, not applied for.
+    override fun applicable(input: ProfileInput) = middleClasses(input).none { INFRASTRUCTURE in it }
 
     override fun places(input: ProfileInput): List<Place> {
         localAgency(input)?.let { return listOf(Place(it.region.json(), PlaceBasis.AGENCY)) }

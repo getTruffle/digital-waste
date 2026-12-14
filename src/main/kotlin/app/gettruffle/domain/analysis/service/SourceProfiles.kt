@@ -37,11 +37,13 @@ interface SourceProfile {
     fun conditions(input: ProfileInput): ExtractedConditions = ExtractedConditions()
 
     fun audience(input: ProfileInput): Set<Audience> = emptySet()
+
+    fun applicable(input: ProfileInput): Boolean = true
 }
 
 object SourceProfiles {
     // Bump when any mapping or the stored shape changes; every stored copy is then rebuilt from the original.
-    const val VERSION = 14
+    const val VERSION = 15
     const val NATIONWIDE = Place.NATIONWIDE
 
     // Applying leads to new borrowing: a loan, a guarantee-backed loan or a loan with subsidised interest (local
@@ -81,6 +83,7 @@ object SourceProfiles {
             conditions = json.convertValue(profile.conditions(input), MAP),
             sections = ProfileSections.of(input.bodyText),
             audience = profile.audience(input).sortedBy { it.ordinal }.map { it.json() },
+            applicable = profile.applicable(input),
         )
     }
 
