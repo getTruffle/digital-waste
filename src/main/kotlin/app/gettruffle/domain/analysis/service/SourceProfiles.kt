@@ -10,9 +10,12 @@ import app.gettruffle.domain.announcement.dto.PlaceBasis
 import app.gettruffle.domain.announcement.dto.ProfileDraft
 import app.gettruffle.domain.announcement.dto.ProfileInput
 import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
 import app.gettruffle.domain.eligibility.dto.InterestField
+import app.gettruffle.domain.eligibility.dto.Provenance
 import app.gettruffle.domain.eligibility.dto.Region
+import app.gettruffle.domain.eligibility.dto.RegionCondition
 import tools.jackson.core.type.TypeReference
 import tools.jackson.databind.json.JsonMapper
 
@@ -38,7 +41,7 @@ interface SourceProfile {
 
 object SourceProfiles {
     // Bump when any mapping or the stored shape changes; every stored copy is then rebuilt from the original.
-    const val VERSION = 13
+    const val VERSION = 14
     const val NATIONWIDE = Place.NATIONWIDE
 
     // Applying leads to new borrowing: a loan, a guarantee-backed loan or a loan with subsidised interest (local
@@ -134,6 +137,23 @@ object SourceProfiles {
         val regions = names.mapNotNull { Region.parse(it) }.toSet()
         if (regions.size == Region.entries.size) return listOf(Place(NATIONWIDE, basis))
         return regions.sortedBy { it.ordinal }.map { Place(it.json(), basis) }
+    }
+
+    // Provinces a source gives as where a program applies, as a region condition the engine uses only when the text
+    // sets none, so members elsewhere get "check needed", never "ineligible". Nationwide or every province: none.
+    fun sourceRegion(
+        names: List<String>,
+        field: String,
+    ): RegionCondition? {
+        if (names.any { it == Region.NATIONWIDE }) return null
+        val regions = names.mapNotNull { Region.parse(it) }.distinct().sortedBy { it.ordinal }
+        if (regions.isEmpty() || regions.size == Region.entries.size) return null
+        return RegionCondition(
+            ConditionStatus.SPECIFIED,
+            regions,
+            evidence = "$field: ${regions.joinToString(", ") { it.label }}",
+            provenance = Provenance.SOURCE,
+        )
     }
 
     fun applicant(

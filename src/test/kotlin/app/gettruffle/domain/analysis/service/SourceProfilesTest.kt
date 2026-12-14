@@ -123,7 +123,13 @@ class SourceProfilesTest {
         assertTrue(drafts.any { it.places == listOf(Place("nationwide", PlaceBasis.COVERAGE)) })
         assertTrue(drafts.all { draft -> draft.places.all { it.basis == PlaceBasis.COVERAGE } })
         assertTrue(drafts.none { it.applicantType == ApplicantType.INDIVIDUAL })
-        assertTrue(drafts.all { it.conditions["age"] == null && it.conditions["region"] == null })
+        assertTrue(drafts.all { it.conditions["age"] == null })
+        // Region tags are the one source condition; a nationwide announcement has none.
+        assertTrue(
+            drafts.filter { it.places == listOf(Place("nationwide", PlaceBasis.COVERAGE)) }.all {
+                it.conditions["region"] == null
+            },
+        )
         val export = bizinfo.first { it.category == "수출" }
         assertTrue("global" in build(export).interestFields)
     }
@@ -498,6 +504,19 @@ class SourceProfilesTest {
         assertEquals(listOf(Region.GYEONGGI), region("경기")?.regions)
         assertEquals(Provenance.SOURCE, region("경기")?.provenance)
         assertNull(region("전국"))
+    }
+
+    @Test
+    fun `기업마당 지역 태그는 출처 지역 조건이고 모든 시도면 조건이 없다`() {
+        fun region(draft: AnnouncementDraft) =
+            TEST_JSON.convertValue(build(draft).conditions, ExtractedConditions::class.java).region
+        val biz = bizinfo.first()
+        val everyProvince = Region.entries.joinToString(",") { it.label }
+
+        val ulsan = region(biz.copy(sourceHints = biz.sourceHints + ("hashtags" to "기술,울산,울주군,울산광역시,컨설팅")))
+        assertEquals(listOf(Region.ULSAN), ulsan?.regions)
+        assertEquals(Provenance.SOURCE, ulsan?.provenance)
+        assertNull(region(biz.copy(sourceHints = biz.sourceHints + ("hashtags" to "경영,$everyProvince,2026"))))
     }
 
     @Test
