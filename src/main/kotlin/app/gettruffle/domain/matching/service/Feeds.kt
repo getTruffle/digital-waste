@@ -56,8 +56,7 @@ class Feeds(
                     )
                 }.filter { verdict == null || it.result.verdict == verdict }
                 .sortedWith(ORDER)
-                // The same title and deadline from two sources is one program; the better-placed copy stays.
-                .distinctBy { SPACES.replace(it.candidate.title, "") to it.candidate.applyEndDate }
+                .let(::withoutDuplicates)
         val slice = judged.drop(page * size).take(size)
         val summaries = announcements.summaries(slice.map { it.candidate.id })
         val items =
@@ -101,6 +100,19 @@ class Feeds(
     ): Boolean =
         region == null || candidate.regions.isEmpty() || Place.NATIONWIDE in candidate.regions ||
             region.json() in candidate.regions
+
+    // The same title from two sources is one program when the deadlines agree or one source gives none (one portal
+    // lists it as rolling); the better-placed copy stays. Different organisers in the title stay apart.
+    private fun withoutDuplicates(sorted: List<Judged>): List<Judged> {
+        val seen = mutableMapOf<String, MutableList<LocalDate?>>()
+        return sorted.filter { item ->
+            val deadlines = seen.getOrPut(SPACES.replace(item.candidate.title, "")) { mutableListOf() }
+            val end = item.candidate.applyEndDate
+            val duplicate = deadlines.any { it == end || it == null || end == null }
+            if (!duplicate) deadlines += end
+            !duplicate
+        }
+    }
 
     private companion object {
         val VERDICT_RANK = mapOf(Verdict.ELIGIBLE to 0, Verdict.NEEDS_CHECK to 1, Verdict.INELIGIBLE to 2)
