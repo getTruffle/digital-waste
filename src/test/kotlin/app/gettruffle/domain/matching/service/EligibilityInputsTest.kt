@@ -135,7 +135,11 @@ class EligibilityInputsTest {
     fun `군인·신혼부부처럼 특정 집단 대상 공고는 본문에 제한이 없어도 확인 필요다`() {
         val analyzed = AnalyzedConditions(hash, notLimited, truncated = false, organizationOnly = false)
 
-        listOf("군인 금연 지원" to "군인", "신혼부부 주택자금(구매,전세) 대출이자 지원" to "신혼부부").forEach { (title, group) ->
+        listOf(
+            "군인 금연 지원" to "군인",
+            "신혼부부 주택자금(구매,전세) 대출이자 지원" to "신혼부부",
+            "신생아 특례 구입·전세대출" to "신생아",
+        ).forEach { (title, group) ->
             val result = inputs.evaluate(candidate.copy(title = title), analyzed, member)
 
             assertEquals(Verdict.NEEDS_CHECK, result.verdict, title)

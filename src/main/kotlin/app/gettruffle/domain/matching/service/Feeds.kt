@@ -2,9 +2,11 @@ package app.gettruffle.domain.matching.service
 
 import app.gettruffle.domain.analysis.service.AnalysisConditions
 import app.gettruffle.domain.announcement.dto.MatchingCandidate
+import app.gettruffle.domain.announcement.dto.Place
 import app.gettruffle.domain.announcement.service.Announcements
 import app.gettruffle.domain.eligibility.dto.ApplicantProfile
 import app.gettruffle.domain.eligibility.dto.EligibilityResult
+import app.gettruffle.domain.eligibility.dto.Region
 import app.gettruffle.domain.eligibility.dto.Verdict
 import app.gettruffle.domain.matching.dto.FeedItemResponse
 import app.gettruffle.domain.matching.dto.VerdictDetailResponse
@@ -27,6 +29,7 @@ class Feeds(
         val candidate: MatchingCandidate,
         val result: EligibilityResult,
         val interestMatch: Boolean,
+        val nearby: Boolean,
     )
 
     // Every open announcement: ineligible ones last; before them, the member's interests first, then verdict, then
@@ -49,6 +52,7 @@ class Feeds(
                         it,
                         inputs.evaluate(it, analyzed[it.id], profile),
                         it.interestFields.any(interests::contains),
+                        nearby(it, member.region),
                     )
                 }.filter { verdict == null || it.result.verdict == verdict }
                 .sortedWith(ORDER)
@@ -87,11 +91,23 @@ class Feeds(
         )
     }
 
+    // Open where the member lives: nationwide, their own province, or no region stated. A member without a region
+    // finds everything nearby.
+    private fun nearby(
+        candidate: MatchingCandidate,
+        region: Region?,
+    ): Boolean =
+        region == null || candidate.regions.isEmpty() || Place.NATIONWIDE in candidate.regions ||
+            region.json() in candidate.regions
+
     private companion object {
         val VERDICT_RANK = mapOf(Verdict.ELIGIBLE to 0, Verdict.NEEDS_CHECK to 1, Verdict.INELIGIBLE to 2)
+
+        // Ineligible last; before that interests first, then programs open where the member lives.
         val ORDER: Comparator<Judged> =
             compareBy<Judged> { it.result.verdict == Verdict.INELIGIBLE }
                 .thenBy { !it.interestMatch }
+                .thenBy { !it.nearby }
                 .thenBy { VERDICT_RANK.getValue(it.result.verdict) }
                 .thenBy { it.candidate.applyEndDate ?: LocalDate.MAX }
                 .thenBy { it.candidate.id }

@@ -414,6 +414,37 @@ class SourceProfilesTest {
     }
 
     @Test
+    fun `채무 조정은 대출이 아니고 주택 대출은 대출이지만 사업 자금 관심 분야가 아니다`() {
+        val central = gov24.first { it.sourceHints["소관기관유형"] == "중앙행정기관" }
+
+        fun loanService(title: String) =
+            central.copy(title = title, category = "생활안정", sourceHints = central.sourceHints + ("지원유형" to "현금(융자)"))
+
+        listOf("분할상환제도 지원", "정상화(기한이익회복) 제도 지원").forEach { title ->
+            val draft = build(loanService(title))
+            assertFalse(draft.loan, title)
+            assertFalse("loan" in draft.interestFields, title)
+        }
+        val housing = build(loanService("청년 전세자금 대출이자 지원"))
+        assertTrue(housing.loan)
+        assertFalse("loan" in housing.interestFields)
+        val business = build(loanService("청년전용 창업자금 융자"))
+        assertTrue(business.loan)
+        assertTrue("loan" in business.interestFields)
+    }
+
+    @Test
+    fun `보조금24 생활안정 서비스는 사업자도 신청하면 복지 관심 분야로 보지 않는다`() {
+        val central = gov24.first { it.sourceHints["소관기관유형"] == "중앙행정기관" }
+
+        fun service(users: String) =
+            central.copy(title = "고효율 펌프 지원", category = "생활안정", sourceHints = central.sourceHints + ("사용자구분" to users))
+
+        assertFalse("welfare_culture" in build(service("개인||소상공인||법인/시설/단체")).interestFields)
+        assertTrue("welfare_culture" in build(service("개인")).interestFields)
+    }
+
+    @Test
     fun `출처마다 매핑기가 있다`() {
         Source.entries.forEach { SourceProfiles.of(it) }
     }

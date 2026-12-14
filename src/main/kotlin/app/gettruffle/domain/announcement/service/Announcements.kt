@@ -174,6 +174,7 @@ class Announcements(
             kind = getKind()?.let(AnnouncementKind::valueOf),
             applicantType = getApplicantType()?.let(ApplicantType::valueOf),
             interestFields = getInterestFields()?.split(',')?.filter { it.isNotEmpty() }.orEmpty(),
+            regions = getRegions()?.split(',')?.filter { it.isNotEmpty() }.orEmpty(),
             sourceConditions = getConditions(),
             summaryHidden = source in properties.summaryHiddenSources,
         )
