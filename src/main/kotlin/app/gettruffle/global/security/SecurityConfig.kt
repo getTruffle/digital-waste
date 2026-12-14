@@ -11,6 +11,7 @@ import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.authentication.AnonymousAuthenticationFilter
+import org.springframework.security.web.csrf.CookieCsrfTokenRepository
 import org.springframework.security.web.csrf.CsrfFilter
 import org.springframework.web.cors.CorsConfiguration
 import org.springframework.web.cors.CorsConfigurationSource
@@ -29,7 +30,7 @@ class SecurityConfig(
     fun securityFilterChain(http: HttpSecurity): SecurityFilterChain =
         http
             // Mail clients send one-click unsubscribe (RFC 8058) without a CSRF token; the signed token protects it.
-            .csrf { it.spa().ignoringRequestMatchers(UNSUBSCRIBE) }
+            .csrf { it.spa().csrfTokenRepository(csrfTokens()).ignoringRequestMatchers(UNSUBSCRIBE) }
             .cors { it.configurationSource(corsConfigurationSource()) }
             .httpBasic { it.disable() }
             .formLogin { it.disable() }
@@ -55,6 +56,16 @@ class SecurityConfig(
                 it.requestMatchers("$API/**").hasRole(USER_ROLE)
                 it.anyRequest().denyAll()
             }.build()
+
+    // The SPA default, with Secure from settings rather than from the request (a proxy may end TLS) and, when the web app
+    // sits on a sibling host, the parent domain so its script can read the token.
+    private fun csrfTokens(): CookieCsrfTokenRepository =
+        CookieCsrfTokenRepository.withHttpOnlyFalse().apply {
+            setCookieCustomizer { cookie ->
+                cookie.secure(web.cookieSecure).sameSite("Lax")
+                web.cookieDomain?.let { cookie.domain(it) }
+            }
+        }
 
     private fun corsConfigurationSource(): CorsConfigurationSource {
         val configuration =

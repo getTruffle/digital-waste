@@ -10,7 +10,7 @@ import org.springframework.http.HttpMethod
 import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 import org.springframework.web.filter.OncePerRequestFilter
 
-// The address is the client's own only when a trusted reverse proxy sets X-Forwarded-For (prod profile).
+// The address is the client's own only when the reverse proxy writes X-Forwarded-For (server.forward-headers-strategy).
 class AuthRateLimitFilter(
     private val limiter: AuthRateLimiter,
     private val problems: ProblemDetailSecurityHandler,

@@ -21,7 +21,20 @@ class FakeMailer : Mailer {
     @Volatile
     var refuseNext = false
 
+    // Any other failure inside send (a template or a bug), not a server answer.
+    @Volatile
+    var failNext: RuntimeException? = null
+
+    // Runs inside send, so a test can look at the caller's state (an open transaction, say) at that moment.
+    @Volatile
+    var onSend: () -> Unit = {}
+
     override fun send(message: MailMessage) {
+        onSend()
+        failNext?.let {
+            failNext = null
+            throw it
+        }
         if (refuseNext) {
             refuseNext = false
             throw MailSendException("550 5.7.1 recipient address rejected")
@@ -36,5 +49,7 @@ class FakeMailer : Mailer {
     fun clear() {
         synchronized(sent) { sent.clear() }
         refuseNext = false
+        failNext = null
+        onSend = {}
     }
 }

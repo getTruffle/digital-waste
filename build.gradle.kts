@@ -118,6 +118,12 @@ tasks.register<Test>("evalTest") {
     shouldRunAfter(tasks.test)
 }
 
+// Developer runs use the local profile unless one is given; a server has no default and must name its own.
+// bootTestRun too: it starts the app the same way and has no profile of its own.
+tasks.withType<org.springframework.boot.gradle.tasks.run.BootRun>().configureEach {
+    if (System.getenv("SPRING_PROFILES_ACTIVE").isNullOrBlank()) systemProperty("spring.profiles.active", "local")
+}
+
 tasks.named("check") {
     dependsOn("spotlessCheck")
 }

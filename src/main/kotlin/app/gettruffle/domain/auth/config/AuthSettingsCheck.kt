@@ -4,8 +4,8 @@ import org.springframework.core.env.Environment
 import org.springframework.core.env.Profiles
 import org.springframework.stereotype.Component
 
-// Fails startup when a local-only setting would reach a real server: links in the log next to a real mail server
-// (including a deploy that forgot its profile and fell back to local), or placeholder consent documents.
+// Fails startup when a local-only setting would reach a real server: links in the log next to a real mail server, or
+// placeholder consent documents. A missing profile is caught by DeploySettingsCheck.
 @Component
 class AuthSettingsCheck(
     properties: AuthProperties,

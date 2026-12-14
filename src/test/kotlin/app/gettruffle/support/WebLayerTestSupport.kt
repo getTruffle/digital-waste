@@ -25,6 +25,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.dao.DataIntegrityViolationException
 import org.springframework.http.HttpStatus
 import org.springframework.security.authentication.TestingAuthenticationToken
+import org.springframework.security.web.csrf.CsrfToken
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
@@ -106,6 +107,10 @@ data class ProbeRequest(
 class ProbeController {
     @GetMapping
     fun probe(): String = "probe"
+
+    // Reading the token makes the CSRF filter write its cookie, as GET /auth/csrf does.
+    @GetMapping("/csrf")
+    fun csrf(token: CsrfToken): String = token.token.let { "csrf" }
 
     @PostMapping
     fun create(
