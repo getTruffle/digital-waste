@@ -31,20 +31,29 @@ object SummaryCheck {
     private val KOREAN_AMOUNT = Regex("[일이삼사오육칠팔구십백천]+(?:억|만)")
     private val CLAIM = Regex("무상|무료|전액|면제|상환의무없|갚지않")
 
-    // A phone number in any common form (an area or mobile code with dashes, dots or a bracket, a representative 15xx,
-    // 16xx or 18xx number), an address, a contact word, or a person's title. Read on the compacted line. Numbers
-    // followed by a year or money unit (a birth-year range, an amount range, 10.000.000 won) are not a number to call.
-    // Only title words that name a role or an act pass; anything that may stand by a name does not.
+    // An address, a contact word or a person's title, read on the compacted line. Only title words that name a role or an
+    // act pass; anything that may stand by a name does not.
     private val CONTACT =
         Regex(
-            "(?<![\\d.])0\\d{1,3}[-.)]\\d{3,4}[-.]\\d{3,4}$NOT_A_UNIT|(?<![\\d.])1[568]\\d{2}[-.]\\d{4}$NOT_A_UNIT|" +
-                "@|\\[이메일]|\\[휴대전화]|☎|☏|내선|전화번호|(?<![A-Za-z])(?i:tel|fax)(?![A-Za-z])|" +
+            "@|\\[이메일]|\\[휴대전화]|☎|☏|내선|전화번호|(?<![A-Za-z])(?i:tel|fax)(?![A-Za-z])|" +
                 "담당자|주무관|연락처|문의|팀장(?!포함)|대리(?!인|점|신청|수령|접수|출석|참석|운전)",
         )
 
+    // A phone number, read on the line as written (spaces and commas kept, so "8590, 8591" stays two numbers and a
+    // list item's number before it does not hide one): an area or mobile code with dashes, dots, a bracket or spaces
+    // between the parts, or a representative 15xx, 16xx or 18xx number. A unit right after the digits (a birth-year
+    // range, an amount range, 10.000.000 won) means it is not a number to call.
     private const val NOT_A_UNIT = "(?![\\d만억원년])"
+    private val PHONE =
+        Regex(
+            "(?<![\\d.,])0\\d{1,3}\\s*[-.)]\\s*\\d{3,4}\\s*[-.\\s]\\s*\\d{3,4}$NOT_A_UNIT|" +
+                "(?<![\\d.,])1[568]\\d{2}\\s*[-.\\s]\\s*\\d{4}$NOT_A_UNIT",
+        )
     private val RUN_TOGETHER = Regex("(?<!\\d)0\\d{8,10}$NOT_A_UNIT")
     private val WHITESPACE = Regex("\\s+")
+
+    // Unicode and full-width dashes read as a plain one.
+    private val DASHES = Regex("[\u2010-\u2015\u2212\uFF0D]")
 
     private val LOAN_WORD = Regex("융자|대출")
 
@@ -147,8 +156,11 @@ object SummaryCheck {
     fun mentionsContact(line: String): Boolean = contact(line)
 
     // Digits run together are read with only the spaces gone: commas separate a list ("01, 02, 03"), not a number.
-    private fun contact(line: String): Boolean =
-        CONTACT.containsMatchIn(compact(line)) || RUN_TOGETHER.containsMatchIn(WHITESPACE.replace(line, ""))
+    private fun contact(line: String): Boolean {
+        val dashed = DASHES.replace(line, "-")
+        return CONTACT.containsMatchIn(compact(line)) || PHONE.containsMatchIn(dashed) ||
+            RUN_TOGETHER.containsMatchIn(WHITESPACE.replace(dashed, ""))
+    }
 
     private fun tracer(source: String): (String) -> Boolean {
         val text = compact(source)

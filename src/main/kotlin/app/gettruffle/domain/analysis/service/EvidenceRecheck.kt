@@ -9,6 +9,7 @@ import app.gettruffle.domain.analysis.entity.AnnouncementAnalysis
 import app.gettruffle.domain.analysis.repository.AnnouncementAnalysisRepository
 import app.gettruffle.domain.announcement.dto.ProfileInput
 import app.gettruffle.domain.announcement.service.AnnouncementOriginals
+import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Service
@@ -43,12 +44,13 @@ class EvidenceRecheck(
         return rechecked.also { done(it) }
     }
 
-    // A row whose text changed meanwhile is left alone: it no longer counts as current, so it is not picked again.
+    // A row of an older text cannot be checked against it, but may still be shown while its re-analysis waits, so only
+    // the contacts the current rules find are taken out of it.
     private fun recheck(
         analysis: AnnouncementAnalysis,
         input: ProfileInput?,
     ): Boolean {
-        if (input == null || input.contentHash != analysis.contentHash) return false
+        if (input == null || input.contentHash != analysis.contentHash) return contactsOnly(analysis)
         // Extra conditions stay as stored: an earlier version kept some without their quote (a contact in it), which a
         // second pass would read as unquoted and drop. Only contacts the current rules find are taken out of them.
         val checked =
@@ -77,6 +79,55 @@ class EvidenceRecheck(
                 )
             }
         return updated == 1
+    }
+
+    private fun contactsOnly(analysis: AnnouncementAnalysis): Boolean {
+        val conditions = conditions(analysis)?.let(::withoutContacts)
+        val flags = analysis.flags + mapOf(VERSION to EvidenceCheck.VERSION)
+        val updated =
+            transactions.execute {
+                analyses.recordRecheck(
+                    analysis.id,
+                    withoutContacts(analysis.summary)?.let { json.writeValueAsString(it) },
+                    conditions?.let { json.writeValueAsString(it) }
+                        ?: analysis.conditions?.let { json.writeValueAsString(it) },
+                    json.writeValueAsString(flags),
+                    clock.instant(),
+                )
+            }
+        return updated == 1
+    }
+
+    // A stated condition whose quote names a contact turns ambiguous, as the evidence check would make it.
+    private fun withoutContacts(conditions: ExtractedConditions): ExtractedConditions {
+        fun named(evidence: String?) = evidence != null && SummaryCheck.mentionsContact(evidence)
+        return conditions.copy(
+            age =
+                conditions.age?.let {
+                    if (it.status == ConditionStatus.SPECIFIED && named(it.evidence)) {
+                        it.copy(status = ConditionStatus.AMBIGUOUS, minAge = null, maxAge = null, evidence = null)
+                    } else {
+                        it
+                    }
+                },
+            region =
+                conditions.region?.let {
+                    if (it.status == ConditionStatus.SPECIFIED && named(it.evidence)) {
+                        it.copy(status = ConditionStatus.AMBIGUOUS, regions = emptyList(), evidence = null)
+                    } else {
+                        it
+                    }
+                },
+            stage =
+                conditions.stage?.let {
+                    if (it.status == ConditionStatus.SPECIFIED && named(it.evidence)) {
+                        it.copy(status = ConditionStatus.AMBIGUOUS, allowed = emptyList(), evidence = null)
+                    } else {
+                        it
+                    }
+                },
+            others = SummaryCheck.withoutContacts(conditions.others),
+        )
     }
 
     // Summary lines and documents stored before the contact rules last widened; one that names a contact now reads as

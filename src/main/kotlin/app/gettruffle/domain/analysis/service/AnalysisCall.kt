@@ -103,7 +103,7 @@ class AnalysisCall(
                 deadlineMismatch =
                     !eventBased && deadline != null && input.applyEndDate != null && deadline != input.applyEndDate,
             )
-        val conditions = checked.output.conditions.copy(others = others.others)
+        val conditions = checked.output.conditions.copy(others = AnalysisOutputs.shorten(others.others))
         return CallOutcome.Succeeded(
             checked.output.copy(summary = summary.summary, conditions = conditions),
             flags,

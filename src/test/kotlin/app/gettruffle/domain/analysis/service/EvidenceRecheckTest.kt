@@ -91,12 +91,40 @@ class EvidenceRecheckTest : IntegrationTest() {
         val changed = createAnnouncement(bodyText = "$ANALYSIS_BODY\n\n※ 우대: 만 29세 이하 청년")
         val outdated = insert(changed, flags = """{"truncated":false}""", contentHash = "f".repeat(64))
 
-        assertEquals(0, recheck.run())
+        // The older text's row is only marked (no contact in it); the current one was already checked.
+        assertEquals(1, recheck.run())
 
         listOf(
             checked,
             outdated,
         ).forEach { assertTrue("\"status\": \"specified\"" in row(it)["conditions"].toString()) }
+        assertEquals(0, recheck.run())
+    }
+
+    @Test
+    fun `바뀌기 전 내용의 분석은 다시 검사하지 못해도 연락처는 지운다`() {
+        val changed = createAnnouncement(bodyText = ANALYSIS_BODY)
+        val withContact =
+            preferredAge.copy(
+                age = preferredAge.age?.copy(evidence = "만 29세 이하 청년(문의 02-123-4567)"),
+                others = listOf(OtherCondition("소득", "소득 확인(☎ 1588-1234)", null, OtherCategory.INCOME)),
+            )
+        val outdated =
+            insert(
+                changed,
+                flags = """{"truncated":false}""",
+                contentHash = "f".repeat(64),
+                conditions = withContact,
+                summary = """{"target":"청년","benefit":"문의 02-123-4567","documents":[]}""",
+            )
+
+        assertEquals(1, recheck.run())
+
+        val row = row(outdated)
+        assertTrue("\"status\": \"ambiguous\"" in row["conditions"].toString())
+        assertTrue("02-123" !in row["conditions"].toString())
+        assertTrue("1588" !in row["conditions"].toString())
+        assertTrue("\"benefit\": null" in row["summary"].toString())
     }
 
     private fun insert(

@@ -97,12 +97,12 @@ interface AnnouncementAnalysisRepository : JpaRepository<AnnouncementAnalysis, U
         promptVersion: String,
     ): List<AnnouncementAnalysis>
 
-    // Successful real analyses of the current text checked by an older evidence check; none recorded counts as the first.
+    // Successful real analyses checked by an older evidence check; none recorded counts as the first. Those of an older
+    // text are included: one may still be shown while its re-analysis waits.
     @Query(
         value = """
             select aa.*
             from announcement_analysis aa
-            join announcement a on a.id = aa.announcement_id and a.content_hash = aa.content_hash
             where aa.status = 'SUCCEEDED' and aa.model <> :stubModel
               and coalesce(cast(aa.flags ->> 'evidenceCheckVersion' as integer), 1) < :version
             order by aa.id

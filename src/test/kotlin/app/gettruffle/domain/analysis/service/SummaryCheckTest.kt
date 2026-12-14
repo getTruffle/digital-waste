@@ -155,8 +155,28 @@ class SummaryCheckTest {
             "(10)100-200만원",
             "01, 02, 03, 04, 05",
         ).forEach { assertFalse(SummaryCheck.mentionsContact(it), it) }
-        listOf("02-123-4567", "(02)123-4567", "02.123.4567", "010 1234 5678", "1588-1234", "1544.1234")
-            .forEach { assertTrue(SummaryCheck.mentionsContact(it), it) }
+        listOf(
+            "02-123-4567",
+            "(02)123-4567",
+            "02.123.4567",
+            "010 1234 5678",
+            "1588-1234",
+            "1544.1234",
+            // Lines from stored feeds where a number sits in a list or next to other figures.
+            "※ 발송 후 061-752-8590, 8591로 접수 여부 확인",
+            "033-250-7568, 7558",
+            "051-600-1389,  051-600-1388",
+            "전화(1366, 02-735-8994)로 상담을 요청한다",
+            "1. 02-123-4567",
+            "2026.12.18. 02-123-4567",
+            "033-123-4567 원주시청",
+            "02-123-4567 만 39세",
+            "(02) 123 4567",
+            "02-123 4567",
+            "1588 1234",
+            "02－123－4567",
+            "02–123–4567",
+        ).forEach { assertTrue(SummaryCheck.mentionsContact(it), it) }
     }
 
     @Test

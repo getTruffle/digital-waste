@@ -142,6 +142,22 @@ class AnalysisWorkerTest : IntegrationTest() {
     }
 
     @Test
+    fun `긴 추가 조건은 자르기 전에 연락처를 검사해 잘린 번호 조각이 남지 않는다`() {
+        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+        val tree = TEST_JSON.readTree(fixture("llm/valid.json")) as ObjectNode
+        val other = tree.path("conditions").withArray("others")[0] as ObjectNode
+        other.put("description", "가".repeat(295) + " 02-123-4567")
+        fakeModel.responder = { FakeLanguageModel.respond(tree.toString()) }
+
+        worker.runOnce()
+
+        val stored = analysis(id)["conditions"].toString()
+        assertEquals("SUCCEEDED", analysis(id)["status"])
+        assertTrue("02-12" !in stored)
+        assertTrue("가".repeat(295) !in stored)
+    }
+
+    @Test
     fun `원문에 없는 근거는 모호함으로 바꾸고 flags에 남긴다`() {
         val id = createAnnouncement(bodyText = ANALYSIS_BODY)
         fakeModel.responder = { FakeLanguageModel.respond(fixture("llm/invented-evidence.json")) }

@@ -88,19 +88,17 @@ class AnalysisOutputsTest {
         assertNull(output.conditions.age?.evidence)
         assertEquals(12, output.conditions.others.size)
         assertEquals("기준 중위소득 150% 초과 가구", output.conditions.others[0].evidence)
-        // Cut, not dropped: the start of a word-for-word quote still checks out, so the condition keeps counting.
+        // Kept whole for the checks and cut only after them, so the condition keeps counting.
         assertEquals(
-            300,
+            320,
             output.conditions.others[1]
                 .evidence
                 ?.length,
         )
-        assertEquals("기준 중위소득 150% 초과 가구", output.conditions.others[2].evidence)
-        assertEquals(
-            300,
-            output.conditions.others[2]
-                .description.length,
-        )
+        val shortened = AnalysisOutputs.shorten(output.conditions.others)
+        assertEquals(300, shortened[1].evidence?.length)
+        assertEquals("기준 중위소득 150% 초과 가구", shortened[2].evidence)
+        assertEquals(300, shortened[2].description.length)
 
         repeat(19) { others.add(first.deepCopy()) }
         assertEquals(
