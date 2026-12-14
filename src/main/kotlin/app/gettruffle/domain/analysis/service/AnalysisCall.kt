@@ -59,12 +59,10 @@ class AnalysisCall(
                 val model = e as? LanguageModelException
                 val error = model?.message ?: e.javaClass.simpleName
                 val reason =
-                    if (model?.busy ==
-                        true
-                    ) {
-                        AnalysisFailureReason.MODEL_BUSY
-                    } else {
-                        AnalysisFailureReason.MODEL_ERROR
+                    when {
+                        model?.busy == true -> AnalysisFailureReason.MODEL_BUSY
+                        model?.unavailable == true -> AnalysisFailureReason.MODEL_UNAVAILABLE
+                        else -> AnalysisFailureReason.MODEL_ERROR
                     }
                 return CallOutcome.Failed(reason, error, null, since(started))
             }

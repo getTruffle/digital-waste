@@ -36,9 +36,19 @@ class AnalysisWorker(
     @Volatile
     private var limitAlertedOn: LocalDate? = null
 
-    // Set when the provider says it is busy; no claims until then.
+    // Set when the provider says it is busy or cannot be used; no claims until then.
     @Volatile
     private var pausedUntil: Instant? = null
+
+    // When busy or unavailable answers began with no success since, and whether operators were told.
+    @Volatile
+    private var troubleSince: Instant? = null
+
+    @Volatile
+    private var troubleAlerted = false
+
+    @Volatile
+    private var modelErrorAlertedAt: Instant? = null
 
     fun runOnce(): AnalysisRun {
         val version = properties.promptVersion
@@ -67,17 +77,42 @@ class AnalysisWorker(
         val results =
             Executors.newVirtualThreadPerTaskExecutor().use { executor ->
                 claimed
-                    .map { item -> executor.submit<AnalysisStatus?> { process(item, inputs, version, metered) } }
+                    .map { item -> executor.submit<Processed> { process(item, inputs, version, metered) } }
                     .map { it.get() }
             }
+        watchProvider(results)
         return AnalysisRun(
             enqueued,
             claimed.size,
-            succeeded = results.count { it == AnalysisStatus.SUCCEEDED },
-            retried = results.count { it == AnalysisStatus.PENDING },
-            failed = results.count { it == AnalysisStatus.FAILED },
+            succeeded = results.count { it.status == AnalysisStatus.SUCCEEDED },
+            retried = results.count { it.status == AnalysisStatus.PENDING },
+            failed = results.count { it.status == AnalysisStatus.FAILED },
             limited = false,
         )
+    }
+
+    // Runs after each batch on the scheduler thread. An unusable account is reported at once; busy answers only once
+    // they have lasted long enough to be more than a burst (a monthly spend cap also answers 429). A success ends it.
+    private fun watchProvider(results: List<Processed>) {
+        val now = clock.instant()
+        val unavailable = results.firstOrNull { it.reason == AnalysisFailureReason.MODEL_UNAVAILABLE }
+        val busy = results.firstOrNull { it.reason == AnalysisFailureReason.MODEL_BUSY }
+        val trouble = unavailable ?: busy
+        if (trouble != null) {
+            val since = troubleSince ?: now.also { troubleSince = it }
+            val due = unavailable != null || !Duration.between(since, now).minus(BUSY_ALERT_AFTER).isNegative
+            if (due && !troubleAlerted) {
+                troubleAlerted = true
+                alertTrouble(trouble, since, unavailable != null)
+            }
+        } else if (results.any { it.status == AnalysisStatus.SUCCEEDED }) {
+            troubleSince?.let { since -> if (troubleAlerted) alertRecovered(since) }
+            troubleSince = null
+            troubleAlerted = false
+        }
+        val exhausted =
+            results.filter { it.status == AnalysisStatus.FAILED && it.reason == AnalysisFailureReason.MODEL_ERROR }
+        if (exhausted.isNotEmpty()) alertModelErrors(exhausted)
     }
 
     // Runs on its own virtual thread; the usage ledger and the queue update one row each, so calls do not collide.
@@ -86,20 +121,22 @@ class AnalysisWorker(
         inputs: Map<UUID, ProfileInput>,
         version: String,
         metered: Boolean,
-    ): AnalysisStatus? {
+    ): Processed {
         // A deleted announcement takes its analysis rows with it, so there is nothing left to record.
-        val input = inputs[item.announcementId] ?: return null
+        val input = inputs[item.announcementId] ?: return Processed(null)
         if (metered) usage.recordCall()
         return when (val outcome = call.run(input, version)) {
             is CallOutcome.Succeeded -> {
                 if (metered) usage.recordTokens(outcome.response.inputTokens, outcome.response.outputTokens)
-                AnalysisStatus.SUCCEEDED.takeIf { queue.succeed(item, outcome) }
+                Processed(AnalysisStatus.SUCCEEDED.takeIf { queue.succeed(item, outcome) })
             }
 
-            is CallOutcome.Failed if outcome.reason == AnalysisFailureReason.MODEL_BUSY -> {
-                pausedUntil = clock.instant().plus(BUSY_PAUSE)
-                log.warn("Analysis provider busy, pausing: analysis={} error={}", item.id, outcome.error)
-                AnalysisStatus.PENDING.takeIf { queue.release(item, outcome, BUSY_PAUSE) }
+            is CallOutcome.Failed if outcome.reason in GIVEN_BACK -> {
+                val pause = if (outcome.reason == AnalysisFailureReason.MODEL_BUSY) BUSY_PAUSE else UNAVAILABLE_PAUSE
+                pauseUntil(clock.instant().plus(pause))
+                log.warn("Analysis provider {}, pausing: analysis={} error={}", outcome.reason, item.id, outcome.error)
+                val status = AnalysisStatus.PENDING.takeIf { queue.release(item, outcome, pause) }
+                Processed(status, outcome.reason, outcome.error)
             }
 
             is CallOutcome.Failed -> {
@@ -112,9 +149,79 @@ class AnalysisWorker(
                     outcome.reason,
                     outcome.error,
                 )
-                queue.fail(item, outcome, properties.maxAttempts, properties.retryDelay)
+                val status = queue.fail(item, outcome, properties.maxAttempts, properties.retryDelay)
+                Processed(status, outcome.reason, outcome.error)
             }
         }
+    }
+
+    // Calls finish side by side; the longer pause wins, so a busy answer cannot shorten an unavailable one.
+    @Synchronized
+    private fun pauseUntil(until: Instant) {
+        if (pausedUntil?.isAfter(until) != true) pausedUntil = until
+    }
+
+    private fun alertTrouble(
+        trouble: Processed,
+        since: Instant,
+        unavailable: Boolean,
+    ) {
+        val (subject, result, check) =
+            if (unavailable) {
+                Triple(
+                    "분석 모델을 쓸 수 없음",
+                    "인증·결제·권한·모델 오류 (시도 횟수는 쓰지 않고 ${UNAVAILABLE_PAUSE.toMinutes()}분마다 다시 시도)",
+                    "API 키(ANTHROPIC_API_KEY), 크레딧·결제, 모델 이름(app.analysis.model.anthropic.model)",
+                )
+            } else {
+                Triple(
+                    "분석 호출이 ${BUSY_ALERT_AFTER.toMinutes()}분 넘게 막힘",
+                    "요청 한도·과부하 응답이 계속됨 (시도 횟수는 쓰지 않고 ${BUSY_PAUSE.toMinutes()}분마다 다시 시도)",
+                    "월 지출 한도·요청 한도(Console), 제공자 장애 공지",
+                )
+            }
+        adminMail.send(
+            subject,
+            """
+            단계: 분석
+            결과: $result
+            오류: ${trouble.error}
+            확인: $check
+            시작: $since
+            시각: ${clock.instant()}
+            다시 성공하면 한 번 더 알립니다.
+            """.trimIndent(),
+        )
+    }
+
+    private fun alertRecovered(since: Instant) {
+        adminMail.send(
+            "분석 호출 복구",
+            """
+            단계: 분석
+            결과: 모델 호출이 다시 성공함 (미뤄 둔 공고는 이어서 분석)
+            막힌 동안: $since ~ ${clock.instant()}
+            """.trimIndent(),
+        )
+    }
+
+    // A server error or timeout the client could not retry away costs the announcement its attempts; once they are
+    // gone nothing retries it, so operators hear of it, at most once an hour.
+    private fun alertModelErrors(exhausted: List<Processed>) {
+        val now = clock.instant()
+        if (modelErrorAlertedAt?.plus(MODEL_ERROR_ALERT_EVERY)?.isAfter(now) == true) return
+        modelErrorAlertedAt = now
+        adminMail.send(
+            "분석 실패: 모델 호출 오류",
+            """
+            단계: 분석
+            결과: ${exhausted.size}건이 모델 호출 오류로 시도 횟수를 다 써 실패로 끝남 (자동으로 다시 시도하지 않음)
+            오류: ${exhausted.first().error}
+            확인: 제공자 장애 공지, announcement_analysis의 status = 'FAILED' and failure_reason = 'MODEL_ERROR'
+            시각: $now
+            같은 알림은 ${MODEL_ERROR_ALERT_EVERY.toMinutes()}분 동안 다시 보내지 않습니다.
+            """.trimIndent(),
+        )
     }
 
     // Once per Seoul day; the queue simply waits for tomorrow's budget. OpsAlerts takes this over in M5.
@@ -136,8 +243,21 @@ class AnalysisWorker(
         )
     }
 
+    // What one claimed call ended as; reason and error only for a failure.
+    private data class Processed(
+        val status: AnalysisStatus?,
+        val reason: AnalysisFailureReason? = null,
+        val error: String? = null,
+    )
+
     private companion object {
         // The client already waited as the API asked; a minute lets a rate-limit window pass.
         val BUSY_PAUSE: Duration = Duration.ofMinutes(1)
+
+        // Nothing fixes a revoked key or an empty balance by itself; a probe every ten minutes notices the fix.
+        val UNAVAILABLE_PAUSE: Duration = Duration.ofMinutes(10)
+        val BUSY_ALERT_AFTER: Duration = Duration.ofMinutes(30)
+        val MODEL_ERROR_ALERT_EVERY: Duration = Duration.ofHours(1)
+        val GIVEN_BACK = setOf(AnalysisFailureReason.MODEL_BUSY, AnalysisFailureReason.MODEL_UNAVAILABLE)
     }
 }

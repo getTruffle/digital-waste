@@ -127,10 +127,22 @@ class ClaudeLanguageModelTest {
         assertEquals("Claude answered 401", unauthorized.message)
         assertFalse(unauthorized.busy)
         status = 500
-        assertEquals(
-            "Claude answered 500",
-            assertFailsWith<LanguageModelException> { model.complete(request()) }.message,
-        )
+        val serverError = assertFailsWith<LanguageModelException> { model.complete(request()) }
+        assertEquals("Claude answered 500", serverError.message)
+        assertFalse(serverError.busy)
+        assertFalse(serverError.unavailable)
+    }
+
+    @Test
+    fun `키·결제·권한·모델 오류는 쓸 수 없음으로 표시한다`() {
+        body = fixture("anthropic/error-unauthorized.json")
+        listOf(401, 402, 403, 404).forEach { code ->
+            status = code
+            val unavailable = assertFailsWith<LanguageModelException> { model.complete(request()) }
+            assertEquals("Claude answered $code", unavailable.message)
+            assertTrue(unavailable.unavailable, "$code")
+            assertFalse(unavailable.busy, "$code")
+        }
     }
 
     @Test

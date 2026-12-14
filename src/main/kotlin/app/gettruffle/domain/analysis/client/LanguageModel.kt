@@ -24,9 +24,11 @@ data class ModelResponse(
 )
 
 // A provider call that failed (timeout, rate limit, server error); the worker retries it later. Busy means the
-// provider asked us to slow down (rate limit, overload): the announcement is not at fault.
+// provider asked us to slow down (rate limit, overload); unavailable means the account or model cannot be used (key,
+// billing, permission, unknown model) until an operator acts. Neither is the announcement's fault.
 class LanguageModelException(
     message: String,
     cause: Throwable? = null,
     val busy: Boolean = false,
+    val unavailable: Boolean = false,
 ) : RuntimeException(message, cause)
