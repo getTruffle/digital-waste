@@ -1,6 +1,7 @@
 package app.gettruffle.domain.analysis.service
 
 import app.gettruffle.domain.analysis.client.LanguageModel
+import app.gettruffle.domain.analysis.client.LanguageModelException
 import app.gettruffle.domain.analysis.client.ModelRequest
 import app.gettruffle.domain.analysis.client.ModelResponse
 import app.gettruffle.domain.analysis.config.AnalysisProperties
@@ -54,12 +55,9 @@ class AnalysisCall(
             try {
                 model.complete(ModelRequest(prompt.system, built.text, prompt.schema, properties.maxOutputTokens))
             } catch (e: RuntimeException) {
-                return CallOutcome.Failed(
-                    AnalysisFailureReason.MODEL_ERROR,
-                    e.javaClass.simpleName,
-                    null,
-                    since(started),
-                )
+                // Our own model-error messages carry only a status or exception name, never request text.
+                val error = (e as? LanguageModelException)?.message ?: e.javaClass.simpleName
+                return CallOutcome.Failed(AnalysisFailureReason.MODEL_ERROR, error, null, since(started))
             }
         val latency = since(started)
         if (!response.finished) {

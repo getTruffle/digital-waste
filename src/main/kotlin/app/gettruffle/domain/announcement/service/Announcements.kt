@@ -168,6 +168,7 @@ class Announcements(
         return MatchingCandidate(
             id = getId(),
             source = source,
+            title = getTitle(),
             applyEndDate = getApplyEndDate(),
             contentHash = getContentHash(),
             kind = getKind()?.let(AnnouncementKind::valueOf),

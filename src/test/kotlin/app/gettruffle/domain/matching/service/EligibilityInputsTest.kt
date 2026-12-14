@@ -8,6 +8,8 @@ import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.eligibility.dto.AgeBand
 import app.gettruffle.domain.eligibility.dto.AgeCondition
 import app.gettruffle.domain.eligibility.dto.ApplicantProfile
+import app.gettruffle.domain.eligibility.dto.ConditionKey
+import app.gettruffle.domain.eligibility.dto.ConditionResult
 import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
 import app.gettruffle.domain.eligibility.dto.Provenance
@@ -20,6 +22,7 @@ import app.gettruffle.support.TEST_JSON
 import org.junit.jupiter.api.Test
 import java.util.UUID
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class EligibilityInputsTest {
     private val inputs = EligibilityInputs(TEST_JSON)
@@ -29,6 +32,7 @@ class EligibilityInputsTest {
         MatchingCandidate(
             UUID.randomUUID(),
             Source.K_STARTUP,
+            "2026년 예비창업패키지",
             null,
             hash,
             AnnouncementKind.SUPPORT_PROGRAM,
@@ -125,5 +129,32 @@ class EligibilityInputsTest {
 
         assertEquals("창업 단계: 출처 정보만으로는 불가로 보지 않음 → 확인 필요", read.reasons[2].message)
         assertEquals("창업 단계: 아직 AI 분석 전 → 확인 필요", broken.reasons[2].message)
+    }
+
+    @Test
+    fun `군인·신혼부부처럼 특정 집단 대상 공고는 본문에 제한이 없어도 확인 필요다`() {
+        val analyzed = AnalyzedConditions(hash, notLimited, truncated = false, organizationOnly = false)
+
+        listOf("군인 금연 지원" to "군인", "신혼부부 주택자금(구매,전세) 대출이자 지원" to "신혼부부").forEach { (title, group) ->
+            val result = inputs.evaluate(candidate.copy(title = title), analyzed, member)
+
+            assertEquals(Verdict.NEEDS_CHECK, result.verdict, title)
+            val reason = result.reasons.single { it.condition == ConditionKey.TARGET_GROUP }
+            assertEquals(ConditionResult.UNKNOWN, reason.result)
+            assertTrue(group in reason.message, reason.message)
+        }
+        assertEquals(Verdict.ELIGIBLE, inputs.evaluate(candidate, analyzed, member).verdict)
+    }
+
+    @Test
+    fun `제목이 장학금인 공고는 출처와 상관없이 학생 조건 확인이 붙는다`() {
+        val analyzed = AnalyzedConditions(hash, notLimited, truncated = false, organizationOnly = false)
+        val gov24 =
+            candidate.copy(source = Source.GOV24, kind = AnnouncementKind.PUBLIC_SERVICE, title = "인문100년장학금")
+
+        val result = inputs.evaluate(gov24, analyzed, member)
+
+        assertEquals(Verdict.NEEDS_CHECK, result.verdict)
+        assertEquals(ConditionResult.UNKNOWN, result.reasons.single { it.condition == ConditionKey.STUDENT }.result)
     }
 }

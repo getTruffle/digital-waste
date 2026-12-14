@@ -48,7 +48,7 @@ class FeedApiTest : IntegrationTest() {
     }
 
     @Test
-    fun `피드는 모집 중 공고만 지원 가능·확인 필요·불가 순으로, 같은 판정 안에서는 관심 분야 일치와 마감 임박 순으로 준다`() {
+    fun `피드는 모집 중 공고만 불가를 맨 뒤로, 그 앞은 관심 분야 일치·판정·마감 임박 순으로 준다`() {
         val userId = member()
         val eligible = createAnnouncement(title = "지원 가능", applyEndDate = LocalDate.parse("2026-12-31"))
         createAnalysis(eligible, open.copy(age = upTo39))
@@ -65,9 +65,9 @@ class FeedApiTest : IntegrationTest() {
             jsonPath("$.totalItems") { value(4) }
             jsonPath(
                 "$.items[*].announcement.title",
-            ) { value(contains("지원 가능", "확인 필요 · 관심 분야", "확인 필요 · 마감 임박", "불가")) }
-            jsonPath("$.items[*].verdict") { value(contains("eligible", "needs_check", "needs_check", "ineligible")) }
-            jsonPath("$.items[1].interestMatch") { value(true) }
+            ) { value(contains("확인 필요 · 관심 분야", "지원 가능", "확인 필요 · 마감 임박", "불가")) }
+            jsonPath("$.items[*].verdict") { value(contains("needs_check", "eligible", "needs_check", "ineligible")) }
+            jsonPath("$.items[0].interestMatch") { value(true) }
             jsonPath("$.items[0].additionalCheckCount") { value(0) }
             jsonPath("$.items[0].announcement.attribution.originalUrl") { exists() }
             jsonPath("$.items[0].announcement.notices.aiDisclaimer") { value(LegalNotices.AI_DISCLAIMER) }

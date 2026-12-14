@@ -112,6 +112,17 @@ class EvidenceCheckTest {
     }
 
     @Test
+    fun `'26년 같은 연도 약칭은 더 긴 업력으로 읽지 않는다`() {
+        val sevenYears = listOf("pre_founding", "under_1_year", "years_1_to_3", "years_3_to_7")
+        val body = "$ANALYSIS_BODY\n\n(성장도약형) 창업 3년 이상 ~ 7년 미만 ※ 세부 입주기준은 '26년 중 수립 예정"
+
+        assertEquals(
+            emptyList(),
+            EvidenceCheck.apply(stage(valid, sevenYears, "(성장도약형) 창업 3년 이상 ~ 7년 미만"), body).failures,
+        )
+    }
+
+    @Test
     fun `위가 열린 업력 조건은 가장 낮은 단계의 하한 숫자로 확인한다`() {
         val body = "$ANALYSIS_BODY\n\n접수마감일 기준 창업 후 1년이상 경과한 기업"
         val openEnded =

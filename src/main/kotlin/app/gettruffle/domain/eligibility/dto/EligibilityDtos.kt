@@ -219,6 +219,7 @@ enum class ConditionKey {
     STAGE,
     APPLICANT,
     STUDENT,
+    TARGET_GROUP,
     ;
 
     @JsonValue
@@ -241,6 +242,8 @@ data class EvaluationFlags(
     val textOutdated: Boolean = false,
     val organizationOnly: Boolean = false,
     val studentOnly: Boolean = false,
+    // The group the announcement is for (soldiers, newlyweds), which a profile cannot confirm.
+    val targetGroup: String? = null,
 )
 
 // provenance: LLM means the evidence is a verified word-for-word quote of the announcement body; SOURCE means it is

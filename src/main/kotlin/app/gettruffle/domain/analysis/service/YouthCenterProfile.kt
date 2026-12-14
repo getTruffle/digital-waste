@@ -18,6 +18,8 @@ import app.gettruffle.domain.eligibility.dto.RegionCondition
 object YouthCenterProfile : SourceProfile {
     private const val STARTUP = "창업"
     private val COMMA = Regex(",")
+    private const val LOCAL_GOVERNMENT = "0054002"
+    private val DISTRICT = Regex(".+[시군구]")
     private val FIELDS =
         listOf(
             "취업" to InterestField.YOUTH_JOBS,
@@ -48,10 +50,24 @@ object YouthCenterProfile : SourceProfile {
         return FIELDS.filter { (word, _) -> classes.any { word in it } }.map { it.second }.toSet()
     }
 
-    override fun places(input: ProfileInput): List<Place> =
-        SourceProfiles.places(SourceProfiles.hintList(input, "regions"), PlaceBasis.COVERAGE)
+    override fun places(input: ProfileInput): List<Place> {
+        localAgency(input)?.let { return listOf(Place(it.region.json(), PlaceBasis.AGENCY)) }
+        return SourceProfiles.places(SourceProfiles.hintList(input, "regions"), PlaceBasis.COVERAGE)
+    }
 
     override fun conditions(input: ProfileInput): ExtractedConditions {
+        localAgency(input)?.let { agency ->
+            return ExtractedConditions(
+                region =
+                    RegionCondition(
+                        ConditionStatus.SPECIFIED,
+                        listOf(agency.region),
+                        subRegionOnly = agency.district,
+                        evidence = "온통청년 지자체 정책(지역 코드 전국): ${input.organization}",
+                        provenance = Provenance.SOURCE,
+                    ),
+            )
+        }
         val names = SourceProfiles.hintList(input, "regions")
         val regions = names.mapNotNull { Region.parse(it) }.distinct()
         if (Region.NATIONWIDE in names || regions.isEmpty()) return ExtractedConditions()
@@ -67,6 +83,25 @@ object YouthCenterProfile : SourceProfile {
                     provenance = Provenance.SOURCE,
                 ),
         )
+    }
+
+    private data class LocalAgency(
+        val region: Region,
+        val district: Boolean,
+    )
+
+    // A few local governments list every district code in the country; their policies are still theirs, so the
+    // registering agency's province stands in (a district office when the name goes on with a district).
+    private fun localAgency(input: ProfileInput): LocalAgency? {
+        if (SourceProfiles.hint(input, "pvsnInstGroupCd") != LOCAL_GOVERNMENT) return null
+        if (Region.NATIONWIDE !in SourceProfiles.hintList(input, "regions")) return null
+        val region = Region.leading(input.organization) ?: return null
+        val next =
+            input.organization
+                .orEmpty()
+                .substringAfter(" ", "")
+                .substringBefore(" ")
+        return LocalAgency(region, DISTRICT.matches(next))
     }
 
     private fun middleClasses(input: ProfileInput): List<String> =

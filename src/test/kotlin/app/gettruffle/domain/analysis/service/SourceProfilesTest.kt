@@ -183,8 +183,16 @@ class SourceProfilesTest {
 
         val counselling = build(gov24.byId("135200005045"))
         assertEquals(ApplicantType.INDIVIDUAL, counselling.applicantType)
-        // 0~120 is the portal default, not a statement that anyone may apply.
-        assertTrue(gov24.map { build(it) }.all { it.conditions["age"] == null })
+        // 0~120 is the portal default, not a statement that anyone may apply; a real limit becomes a source age.
+        gov24.forEach { draft ->
+            val ages = draft.sourceHints["지원조건"] as? Map<*, *>
+            val min = ages?.get("JA0110")?.toString()?.toIntOrNull() ?: 0
+            val max = ages?.get("JA0111")?.toString()?.toIntOrNull() ?: 120
+            val limited =
+                (min in 1 until 120 || max in 1 until 120) && !(min in 1 until 120 && max in 1 until 120 && min > max)
+            assertEquals(limited, build(draft).conditions["age"] != null, draft.externalId)
+        }
+        assertTrue(gov24.any { build(it).conditions["age"] != null })
     }
 
     @Test
@@ -351,6 +359,58 @@ class SourceProfilesTest {
         assertNull(TEST_JSON.convertValue(build(central).conditions, ExtractedConditions::class.java).region)
         val whole = TEST_JSON.convertValue(build(province).conditions, ExtractedConditions::class.java).region
         assertTrue(whole?.subRegionOnly == false)
+    }
+
+    @Test
+    fun `보조금24 지원 대상 나이는 포털 기본값이 아니면 출처 나이 조건이 된다`() {
+        val central = gov24.first { it.sourceHints["소관기관유형"] == "중앙행정기관" }
+
+        fun withAges(
+            min: Int,
+            max: Int,
+        ) = central.copy(sourceHints = central.sourceHints + ("지원조건" to mapOf("JA0110" to min, "JA0111" to max)))
+
+        val youth = TEST_JSON.convertValue(build(withAges(19, 39)).conditions, ExtractedConditions::class.java).age
+        assertEquals(19, youth?.minAge)
+        assertEquals(39, youth?.maxAge)
+        assertEquals(Provenance.SOURCE, youth?.provenance)
+        val adults = TEST_JSON.convertValue(build(withAges(18, 120)).conditions, ExtractedConditions::class.java).age
+        assertEquals(18, adults?.minAge)
+        assertNull(adults?.maxAge)
+        assertNull(TEST_JSON.convertValue(build(withAges(0, 120)).conditions, ExtractedConditions::class.java).age)
+    }
+
+    @Test
+    fun `온통청년 지자체 정책이 지역 코드를 전국으로 넣었으면 등록 기관의 시도로 본다`() {
+        val base = youthCenter[0]
+
+        fun local(organization: String) =
+            base.copy(
+                organization = organization,
+                sourceHints = base.sourceHints + mapOf("regions" to listOf("전국"), "pvsnInstGroupCd" to "0054002"),
+            )
+
+        val district = build(local("서울특별시 은평구"))
+        val region = TEST_JSON.convertValue(district.conditions, ExtractedConditions::class.java).region
+        assertEquals(listOf(Region.SEOUL), region?.regions)
+        assertTrue(region?.subRegionOnly == true)
+        assertEquals(listOf("seoul"), district.regions)
+
+        val province =
+            TEST_JSON.convertValue(
+                build(local("전남광주통합특별시 청년교육국 청년정책과")).conditions,
+                ExtractedConditions::class.java,
+            )
+        assertEquals(listOf(Region.JEONNAM_GWANGJU), province.region?.regions)
+        assertTrue(province.region?.subRegionOnly == false)
+
+        // A ministry's nationwide policy stays nationwide.
+        val ministry =
+            base.copy(
+                organization = "고용노동부",
+                sourceHints = base.sourceHints + mapOf("regions" to listOf("전국"), "pvsnInstGroupCd" to "0054001"),
+            )
+        assertNull(TEST_JSON.convertValue(build(ministry).conditions, ExtractedConditions::class.java).region)
     }
 
     @Test
