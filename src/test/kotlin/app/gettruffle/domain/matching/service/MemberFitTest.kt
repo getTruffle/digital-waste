@@ -106,6 +106,8 @@ class MemberFitTest {
         // Nor is it a sign that an employed member is someone else.
         val employed = ApplicantProfile(statuses = setOf(MemberStatus.EMPLOYED))
         assertEquals(0, MemberFit.penalty(candidate("청년 면접비 지원"), analyzed(limited), employed))
+        val unemployedOnly = OtherCondition("취업 상태", "미취업 청년(재직자 제외)", null, OtherCategory.EMPLOYMENT)
+        assertEquals(1, MemberFit.penalty(candidate("청년 면접비 지원"), analyzed(unemployedOnly), employed))
     }
 
     @Test

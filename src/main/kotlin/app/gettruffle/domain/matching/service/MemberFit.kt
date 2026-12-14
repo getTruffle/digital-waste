@@ -40,6 +40,7 @@ object MemberFit {
             "매출|상시\\s*근로자|업종|규모|법인|소상공인|중소|중견|정규직|기간제|개월|년\\s*이상|이내|전공|학년|학과|특성화|업력|수급|" +
                 "신입생|신규\\s*입학",
         )
+    private val BENEFIT_LIMIT = Regex("제한|수급")
     private val STARTUP_FIELDS = setOf("commercialization", "facility_incubation", "r_and_d")
 
     // Title words that tie a programme to an industry; an empty match says nothing. Furniture, materials and the
@@ -164,9 +165,10 @@ object MemberFit {
             }
 
             // Given up looking is not looking: a job seeker is someone else too.
-            // A limit or exclusion turns the status around (benefit recipients may not take part): no sign either way.
+            // A limit on benefit recipients is about benefits, not about working: no sign either way. An exclusion of the
+            // employed ("unemployed, the employed excluded") still is one for an employed member.
             OtherCategory.EMPLOYMENT -> {
-                !TURNED.containsMatchIn(text) &&
+                !BENEFIT_LIMIT.containsMatchIn(text) &&
                     (
                         (
                             SEEKING.containsMatchIn(text) &&
