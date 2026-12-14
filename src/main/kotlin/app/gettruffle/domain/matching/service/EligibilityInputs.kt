@@ -9,6 +9,7 @@ import app.gettruffle.domain.eligibility.dto.ApplicantProfile
 import app.gettruffle.domain.eligibility.dto.EligibilityResult
 import app.gettruffle.domain.eligibility.dto.EvaluationFlags
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
+import app.gettruffle.domain.eligibility.dto.OtherCategory
 import app.gettruffle.domain.eligibility.service.Eligibility
 import org.slf4j.LoggerFactory
 import org.springframework.stereotype.Component
@@ -43,6 +44,14 @@ class EligibilityInputs(
                     (listOfNotNull(TARGET_GROUP.find(candidate.title)?.value) + candidate.audience.map { it.label })
                         .joinToString(", ")
                         .ifEmpty { null },
+                requirements =
+                    text
+                        ?.conditions
+                        ?.others
+                        .orEmpty()
+                        .map { it.resolvedCategory() }
+                        .filter { it != OtherCategory.OTHER },
+                maybeNotApplicable = text?.applicable == false,
             )
         return Eligibility.evaluate(text?.conditions, sourceConditions(candidate), profile, flags)
     }

@@ -7,6 +7,7 @@ import app.gettruffle.domain.announcement.dto.ApplicantType
 import app.gettruffle.domain.eligibility.dto.AgeCondition
 import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
+import app.gettruffle.domain.eligibility.dto.OtherCategory
 import app.gettruffle.domain.eligibility.dto.OtherCondition
 import app.gettruffle.domain.eligibility.dto.Provenance
 import app.gettruffle.domain.eligibility.dto.Region
@@ -86,6 +87,8 @@ object AnalysisOutputs {
     private fun attributes(node: JsonNode): AnalysisAttributes {
         val newLoan = node.path("newLoan")
         if (!newLoan.isMissingNode && !newLoan.isNull && !newLoan.isBoolean) invalid("attributes.newLoan")
+        val applicable = node.path("applicable")
+        if (!applicable.isMissingNode && !applicable.isNull && !applicable.isBoolean) invalid("attributes.applicable")
         return AnalysisAttributes(
             newLoan = if (newLoan.isBoolean) newLoan.booleanValue() else null,
             newLoanEvidence = text(node, "newLoanEvidence", TEXT_CHARS, "attributes.newLoanEvidence"),
@@ -96,6 +99,7 @@ object AnalysisOutputs {
                     ApplicantType::json,
                     "attributes.applicantType",
                 ),
+            applicable = if (applicable.isBoolean) applicable.booleanValue() else null,
         )
     }
 
@@ -165,6 +169,10 @@ object AnalysisOutputs {
                 description =
                     text(item, "description", TEXT_CHARS, "others.description") ?: invalid("others.description"),
                 evidence = text(item, "evidence", TEXT_CHARS, "others.evidence"),
+                category =
+                    item.path("category").takeUnless { it.isMissingNode || it.isNull }?.let {
+                        enum(it, OtherCategory.entries, OtherCategory::json, "others.category")
+                    },
             )
         }
     }

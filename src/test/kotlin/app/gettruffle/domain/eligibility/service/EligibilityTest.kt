@@ -12,6 +12,7 @@ import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.EligibilityResult
 import app.gettruffle.domain.eligibility.dto.EvaluationFlags
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
+import app.gettruffle.domain.eligibility.dto.OtherCategory
 import app.gettruffle.domain.eligibility.dto.OtherCondition
 import app.gettruffle.domain.eligibility.dto.Provenance
 import app.gettruffle.domain.eligibility.dto.Region
@@ -20,8 +21,11 @@ import app.gettruffle.domain.eligibility.dto.RegionCondition
 import app.gettruffle.domain.eligibility.dto.StageCondition
 import app.gettruffle.domain.eligibility.dto.StartupStage
 import app.gettruffle.domain.eligibility.dto.Verdict
+import app.gettruffle.support.TEST_JSON
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 class EligibilityTest {
     private val open = ConditionStatus.NOT_MENTIONED
@@ -404,4 +408,47 @@ class EligibilityTest {
     }
 
     private fun EligibilityResult.of(key: ConditionKey) = reasons.single { it.condition == key }.result
+
+    @Test
+    fun `군 복무·소득 같은 핵심 추가 조건이 있으면 지원 가능이 아니라 확인 필요다`() {
+        val core = EvaluationFlags(requirements = listOf(OtherCategory.MILITARY, OtherCategory.INCOME))
+
+        val result = Eligibility.evaluate(notLimited, null, member, core)
+
+        assertEquals(Verdict.NEEDS_CHECK, result.verdict)
+        assertEquals("추가 조건: 군 복무·소득·재산 조건이 있음 → 본인이 해당하는지 확인 필요", result.reasons.last().message)
+        assertEquals(Verdict.ELIGIBLE, Eligibility.evaluate(notLimited, null, member).verdict)
+    }
+
+    @Test
+    fun `종류가 없는 이전 분석의 추가 조건은 이름과 설명의 낱말로 종류를 읽는다`() {
+        assertEquals(OtherCategory.MILITARY, OtherCondition("대상", "군 복무 중인 병", null).resolvedCategory())
+        assertEquals(OtherCategory.INCOME, OtherCondition("소득", "중위소득 150% 이하", null).resolvedCategory())
+        assertEquals(OtherCategory.EMPLOYMENT, OtherCondition("취업 상태", "미취업 청년", null).resolvedCategory())
+        assertEquals(OtherCategory.OTHER, OtherCondition("중복 수혜", "타 사업 중복 지원 불가", null).resolvedCategory())
+        assertEquals(
+            OtherCategory.OTHER,
+            OtherCondition("대상", "군 복무 중인 병", null, OtherCategory.OTHER).resolvedCategory(),
+        )
+        // An exception is an explanation, and "out of school" is a group rather than a student.
+        assertEquals(OtherCategory.OTHER, OtherCondition("나이 예외", "군 복무자는 복무 기간만큼 연장", null).resolvedCategory())
+        assertEquals(OtherCategory.SPECIAL_GROUP, OtherCondition("대상", "학교 밖 청소년", null).resolvedCategory())
+        // Stored before kinds existed: the key is absent altogether.
+        val stored = """{"label":"소득","description":"중위소득 150% 이하","evidence":null}"""
+        assertEquals(null, TEST_JSON.readValue(stored, OtherCondition::class.java).category)
+    }
+
+    @Test
+    fun `추가 조건은 저장했다 읽어도 같고 계산한 종류는 저장하지 않는다`() {
+        val conditions =
+            notLimited.copy(
+                others = listOf(OtherCondition("소득", "중위소득 150% 이하", "중위소득 150% 이하인 자", OtherCategory.INCOME)),
+            )
+
+        val stored = TEST_JSON.writeValueAsString(conditions)
+
+        assertEquals(conditions, TEST_JSON.readValue(stored, ExtractedConditions::class.java))
+        assertFalse("resolvedCategory" in stored)
+        assertTrue("\"category\":\"income\"" in stored)
+    }
 }

@@ -25,7 +25,8 @@ object Eligibility {
     // 3 (2026-12-14): the same for a source age; announcements for a specific group are a check.
     // 4 (2026-12-14): a residence quote that names an office, head office or company is a business location.
     // 5 (2026-12-14): a text age that rules the member out is a check when the source's own age admits them.
-    const val VERSION = 5
+    // 6 (2026-12-14): a core extra requirement (military service, income, job status) is a check (owner decision).
+    const val VERSION = 6
 
     private val RESIDENCE_WORDS = Regex("거주|주민등록|주소|전입")
     private val LOCATION_WORDS = Regex("사업장|소재|사무소|본점|본사|법인")
@@ -72,6 +73,14 @@ object Eligibility {
             reasons +=
                 unknown(ConditionKey.APPLICANT, "신청 주체: 사업자(개인사업자 포함)·기관이 신청하는 공고로 보임 → 확인 필요", null)
         }
+        if (flags.maybeNotApplicable) {
+            reasons +=
+                unknown(ConditionKey.APPLICANT, "신청 대상: 신청해서 받는 공고가 아닐 수 있음(기관 사업·안내·광고) → 원문 확인 필요", null)
+        }
+        if (flags.requirements.isNotEmpty()) {
+            val kinds = flags.requirements.distinct().joinToString("·") { it.label }
+            reasons += unknown(ConditionKey.REQUIREMENT, "추가 조건: $kinds 조건이 있음 → 본인이 해당하는지 확인 필요", null)
+        }
         flags.targetGroup?.let { group ->
             reasons += unknown(ConditionKey.TARGET_GROUP, "대상: '$group' 대상 공고로 보임 → 본인이 해당하는지 확인 필요", null)
         }
@@ -84,7 +93,9 @@ object Eligibility {
                 reasons.any { it.result == ConditionResult.UNKNOWN } -> Verdict.NEEDS_CHECK
                 else -> Verdict.ELIGIBLE
             }
-        return EligibilityResult(verdict, reasons, text?.others.orEmpty(), VERSION)
+        // The kind shown with each extra check is the one the verdict used, even for analyses made before kinds.
+        val checks = text?.others.orEmpty().map { it.copy(category = it.resolvedCategory()) }
+        return EligibilityResult(verdict, reasons, checks, VERSION)
     }
 
     // A source region is where the program runs, with no word on whether it means residence. It keeps an unstated

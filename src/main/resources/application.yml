@@ -133,8 +133,8 @@ app:
     lease: 10m
     daily-calls: 3000
     daily-tokens: 40000000
-    # v7 adopted 2026-12-14: v6 plus clear age reference dates (business year, closing day) kept as specified.
-    prompt-version: v7
+    # v8 adopted 2026-12-14: v7 plus whether anyone applies at all and a kind for each extra condition.
+    prompt-version: v8
   ingestion:
     enabled: true
     run-on-startup: false

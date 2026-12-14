@@ -5,6 +5,7 @@ import app.gettruffle.domain.analysis.client.StubLanguageModel
 import app.gettruffle.domain.analysis.dto.AnalysisAttributes
 import app.gettruffle.domain.announcement.dto.ApplicantType
 import app.gettruffle.domain.eligibility.dto.ConditionStatus
+import app.gettruffle.domain.eligibility.dto.OtherCategory
 import app.gettruffle.domain.eligibility.dto.Provenance
 import app.gettruffle.domain.eligibility.dto.Region
 import app.gettruffle.domain.eligibility.dto.StartupStage
@@ -195,5 +196,32 @@ class AnalysisOutputsTest {
         assertEquals(ConditionStatus.AMBIGUOUS, output.conditions.region?.status)
         assertEquals(ConditionStatus.AMBIGUOUS, output.conditions.stage?.status)
         assertEquals("공고일 기준 만 39세 이하 예비창업자", output.summary.target)
+    }
+
+    @Test
+    fun `v8 출력은 신청 대상 여부와 추가 조건 종류를 읽고 이전 출력에는 없어도 된다`() {
+        val tree = TEST_JSON.readTree(fixture("llm/valid.json")) as ObjectNode
+        (tree.path("attributes") as ObjectNode).put("applicable", false)
+        val others = (tree.path("conditions") as ObjectNode).putArray("others")
+        others
+            .addObject()
+            .put(
+                "label",
+                "군 복무",
+            ).put("description", "군 복무 중인 병")
+            .put("evidence", "만 39세 이하")
+            .put("category", "military")
+
+        val output = AnalysisOutputs.parse(tree.toString(), TEST_JSON, 2)
+
+        assertEquals(false, output.attributes.applicable)
+        assertEquals(
+            OtherCategory.MILITARY,
+            output.conditions.others
+                .single()
+                .category,
+        )
+        val old = AnalysisOutputs.parse(fixture("llm/valid.json"), TEST_JSON, 2)
+        assertEquals(null, old.attributes.applicable)
     }
 }
