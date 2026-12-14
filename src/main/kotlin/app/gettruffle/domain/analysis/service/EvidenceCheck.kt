@@ -21,9 +21,6 @@ object EvidenceCheck {
     private val WHITESPACE = Regex("\\s+")
     private const val MIN_CHARS = 5
 
-    // Suffix on a dropped extra condition's mark when it was of no core kind (AnalysisConditions reads it).
-    const val MINOR = "minor"
-
     // A preference, extra points or a conditional route is not a limit; the words are read just past the quote too.
     private val PREFERENCE = Regex("우대|가점|가산|우선|조건부")
     private const val TRAILING_CHARS = 30
@@ -277,4 +274,7 @@ object EvidenceCheck {
     }
 
     private fun normalize(text: String) = WHITESPACE.replace(text, " ").trim()
+
+    // Suffix on a dropped extra condition's mark when it was of no core kind (AnalysisConditions reads it).
+    const val MINOR = "minor"
 }
