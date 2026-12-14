@@ -50,6 +50,9 @@ object EvidenceCheck {
             "(?:및|또는|이나|·|,|/)\\s*(?:[가-힣A-Za-z]+\\s*){0,2}?$FOUNDED_WORDS|$FOUNDED_WORDS\\s*(?:및|또는|이나|·|,|/)",
         )
 
+    // Anyone at all ("members of the public interested in founding and pre-founders") is open to founded applicants too.
+    private val OPEN_AUDIENCE = Regex("일반인|누구나|(?<![가-힣])(?:시민|주민)(?!\\s*등록)|관심\\s*(?:이\\s*)?있는")
+
     // A line elsewhere that names the same province can open a second way the quoted line does not show: a purpose
     // line quoted while the target line reads "students there, or residents there".
     private val ELSEWHERE_WAY = Regex("재학|재직|보호자|친권자|배우자|부\\s*/?\\s*모")
@@ -190,7 +193,11 @@ object EvidenceCheck {
                 // Pre-founding alone has no business age to pin, so any founded group or business age nearby widens it.
                 val preFoundingOnly = it.allowed == listOf(StartupStage.PRE_FOUNDING)
                 val foundedToo =
-                    preFoundingOnly && (FOUNDED_GROUP.containsMatchIn(around) || YEAR_COUNT.containsMatchIn(around))
+                    preFoundingOnly &&
+                        (
+                            FOUNDED_GROUP.containsMatchIn(around) || YEAR_COUNT.containsMatchIn(around) ||
+                                OPEN_AUDIENCE.containsMatchIn(around)
+                        )
                 val wider = EXCEPTION.containsMatchIn(around) || longer || foundedToo
                 val backed =
                     limit(it.evidence) && !preFoundingMissed && !wider &&

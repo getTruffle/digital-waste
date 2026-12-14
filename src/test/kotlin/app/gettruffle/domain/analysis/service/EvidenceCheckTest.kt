@@ -232,6 +232,19 @@ class EvidenceCheckTest {
     }
 
     @Test
+    fun `일반인이나 누구나처럼 열린 대상이 예비창업자와 함께 나오면 예비창업자만 허용을 모호함으로 바꾼다`() {
+        val preOnly = listOf("pre_founding")
+        val open = "창업에 관심 있는 일반인 및 예비창업자"
+        val body = "$ANALYSIS_BODY\n\n[지원 대상] $open"
+
+        assertEquals(listOf("stage"), EvidenceCheck.apply(stage(valid, preOnly, open), body).failures)
+        listOf("사업자 등록을 하지 않은 예비창업자", "주민등록상 서울시 거주 예비창업자", "서울시민인 예비창업자").forEach { narrow ->
+            val plain = "$ANALYSIS_BODY\n\n[지원 대상] $narrow"
+            assertEquals(emptyList(), EvidenceCheck.apply(stage(valid, preOnly, narrow), plain).failures, narrow)
+        }
+    }
+
+    @Test
     fun `같은 시도를 말하는 다른 줄에 재학이나 부모 같은 다른 길이 있으면 근거 줄이 달라도 지역을 모호함으로 바꾼다`() {
         val purpose = "세종시 거주 다문화가정 또는 북한이탈주민 대상으로 장학금 지원"
         val body =

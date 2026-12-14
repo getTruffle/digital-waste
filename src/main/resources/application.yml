@@ -133,8 +133,8 @@ app:
     lease: 10m
     daily-calls: 3000
     daily-tokens: 40000000
-    # v4 adopted 2026-12-14: no narrowing extraction on the golden set, unlike v2.
-    prompt-version: v4
+    # v6 adopted 2026-12-14: fewer narrowing and missed extractions than v4 on 300 labelled open announcements, none on the golden set.
+    prompt-version: v6
   ingestion:
     enabled: true
     run-on-startup: false
