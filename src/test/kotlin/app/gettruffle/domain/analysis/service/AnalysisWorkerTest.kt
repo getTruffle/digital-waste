@@ -206,12 +206,13 @@ class AnalysisWorkerTest : IntegrationTest() {
     }
 
     @Test
-    fun `키·결제 오류면 시도 횟수를 쓰지 않고 10분 쉬며 관리자에게 바로 한 번 알리고 복구도 알린다`() {
-        val id = createAnnouncement(bodyText = ANALYSIS_BODY)
+    fun `키·결제 오류면 시도 횟수를 쓰지 않고 10분 쉬며 한 건으로만 확인하고 관리자에게 바로 한 번, 복구도 알린다`() {
+        val id = createAnnouncement(applyEndDate = TODAY.plusDays(1), bodyText = ANALYSIS_BODY)
+        repeat(2) { createAnnouncement(bodyText = ANALYSIS_BODY) }
         fakeModel.responder = { throw LanguageModelException("Claude answered 401", unavailable = true) }
         val watched = workerWith(properties)
 
-        watched.runOnce()
+        assertEquals(3, watched.runOnce().claimed)
 
         val row = analysis(id)
         assertEquals("PENDING", row["status"])
@@ -230,8 +231,27 @@ class AnalysisWorkerTest : IntegrationTest() {
 
         fakeModel.reset()
         clock.advance(Duration.ofMinutes(11))
-        assertEquals(1, watched.runOnce().succeeded)
+        assertEquals(AnalysisRun(0, 1, 1, 0, 0, false), watched.runOnce())
         assertEquals("[Truffle 운영] 분석 호출 복구", mailer.sentTo(OPS).last().subject)
+        assertEquals(2, mailer.sentTo(OPS).size)
+        assertEquals(2, watched.runOnce().succeeded)
+    }
+
+    @Test
+    fun `바쁨 알림 뒤에 키 오류가 나면 쓸 수 없음도 따로 알린다`() {
+        createAnnouncement(bodyText = ANALYSIS_BODY)
+        fakeModel.responder = { throw LanguageModelException("Claude answered 429", busy = true) }
+        val watched = workerWith(properties)
+        repeat(17) {
+            watched.runOnce()
+            clock.advance(Duration.ofMinutes(2))
+        }
+        assertEquals(listOf("[Truffle 운영] 분석 호출이 30분 넘게 막힘"), mailer.sentTo(OPS).map { it.subject })
+
+        fakeModel.responder = { throw LanguageModelException("Claude answered 401", unavailable = true) }
+        watched.runOnce()
+
+        assertEquals("[Truffle 운영] 분석 모델을 쓸 수 없음", mailer.sentTo(OPS).last().subject)
         assertEquals(2, mailer.sentTo(OPS).size)
     }
 

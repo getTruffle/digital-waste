@@ -40,12 +40,15 @@ class AnalysisWorker(
     @Volatile
     private var pausedUntil: Instant? = null
 
-    // When busy or unavailable answers began with no success since, and whether operators were told.
+    // When busy or unavailable answers began with no success since, and which of the two operators were told about.
     @Volatile
     private var troubleSince: Instant? = null
 
     @Volatile
-    private var troubleAlerted = false
+    private var alertedUnavailable = false
+
+    @Volatile
+    private var alertedBusy = false
 
     @Volatile
     private var modelErrorAlertedAt: Instant? = null
@@ -66,13 +69,9 @@ class AnalysisWorker(
             alertLimit()
             return AnalysisRun(enqueued, claimed = 0, succeeded = 0, retried = 0, failed = 0, limited = true)
         }
-        val claimed =
-            queue.claim(
-                version,
-                minOf(properties.concurrency, budget),
-                properties.lease,
-                properties.maxAttempts,
-            )
+        // While the provider keeps refusing, one call is enough to notice it is back; the rest would only fill the ledger.
+        val size = if (troubleSince != null) 1 else minOf(properties.concurrency, budget)
+        val claimed = queue.claim(version, size, properties.lease, properties.maxAttempts)
         val inputs = originals.find(claimed.map { it.announcementId }).associateBy { it.id }
         val results =
             Executors.newVirtualThreadPerTaskExecutor().use { executor ->
@@ -92,23 +91,36 @@ class AnalysisWorker(
     }
 
     // Runs after each batch on the scheduler thread. An unusable account is reported at once; busy answers only once
-    // they have lasted long enough to be more than a burst (a monthly spend cap also answers 429). A success ends it.
+    // they have lasted long enough to be more than a burst (a monthly spend cap also answers 429). Busy answers next to
+    // successes are a rate limit at work, not an outage. A success with nothing unusable ends the trouble.
     private fun watchProvider(results: List<Processed>) {
         val now = clock.instant()
         val unavailable = results.firstOrNull { it.reason == AnalysisFailureReason.MODEL_UNAVAILABLE }
         val busy = results.firstOrNull { it.reason == AnalysisFailureReason.MODEL_BUSY }
-        val trouble = unavailable ?: busy
-        if (trouble != null) {
-            val since = troubleSince ?: now.also { troubleSince = it }
-            val due = unavailable != null || !Duration.between(since, now).minus(BUSY_ALERT_AFTER).isNegative
-            if (due && !troubleAlerted) {
-                troubleAlerted = true
-                alertTrouble(trouble, since, unavailable != null)
+        val succeeded = results.any { it.status == AnalysisStatus.SUCCEEDED }
+        when {
+            unavailable != null -> {
+                val since = troubleSince ?: now.also { troubleSince = it }
+                if (!alertedUnavailable) {
+                    alertedUnavailable = true
+                    alertTrouble(unavailable, since, unavailable = true)
+                }
             }
-        } else if (results.any { it.status == AnalysisStatus.SUCCEEDED }) {
-            troubleSince?.let { since -> if (troubleAlerted) alertRecovered(since) }
-            troubleSince = null
-            troubleAlerted = false
+
+            busy != null && !succeeded -> {
+                val since = troubleSince ?: now.also { troubleSince = it }
+                if (!alertedBusy && !Duration.between(since, now).minus(BUSY_ALERT_AFTER).isNegative) {
+                    alertedBusy = true
+                    alertTrouble(busy, since, unavailable = false)
+                }
+            }
+
+            succeeded -> {
+                troubleSince?.let { since -> if (alertedUnavailable || alertedBusy) alertRecovered(since) }
+                troubleSince = null
+                alertedUnavailable = false
+                alertedBusy = false
+            }
         }
         val exhausted =
             results.filter { it.status == AnalysisStatus.FAILED && it.reason == AnalysisFailureReason.MODEL_ERROR }
