@@ -1,8 +1,10 @@
 package app.gettruffle.domain.announcement.service
 
 import app.gettruffle.domain.announcement.dto.AnnouncementDraft
+import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.announcement.dto.UpsertOutcome
 import app.gettruffle.domain.announcement.repository.AnnouncementRepository
+import app.gettruffle.global.common.time.todayInSeoul
 import org.hibernate.id.uuid.UuidVersion7Strategy
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
@@ -45,6 +47,16 @@ class AnnouncementUpserts(
         }
     }
 
+    // Only announcements already stored are closed, so closed programmes never seen open are not added.
+    @Transactional
+    fun markClosed(
+        source: Source,
+        externalIds: Collection<String>,
+    ): Int {
+        val today = clock.todayInSeoul()
+        return externalIds.distinct().chunked(CLOSE_CHUNK).sumOf { announcements.markClosed(source.name, it, today) }
+    }
+
     // Cross-source duplicates are only flagged; both rows stay visible until someone reviews them.
     private fun markDuplicate(
         id: UUID,
@@ -58,6 +70,10 @@ class AnnouncementUpserts(
                 .findDuplicateCandidates(draft.source, organization, applyEndDate)
                 .firstOrNull { DuplicateKey.title(it.title) == key } ?: return
         announcements.markDuplicate(id, original.id)
+    }
+
+    private companion object {
+        const val CLOSE_CHUNK = 1_000
     }
 }
 

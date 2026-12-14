@@ -210,6 +210,28 @@ class AnnouncementIngestionTest : IntegrationTest() {
     }
 
     @Test
+    fun `출처가 마감으로 알린 공고는 저장분만 마감하고 처음 보는 것은 만들지 않으며 다시 나오면 마감을 푼다`() {
+        fakeSource.next = SourceBatch(listOf(draft(externalId = "1"), draft(externalId = "2")), emptyList(), 1)
+        ingestion.runAll()
+        clock.advance(Duration.ofDays(1))
+        fakeSource.next = SourceBatch(listOf(draft(externalId = "2")), emptyList(), 1, closedIds = listOf("1", "999"))
+
+        ingestion.runAll()
+
+        assertEquals(2, count("select count(*) from announcement"))
+        assertEquals(
+            1,
+            count("select count(*) from announcement where external_id = '1' and closed_on = date '2026-12-15'"),
+        )
+        assertEquals(1, count("select count(*) from announcement where external_id = '2' and closed_on is null"))
+
+        clock.advance(Duration.ofDays(1))
+        fakeSource.next = SourceBatch(listOf(draft(externalId = "1"), draft(externalId = "2")), emptyList(), 1)
+        ingestion.runAll()
+        assertEquals(0, count("select count(*) from announcement where closed_on is not null"))
+    }
+
+    @Test
     fun `국고보조금 응답도 두 번 수집해 중복이 없다`() {
         fakeSource.source = Source.SUBSIDY
         fakeSource.incremental = true

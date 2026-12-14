@@ -57,6 +57,30 @@ class AnnouncementApiTest : IntegrationTest() {
     }
 
     @Test
+    fun `출처가 마감으로 알린 상시 공고는 날짜와 관계없이 마감이고 모집 중·예정 목록에서 빠진다`() {
+        val closedRolling = createAnnouncement(title = "상시였다 마감", applyEndDate = null, rolling = true)
+        val closedEarly =
+            createAnnouncement(title = "일찍 마감", applyStartDate = TODAY.plusDays(1), applyEndDate = TODAY.plusDays(9))
+        val open = createAnnouncement(title = "상시", applyEndDate = null, rolling = true)
+        jdbc.update("update announcement set closed_on = ? where id in (?, ?)", TODAY, closedRolling, closedEarly)
+
+        mockMvc.get("/api/v1/announcements?status=open").andExpect {
+            jsonPath("$.items[*].id") { value(contains(open.toString())) }
+        }
+        mockMvc.get("/api/v1/announcements?status=upcoming").andExpect {
+            jsonPath("$.totalItems") { value(0) }
+        }
+        mockMvc.get("/api/v1/announcements?status=closed").andExpect {
+            jsonPath("$.items[*].status") { value(contains("closed", "closed")) }
+            jsonPath("$.totalItems") { value(2) }
+        }
+        mockMvc.get("/api/v1/announcements/$closedRolling").andExpect {
+            jsonPath("$.status") { value("closed") }
+            jsonPath("$.applyEndDate") { value(null as Any?) }
+        }
+    }
+
+    @Test
     fun `서울 자정이 지나면 마감일이 어제가 된 공고는 마감으로 바뀐다`() {
         val id = createAnnouncement(applyEndDate = TODAY)
         clock.advance(Duration.ofHours(15))

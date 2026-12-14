@@ -145,6 +145,8 @@ class AnnouncementIngestion(
                 )
             }
         }
+        val closed = if (batch.closedIds.isEmpty()) 0 else upserts.markClosed(source, batch.closedIds)
+        if (closed > 0) log.info("Announcements closed by source: source={} closed={}", source, closed)
         val counts = IngestionCounts(batch.fetched, created, updated, failedIds.size)
         runs.succeed(runId, counts, batch.apiCalls, failureNote(failedIds), batch.scanned)
         log.info(

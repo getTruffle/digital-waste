@@ -28,11 +28,12 @@ class YouthCenterSource(
     override val runOn: Set<DayOfWeek> get() = settings.runOn
 
     // The whole list (4,000 policies in 2026-12) comes in pages of up to 500. Closed policies carry no dates, so they
-    // would look open; they are left out rather than stored.
+    // would look open; they are not stored, only their ids go back to close a policy stored while it was open.
     override fun fetch(): SourceBatch {
         var calls = 0
         val drafts = mutableListOf<AnnouncementDraft>()
         val rejected = mutableListOf<String>()
+        val closed = mutableListOf<String>()
         try {
             var page = 1
             while (true) {
@@ -41,8 +42,15 @@ class YouthCenterSource(
                         calls++
                         fetchPage(page)
                     }
-                result.items
-                    .filter { it.path("aplyPrdSeCd").asString("") != CLOSED }
+                val (shut, listed) = result.items.partition { it.path("aplyPrdSeCd").asString("") == CLOSED }
+                shut.mapNotNullTo(closed) { node ->
+                    node
+                        .path("plcyNo")
+                        .asString("")
+                        .trim()
+                        .ifEmpty { null }
+                }
+                listed
                     .forEach { node ->
                         try {
                             drafts += YouthCenterNormalizer.normalize(node, json)
@@ -63,7 +71,7 @@ class YouthCenterSource(
         } catch (e: SourceFetchException) {
             throw e.afterCalls(calls)
         }
-        return SourceBatch(drafts, rejected, calls)
+        return SourceBatch(drafts, rejected, calls, closedIds = closed)
     }
 
     private fun fetchPage(page: Int): YouthCenterPage {

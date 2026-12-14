@@ -17,12 +17,15 @@ enum class AnnouncementStatus {
 
     companion object {
         // Rolling or undated periods stay open; the end date is inclusive.
+        // A closure the source reported outranks the dates (a rolling programme closes without one).
         fun of(
             applyStartDate: LocalDate?,
             applyEndDate: LocalDate?,
             today: LocalDate,
+            closedOn: LocalDate? = null,
         ): AnnouncementStatus =
             when {
+                closedOn != null -> CLOSED
                 applyStartDate != null && today < applyStartDate -> UPCOMING
                 applyEndDate != null && today > applyEndDate -> CLOSED
                 else -> OPEN

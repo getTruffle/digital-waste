@@ -55,6 +55,8 @@ class YouthCenterSourceTest {
                     it.externalId == "20261123005400214891"
             },
         )
+        // Their ids still come back, to close a policy stored while it was open.
+        assertEquals(listOf("20261126005400214896", "20261123005400214891").sorted(), batch.closedIds.sorted())
     }
 
     @Test

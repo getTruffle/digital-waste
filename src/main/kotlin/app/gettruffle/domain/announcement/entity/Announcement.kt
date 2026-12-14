@@ -48,4 +48,5 @@ class Announcement(
     val firstSeenAt: Instant,
     @Column(nullable = false)
     val lastSeenAt: Instant,
+    val closedOn: LocalDate? = null,
 ) : BaseEntity()

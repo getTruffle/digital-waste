@@ -38,6 +38,7 @@ private const val MATCHING_SELECT = """
 private const val OPEN_ON_DAY = """
     (a.apply_start_date is null or a.apply_start_date <= :today)
     and (a.apply_end_date is null or a.apply_end_date >= :today)
+    and a.closed_on is null
 """
 
 private const val WITHOUT_CURRENT_PROFILE = """
@@ -62,7 +63,7 @@ interface AnnouncementRepository : JpaRepository<Announcement, UUID> {
     @Query(
         """
         select a from Announcement a $PROFILE_JOIN
-        where a.applyStartDate > :today and $PROFILE_FILTER
+        where a.applyStartDate > :today and a.closedOn is null and $PROFILE_FILTER
         order by a.applyStartDate asc, a.id desc
         """,
     )
@@ -82,6 +83,7 @@ interface AnnouncementRepository : JpaRepository<Announcement, UUID> {
         select a from Announcement a $PROFILE_JOIN
         where (a.applyStartDate is null or a.applyStartDate <= :today)
           and (a.applyEndDate is null or a.applyEndDate >= :today)
+          and a.closedOn is null
           and $PROFILE_FILTER
         order by a.applyEndDate asc nulls last, a.id desc
         """,
@@ -100,8 +102,8 @@ interface AnnouncementRepository : JpaRepository<Announcement, UUID> {
     @Query(
         """
         select a from Announcement a $PROFILE_JOIN
-        where a.applyEndDate < :today and $PROFILE_FILTER
-        order by a.applyEndDate desc, a.id desc
+        where (a.applyEndDate < :today or a.closedOn is not null) and $PROFILE_FILTER
+        order by coalesce(a.closedOn, a.applyEndDate) desc, a.id desc
         """,
     )
     fun findClosed(
@@ -181,7 +183,24 @@ interface AnnouncementRepository : JpaRepository<Announcement, UUID> {
         originalId: UUID,
     ): Int
 
-    // Returns the hash stored before this call: null for a new row. updated_at moves only when the content does.
+    // Stored announcements a source now reports closed; ids never stored are ignored. The content did not change, so
+    // updated_at stays.
+    @Modifying
+    @Query(
+        value = """
+            update announcement set closed_on = :on
+            where source = :source and external_id in (:externalIds) and closed_on is null
+        """,
+        nativeQuery = true,
+    )
+    fun markClosed(
+        source: String,
+        externalIds: Collection<String>,
+        on: LocalDate,
+    ): Int
+
+    // Returns the hash stored before this call: null for a new row. updated_at moves only when the content does. Being
+    // listed again clears a closure.
     @Query(
         value = """
             with previous as (
@@ -210,6 +229,7 @@ interface AnnouncementRepository : JpaRepository<Announcement, UUID> {
                 raw_payload = excluded.raw_payload,
                 content_hash = excluded.content_hash,
                 last_seen_at = excluded.last_seen_at,
+                closed_on = null,
                 updated_at = case
                     when announcement.content_hash = excluded.content_hash then announcement.updated_at
                     else excluded.updated_at

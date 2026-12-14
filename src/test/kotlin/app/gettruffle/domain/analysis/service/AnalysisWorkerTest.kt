@@ -222,6 +222,8 @@ class AnalysisWorkerTest : IntegrationTest() {
     @Test
     fun `마감된 공고는 분석하지 않고 마감이 가까운 공고부터 분석한다`() {
         createAnnouncement(applyEndDate = TODAY.minusDays(1), bodyText = ANALYSIS_BODY)
+        val closedBySource = createAnnouncement(applyEndDate = null, rolling = true, bodyText = ANALYSIS_BODY)
+        jdbc.update("update announcement set closed_on = ? where id = ?", TODAY, closedBySource)
         val later = createAnnouncement(applyEndDate = TODAY.plusDays(30), bodyText = ANALYSIS_BODY)
         val sooner = createAnnouncement(applyEndDate = TODAY.plusDays(3), bodyText = ANALYSIS_BODY)
         val rolling = createAnnouncement(applyEndDate = null, rolling = true, bodyText = ANALYSIS_BODY)
