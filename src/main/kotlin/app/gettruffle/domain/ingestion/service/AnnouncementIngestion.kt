@@ -92,7 +92,7 @@ class AnnouncementIngestion(
                 val baseline = if (source.incremental) null else runs.baseline(source.source)
                 val reason = if (source.incremental) null else suspicion(source.source, batch, baseline)
                 if (reason == null) {
-                    apply(source.source, runId, batch, started, afterSuspicious = baseline?.suspicious == true)
+                    apply(source.source, runId, batch, started, baseline?.takeIf { it.suspicious })
                     batch
                 } else {
                     runs.suspect(
@@ -135,7 +135,15 @@ class AnnouncementIngestion(
         IngestionGuard.suspicion(
             batch.drafts.size,
             baseline?.validCount,
-            baseline?.let { upserts.endedSince(source, it.startedAt.atZone(SEOUL).toLocalDate()) } ?: 0,
+            baseline?.let {
+                upserts.endedSince(
+                    source,
+                    it.startedAt.atZone(SEOUL).toLocalDate(),
+                    batch.drafts.map { d ->
+                        d.externalId
+                    },
+                )
+            } ?: 0,
             properties.dropThreshold,
         )
 
@@ -145,7 +153,7 @@ class AnnouncementIngestion(
         runId: UUID,
         batch: SourceBatch,
         started: Instant,
-        afterSuspicious: Boolean,
+        afterSuspicious: GuardBaseline?,
     ) {
         var created = 0
         var updated = 0
@@ -169,11 +177,22 @@ class AnnouncementIngestion(
         }
         val closureNote = close(source, batch)
         val counts = IngestionCounts(batch.fetched, created, updated, failedIds.size)
-        val confirmed = if (afterSuspicious) "applied after a suspicious run: ${batch.drafts.size} valid" else null
+        // Back near the success before the suspicious run, the drop was a one-off; otherwise this run confirms it.
+        val recovered =
+            afterSuspicious?.succeededBefore?.let { batch.drafts.size >= it * (1 - properties.dropThreshold) } == true
+        val confirmed =
+            when {
+                afterSuspicious == null -> null
+                recovered -> "recovered after a suspicious run: ${batch.drafts.size} valid"
+                else -> "applied after a suspicious run: ${batch.drafts.size} valid"
+            }
         val note = listOfNotNull(failureNote(failedIds), closureNote, confirmed).joinToString("; ").ifEmpty { null }
         runs.succeed(runId, counts, batch.apiCalls, note, batch.scanned)
-        // The suspicious run held everything back; say that this one, measured against it, went in.
-        confirmed?.let { alert(source, "이상치 다음 실행 반영함 (직전 이상치 건수 기준)", it, batch.fetched, batch.apiCalls) }
+        // The suspicious run held everything back; say that this one went in, and whether the count came back.
+        confirmed?.let {
+            val subject = if (recovered) "이상치 뒤 회복 (반영함)" else "이상치 다음 실행 반영함 (직전 이상치 건수 기준)"
+            alert(source, subject, it, batch.fetched, batch.apiCalls)
+        }
         log.info(
             "Ingestion finished: source={} fetched={} created={} updated={} failed={} apiCalls={} tookMs={}",
             source,

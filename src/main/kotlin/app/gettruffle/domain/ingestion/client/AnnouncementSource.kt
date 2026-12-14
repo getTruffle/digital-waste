@@ -2,6 +2,7 @@ package app.gettruffle.domain.ingestion.client
 
 import app.gettruffle.domain.announcement.dto.AnnouncementDraft
 import app.gettruffle.domain.announcement.dto.Source
+import org.slf4j.Logger
 import org.springframework.http.client.ClientHttpResponse
 import java.time.DayOfWeek
 
@@ -44,4 +45,19 @@ class SourceFetchException(
     val apiCalls: Int = 0,
 ) : RuntimeException(message) {
     fun afterCalls(calls: Int) = SourceFetchException(message.orEmpty(), retryable, calls)
+}
+
+// Paging goes on past a short page that comes before the total, so a feed that quietly shrank its pages is logged
+// rather than hidden.
+internal fun warnShortPage(
+    log: Logger,
+    source: Source,
+    page: Int,
+    items: Int,
+    pageSize: Int,
+    total: Int,
+) {
+    if (items in 1 until pageSize && page * pageSize < total) {
+        log.warn("Short page before the total: source={} page={} items={} total={}", source, page, items, total)
+    }
 }

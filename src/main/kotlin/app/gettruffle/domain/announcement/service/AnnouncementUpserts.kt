@@ -51,12 +51,18 @@ class AnnouncementUpserts(
     @Transactional(readOnly = true)
     fun openCount(source: Source): Int = announcements.countOpen(source.name, clock.todayInSeoul()).toInt()
 
-    // Programmes that ended since a day, before today in Seoul: a date-filtered feed drops them without being broken.
+    // Programmes that ended since a day, before today in Seoul, and are not in the new batch: a date-filtered feed drops
+    // them without being broken. A feed that keeps listing closed programmes still has them, so they are not counted.
     @Transactional(readOnly = true)
     fun endedSince(
         source: Source,
         since: LocalDate,
-    ): Int = announcements.countEndedBetween(source.name, since, clock.todayInSeoul()).toInt()
+        listed: Collection<String>,
+    ): Int {
+        val today = clock.todayInSeoul()
+        if (listed.isEmpty()) return announcements.countEndedBetween(source.name, since, today).toInt()
+        return announcements.countEndedBetweenExcept(source.name, since, today, listed.distinct()).toInt()
+    }
 
     // Only announcements already stored are closed, so closed programmes never seen open are not added.
     @Transactional

@@ -1,10 +1,18 @@
 package app.gettruffle.domain.ingestion.service
 
 import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.announcement.service.AnnouncementUpserts
 import app.gettruffle.domain.ingestion.client.SourceBatch
 import app.gettruffle.domain.ingestion.client.SourceFetchException
+import app.gettruffle.domain.ingestion.config.IngestionProperties
+import app.gettruffle.domain.ingestion.dto.DailyScan
+import app.gettruffle.domain.ingestion.dto.IngestionCounts
+import app.gettruffle.domain.ingestion.dto.IngestionRunResponse
 import app.gettruffle.domain.ingestion.dto.IngestionStart
+import app.gettruffle.domain.ingestion.repository.IngestionRunRepository
+import app.gettruffle.global.mail.AdminMail
 import app.gettruffle.support.DEFAULT_NOW
+import app.gettruffle.support.FakeAnnouncementSource
 import app.gettruffle.support.IntegrationTest
 import app.gettruffle.support.bizinfoBatch
 import app.gettruffle.support.bizinfoEventBatch
@@ -15,10 +23,12 @@ import app.gettruffle.support.socialEnterpriseBatch
 import app.gettruffle.support.subsidyBatch
 import org.junit.jupiter.api.Test
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.core.task.SyncTaskExecutor
 import java.time.DayOfWeek
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
+import java.util.UUID
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -26,6 +36,21 @@ import kotlin.test.assertTrue
 class AnnouncementIngestionTest : IntegrationTest() {
     @Autowired
     private lateinit var ingestion: AnnouncementIngestion
+
+    @Autowired
+    private lateinit var realRuns: IngestionRuns
+
+    @Autowired
+    private lateinit var runRepository: IngestionRunRepository
+
+    @Autowired
+    private lateinit var upserts: AnnouncementUpserts
+
+    @Autowired
+    private lateinit var adminMail: AdminMail
+
+    @Autowired
+    private lateinit var properties: IngestionProperties
 
     @Test
     fun `같은 응답을 두 번 수집해도 공고는 중복되지 않고 두 번째는 바뀐 것이 없다`() {
@@ -196,6 +221,76 @@ class AnnouncementIngestionTest : IntegrationTest() {
     }
 
     @Test
+    fun `이상치 다음 실행이 원래 건수로 돌아오면 회복으로 반영하고 알린다`() {
+        fakeSource.next = kStartupBatch("kstartup/announcements-open-all.json")
+        ingestion.runAll()
+        val full = fakeSource.next
+        fakeSource.next = kStartupBatch("kstartup/announcements-open.json")
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
+        fakeSource.next = full
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
+
+        assertEquals(listOf("SUCCEEDED", "SUSPICIOUS", "SUCCEEDED"), runs().map { it.status })
+        assertEquals("recovered after a suspicious run: 132 valid", runs()[2].errorMessage)
+        val subjects = mailer.sentTo("ops@gettruffle.app").map { it.subject }
+        assertTrue(subjects[1].contains("이상치 뒤 회복"))
+    }
+
+    @Test
+    fun `이상치와 같은 날 다시 실행하면 급감을 확정하지 않고 다음 날 실행이 확정한다`() {
+        fakeSource.next = kStartupBatch("kstartup/announcements-open-all.json")
+        ingestion.runAll()
+        fakeSource.next = kStartupBatch("kstartup/announcements-open.json")
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
+        clock.advance(Duration.ofMinutes(10))
+        ingestion.runAll()
+
+        assertEquals(listOf("SUCCEEDED", "SUSPICIOUS", "SUSPICIOUS"), runs().map { it.status })
+        assertTrue(checkNotNull(runs()[2].errorMessage).startsWith("valid announcements dropped from 132"))
+
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
+        assertEquals("applied after a suspicious run: 20 valid", runs()[3].errorMessage)
+    }
+
+    @Test
+    fun `유효한 공고가 0건이었던 이상치 실행은 기준이 되지 않는다`() {
+        fakeSource.next = kStartupBatch("kstartup/announcements-open-all.json")
+        ingestion.runAll()
+        fakeSource.next = SourceBatch(emptyList(), emptyList(), 1)
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
+        fakeSource.next = SourceBatch(listOf(draft()), emptyList(), 1)
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
+
+        assertEquals(listOf("SUCCEEDED", "SUSPICIOUS", "SUSPICIOUS"), runs().map { it.status })
+        assertTrue(checkNotNull(runs()[2].errorMessage).startsWith("valid announcements dropped from 132"))
+    }
+
+    @Test
+    fun `마감된 공고를 계속 주는 출처는 그 공고가 이번에도 있으면 기준에서 빼지 않는다`() {
+        val day = LocalDate.parse("2026-12-14")
+        val ids = (1..100).map { it.toString() }
+
+        // 1-60 end today; a full-list feed keeps listing them after they end.
+        fun drafts(keep: List<String>) =
+            keep.map { id -> draft(externalId = id, applyEndDate = if (id.toInt() <= 60) day else day.plusDays(30)) }
+        fakeSource.next = SourceBatch(drafts(ids), emptyList(), 1)
+        ingestion.runAll()
+        // Next day the feed is broken: 30 ended ones still listed and only 4 of the 40 open.
+        fakeSource.next = SourceBatch(drafts(ids.take(30) + ids.slice(60..63)), emptyList(), 1)
+        clock.advance(Duration.ofDays(1))
+        ingestion.runAll()
+
+        assertEquals("SUSPICIOUS", runs().last().status)
+        assertEquals("valid announcements dropped from 100 (70 after 30 ended) to 34", runs().last().errorMessage)
+    }
+
+    @Test
     fun `해가 바뀌어 접수 기간이 끝난 공고가 한꺼번에 빠져도 급감으로 보지 않는다`() {
         val all = kStartupBatch("kstartup/announcements-open-all.json").drafts
         val newYear = LocalDate.parse("2027-01-01")
@@ -355,6 +450,50 @@ class AnnouncementIngestionTest : IntegrationTest() {
 
         assertEquals(4, count("select count(*) from announcement where source = 'SUBSIDY'"))
         assertEquals(listOf(Counts(4, 4, 0, 0, 2), Counts(4, 0, 0, 0, 2)), runs().map { it.counts })
+    }
+
+    @Test
+    fun `한 출처의 실행 기록이나 조용한 고장 확인이 실패해도 뒤 출처는 수집한다`() {
+        val failing =
+            object : IngestionRuns(runRepository, clock) {
+                override fun start(source: Source): IngestionRunResponse =
+                    if (source == Source.K_STARTUP) error("database down") else realRuns.start(source)
+
+                override fun succeed(
+                    id: UUID,
+                    counts: IngestionCounts,
+                    apiCalls: Int,
+                    note: String?,
+                    scanned: Int?,
+                ) = realRuns.succeed(id, counts, apiCalls, note, scanned)
+
+                override fun scannedByDay(source: Source): List<DailyScan> = error("scan query failed")
+            }
+
+        fun incremental(source: Source) =
+            FakeAnnouncementSource().apply {
+                this.source = source
+                incremental = true
+            }
+        val bizinfo = incremental(Source.BIZINFO)
+        val scholarship = incremental(Source.KOSAF_SCHOLARSHIP)
+        val isolated =
+            AnnouncementIngestion(
+                listOf(fakeSource, bizinfo, scholarship),
+                failing,
+                upserts,
+                adminMail,
+                properties,
+                SyncTaskExecutor(),
+                clock,
+            )
+
+        isolated.runAll()
+
+        assertEquals(0, fakeSource.calls.get())
+        assertEquals(1, bizinfo.calls.get())
+        assertEquals(1, scholarship.calls.get())
+        assertEquals(listOf("SUCCEEDED", "SUCCEEDED"), runs().map { it.status })
     }
 
     @Test
