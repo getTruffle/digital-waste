@@ -10,6 +10,7 @@ import app.gettruffle.domain.announcement.dto.AnnouncementProfileResponse
 import app.gettruffle.domain.announcement.dto.AnnouncementStatus
 import app.gettruffle.domain.announcement.dto.AnnouncementSummaryResponse
 import app.gettruffle.domain.announcement.dto.ApplicantType
+import app.gettruffle.domain.announcement.dto.Audience
 import app.gettruffle.domain.announcement.dto.MatchingCandidate
 import app.gettruffle.domain.announcement.dto.MatchingRow
 import app.gettruffle.domain.announcement.dto.Place
@@ -175,6 +176,12 @@ class Announcements(
             applicantType = getApplicantType()?.let(ApplicantType::valueOf),
             interestFields = getInterestFields()?.split(',')?.filter { it.isNotEmpty() }.orEmpty(),
             regions = getRegions()?.split(',')?.filter { it.isNotEmpty() }.orEmpty(),
+            audience =
+                getAudience()
+                    ?.split(',')
+                    ?.mapNotNull { Audience.parse(it) }
+                    .orEmpty()
+                    .toSet(),
             sourceConditions = getConditions(),
             summaryHidden = source in properties.summaryHiddenSources,
         )

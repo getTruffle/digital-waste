@@ -445,6 +445,34 @@ class SourceProfilesTest {
     }
 
     @Test
+    fun `온통청년 학력·취업 상태 코드가 제한 없음이 아니면 대상 조건으로, 나이 숫자는 출처 나이 조건으로 옮긴다`() {
+        val base = youthCenter[0]
+
+        fun policy(
+            schools: String,
+            jobs: String,
+            min: String,
+            max: String,
+        ) = base.copy(
+            sourceHints =
+                base.sourceHints +
+                    mapOf("schoolCd" to schools, "jobCd" to jobs, "sprtTrgtMinAge" to min, "sprtTrgtMaxAge" to max),
+        )
+
+        val students = build(policy("0049005,0049006", "0013001", "19", "34"))
+        assertEquals(listOf("school", "employment"), students.audience)
+        val age = TEST_JSON.convertValue(students.conditions, ExtractedConditions::class.java).age
+        assertEquals(19, age?.minAge)
+        assertEquals(34, age?.maxAge)
+
+        val open = build(policy("0049010", "0013010", "0", "0"))
+        assertEquals(emptyList(), open.audience)
+        assertNull(TEST_JSON.convertValue(open.conditions, ExtractedConditions::class.java).age)
+        // A founders-only policy is what the startup stage already covers.
+        assertEquals(emptyList(), build(policy("0049010", "0013006", "19", "39")).audience)
+    }
+
+    @Test
     fun `출처마다 매핑기가 있다`() {
         Source.entries.forEach { SourceProfiles.of(it) }
     }

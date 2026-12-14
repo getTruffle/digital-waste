@@ -39,7 +39,10 @@ class EligibilityInputs(
                     candidate.kind == AnnouncementKind.SCHOLARSHIP ||
                         candidate.source == Source.KOSAF_SCHOLARSHIP ||
                         SCHOLARSHIP_TITLE.containsMatchIn(candidate.title),
-                targetGroup = TARGET_GROUP.find(candidate.title)?.value,
+                targetGroup =
+                    (listOfNotNull(TARGET_GROUP.find(candidate.title)?.value) + candidate.audience.map { it.label })
+                        .joinToString(", ")
+                        .ifEmpty { null },
             )
         return Eligibility.evaluate(text?.conditions, sourceConditions(candidate), profile, flags)
     }
@@ -70,7 +73,7 @@ class EligibilityInputs(
         val TARGET_GROUP =
             Regex(
                 "전역예정|군인|장병|신혼부부|예비부부|외국인|귀화|북한이탈|탈북|장애인|다문화|한부모|조손|" +
-                    "자립준비|보호종료|가정위탁|임산부|난임|신생아|국가유공|보훈|가족돌봄",
+                    "자립준비|보호종료|가정위탁|임산부|난임|신생아|국가유공|보훈|가족돌봄|경계선",
             )
     }
 }
