@@ -1,0 +1,63 @@
+{
+  "id": "youth_center-20261025005400214392",
+  "why": "온통청년 청년 자살시도자 치료비 지원(본문에 나이 숫자 없음)",
+  "reviewed": true,
+  "labeledBy": "ai-review",
+  "input": {
+    "source": "YOUTH_CENTER",
+    "externalId": "20261025005400214392",
+    "title": "청년 자살시도자 치료비 지원",
+    "organization": "전남광주통합특별시 시민건강국 건강증진과",
+    "category": "건강",
+    "applyStartDate": null,
+    "applyEndDate": null,
+    "rolling": true,
+    "bodyText": "[정책 설명]\n청년층 자살시도자에게 자살위기 상담 서비스 제공 및 치료비 지원을 통해 건강한 일상 회복을 지원합니다.\n\n[지원 내용]\n전국 응급의료기관에 자살시도로 내원한 자에게 지역 정신건강복지센터 사례관리 서비스 및 자살 시도로 인한 신체 손상치료비, 입원·외래 치료비 지원\n* 지원금액 : 1인당 연간 100만원 한도\n\n[추가 신청 자격]\n본인 거주지의 기초정신건강복지센터 사례관리 서비스에 동의 한 자에 해당\n\n[신청 방법]\n① 응급의료기관 내원 및 기초정신건강복지센터 사례관리서비스 동의(기초정신건강복지센터)\n* 순천성가롤로병원, 목포중앙병원(생명사랑위기대응센터 운영) 치료비 자체 지원\n② 대상자 등록 및 치료비 지원 신청(기초정신건강복지센터)\n③ 지원대상 접수·승인 및 치료비 지급(전남광역정신건강복지센터)\n\n[제출 서류]\n① 치료비 지원 신청서\n② 주민등록증 사본 등 본인인증 가능한 서류\n③ 개인정보동의서\n④ 진단서 또는 소견서\n⑤ 진료비 영수증 및 계산서\n⑥ 본인명의통장사본\n\n[기타]\n별도의 신청 사이트 없이 해당 시구군의 정신건강복지센터 문의",
+    "sourceHints": {
+      "jobCd": "0013010",
+      "sbizCd": "0014010",
+      "aplyYmd": "",
+      "lclsfNm": "금융･복지･문화",
+      "mclsfNm": "건강",
+      "regions": [
+        "전국"
+      ],
+      "schoolCd": "0049010",
+      "mrgSttsCd": "0055003",
+      "earnMaxAmt": "0",
+      "earnMinAmt": "0",
+      "plcyKywdNm": "맞춤형상담서비스",
+      "aplyPrdSeCd": "0057002",
+      "bizPrdEtcCn": "",
+      "earnCndSeCd": "0043001",
+      "plcyMajorCd": "0011009",
+      "bizPrdEndYmd": "20261231",
+      "operInstCdNm": "",
+      "bizPrdBgngYmd": "20260101",
+      "schemaVersion": 1,
+      "plcyPvsnMthdCd": "0042002",
+      "sprtTrgtMaxAge": "34",
+      "sprtTrgtMinAge": "15",
+      "sprvsnInstCdNm": "전남광주통합특별시 시민건강국 건강증진과",
+      "pvsnInstGroupCd": "0054002",
+      "sprtTrgtAgeLmtYn": "N",
+      "rgtrHghrkInstCdNm": "전남광주통합특별시"
+    }
+  },
+  "expected": {
+    "age": {
+      "status": "ambiguous"
+    },
+    "region": {
+      "status": "ambiguous"
+    },
+    "stage": {
+      "status": "not_mentioned"
+    },
+    "newLoan": false,
+    "applicantType": "individual",
+    "hasAmount": true,
+    "deadline": null,
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] 본문은 \"청년층 자살시도자\"뿐이고 나이 숫자가 없다(15~34는 출처 필드에만) → 나이 모호. \"전국 응급의료기관에 자살시도로 내원한 자\"이지만 \"본인 거주지의 기초정신건강복지센터 사례관리 서비스에 동의\"와 전남 광역센터 지급이라 거주 조건이 있는지 분명하지 않아 지역 모호. \"1인당 연간 100만원 한도\"."
+  }
+}

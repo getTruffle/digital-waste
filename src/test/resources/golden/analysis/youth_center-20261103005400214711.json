@@ -1,0 +1,69 @@
+{
+  "id": "youth_center-20261103005400214711",
+  "why": "온통청년 대구 청년 전월세 임차보증금 대출이자 지원",
+  "reviewed": true,
+  "labeledBy": "ai-review",
+  "input": {
+    "source": "YOUTH_CENTER",
+    "externalId": "20261103005400214711",
+    "title": "청년 전월세 임차보증금 대출이자 지원",
+    "organization": "대구광역시 건축주택국 건축과",
+    "category": "주택 및 거주지",
+    "applyStartDate": null,
+    "applyEndDate": null,
+    "rolling": true,
+    "bodyText": "[정책 설명]\n목돈 마련이 어려운 대구 청년들을 위해 전월세 임차보증금 대출이자 지원\n\n[지원 내용]\n대출금 최대 1억원(임차보증금의 90% 이내)의 최대 연 3.5% 이자지원\n※ 본인 최저 연 1.5% 이자 부담\n\n[추가 신청 자격]\n19 ~ 39세 대구시 거주 무주택 청년\n- (물건기준) 전세보증금 2.5억원 이하 주거용 주택\n- (소득기준) 연소득 6천만원(부부합산 8천만원)이하\n\n[신청 방법]\n대구安방 누리집(anbang.daegu.go.kr) 온라인 신청",
+    "sourceHints": {
+      "jobCd": "0013010",
+      "sbizCd": "0014010",
+      "aplyYmd": "",
+      "lclsfNm": "주거",
+      "mclsfNm": "주택 및 거주지",
+      "regions": [
+        "대구광역시"
+      ],
+      "schoolCd": "0049010",
+      "mrgSttsCd": "0055003",
+      "earnMaxAmt": "0",
+      "earnMinAmt": "0",
+      "plcyKywdNm": "주거지원",
+      "aplyPrdSeCd": "0057002",
+      "bizPrdEtcCn": "",
+      "earnCndSeCd": "0043001",
+      "plcyMajorCd": "0011009",
+      "bizPrdEndYmd": "20261231",
+      "operInstCdNm": "",
+      "bizPrdBgngYmd": "20260101",
+      "schemaVersion": 1,
+      "plcyPvsnMthdCd": "0042013",
+      "sprtTrgtMaxAge": "39",
+      "sprtTrgtMinAge": "19",
+      "sprvsnInstCdNm": "대구광역시 건축주택국 건축과",
+      "pvsnInstGroupCd": "0054002",
+      "sprtTrgtAgeLmtYn": "N",
+      "rgtrHghrkInstCdNm": "대구광역시"
+    }
+  },
+  "expected": {
+    "age": {
+      "status": "specified",
+      "minAge": 19,
+      "maxAge": 39
+    },
+    "region": {
+      "status": "specified",
+      "regions": [
+        "daegu"
+      ],
+      "basis": "residence"
+    },
+    "stage": {
+      "status": "not_mentioned"
+    },
+    "newLoan": true,
+    "applicantType": "individual",
+    "hasAmount": true,
+    "deadline": null,
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] \"19 ~ 39세 대구시 거주 무주택 청년\". \"대출금 최대 1억원(임차보증금의 90% 이내)의 최대 연 3.5% 이자지원\"이라 새로 빌리는 대출의 이자 지원 → newLoan true(D21 기본안: 지자체 이자 지원 포함). 소득·물건 기준은 others. 상시라 마감일 없음."
+  }
+}

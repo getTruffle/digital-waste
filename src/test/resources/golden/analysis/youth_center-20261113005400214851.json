@@ -1,0 +1,67 @@
+{
+  "id": "youth_center-20261113005400214851",
+  "why": "온통청년 전남 가족돌봄청(소)년 홈케어쉼표(나이 숫자 없음)",
+  "reviewed": true,
+  "labeledBy": "ai-review",
+  "input": {
+    "source": "YOUTH_CENTER",
+    "externalId": "20261113005400214851",
+    "title": "2026년 가족돌봄청(소)년 홈케어쉼표(주거환경개선)",
+    "organization": "전남광주통합특별시",
+    "category": "주택 및 거주지",
+    "applyStartDate": null,
+    "applyEndDate": null,
+    "rolling": true,
+    "bodyText": "[정책 설명]\n가족돌봄청(소)년의 가사 부담 완화와 쾌적한 주거환경 조성을 위해 에어컨·세탁기 분해청소 및 화장실 청소를 지원합니다.\n\n[지원 내용]\n전라남도 가족돌봄청(소)년 15명 선정 후 1회 지원(에어컨 분해청소 5명, 세탁기 분해청소5명, 화장실 청소 5명),\n\n[신청 방법]\n네이버폼 신청 > 신청자 초기상담(유선) > 대상자 선정 안내 > 서비스 제공> 만족도 조사\n\n[심사 방법]\n개별 연락처로 유선 안내 예정\n\n[제출 서류]\n네이버폼 신청서",
+    "sourceHints": {
+      "jobCd": "0013010",
+      "sbizCd": "0014010",
+      "aplyYmd": "",
+      "lclsfNm": "주거",
+      "mclsfNm": "주택 및 거주지",
+      "regions": [
+        "전남광주통합특별시"
+      ],
+      "schoolCd": "0049010",
+      "mrgSttsCd": "0055003",
+      "earnMaxAmt": "0",
+      "earnMinAmt": "0",
+      "plcyKywdNm": "주거지원",
+      "aplyPrdSeCd": "0057002",
+      "bizPrdEtcCn": "연중",
+      "earnCndSeCd": "0043001",
+      "plcyMajorCd": "0011009",
+      "bizPrdEndYmd": "",
+      "operInstCdNm": "전남광주통합특별시",
+      "bizPrdBgngYmd": "",
+      "schemaVersion": 1,
+      "plcyPvsnMthdCd": "0042005",
+      "sprtTrgtMaxAge": "35",
+      "sprtTrgtMinAge": "13",
+      "sprvsnInstCdNm": "전남광주통합특별시",
+      "pvsnInstGroupCd": "0054002",
+      "sprtTrgtAgeLmtYn": "Y",
+      "rgtrHghrkInstCdNm": "전남광주통합특별시"
+    }
+  },
+  "expected": {
+    "age": {
+      "status": "ambiguous"
+    },
+    "region": {
+      "status": "specified",
+      "regions": [
+        "jeonnam_gwangju"
+      ],
+      "basis": "unspecified"
+    },
+    "stage": {
+      "status": "not_mentioned"
+    },
+    "newLoan": false,
+    "applicantType": "individual",
+    "hasAmount": false,
+    "deadline": null,
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] \"전라남도 가족돌봄청(소)년 15명 선정\"이라 지역은 전남(통합 시도), 거주·사업장 구분 없음. 가족돌봄청(소)년의 나이 범위는 본문에 없어 모호(13~35는 출처 필드에만). 청소·분해청소 서비스라 금액 없음."
+  }
+}

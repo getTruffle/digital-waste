@@ -11,7 +11,7 @@ class GoldenSetTest {
     @Test
     fun `골든셋은 모든 출처를 담고 항목마다 정답과 작성자가 있다`() {
         assertTrue(entries.size >= MINIMUM, "golden set has ${entries.size} entries")
-        assertEquals(7, entries.map { it.input.source }.toSet().size)
+        assertEquals(8, entries.map { it.input.source }.toSet().size)
         entries.forEach { entry ->
             assertTrue(entry.expected != null, "${entry.id} has no answer")
             assertTrue(entry.labeledBy != null, "${entry.id} has no labeledBy")
