@@ -81,6 +81,28 @@ class SubsidySourceTest {
     }
 
     @Test
+    fun `작년 사업연도 조회가 계속 실패해도 올해·내년 공고는 받는다`() {
+        val lenient = RestClient.builder().baseUrl(BASE_URL)
+        val unordered = MockRestServiceServer.bindTo(lenient).ignoreExpectOrder(true).build()
+        unordered
+            .expect(
+                ExpectedCount.manyTimes(),
+                requestTo(containsString("bsnsyear=2025&")),
+            ).andRespond(withServerError())
+        unordered
+            .expect(requestTo(allOf(containsString("bsnsyear=2026&"), containsString("pblanc_updt_dt=20261118"))))
+            .andRespond(withSuccess(fixture("subsidy/updated-20261118.json"), MediaType.APPLICATION_JSON))
+        unordered
+            .expect(ExpectedCount.manyTimes(), requestTo(containsString("pblanc_updt_dt=")))
+            .andRespond(withSuccess(fixture("subsidy/updated-20261210-next-year.json"), MediaType.APPLICATION_JSON))
+
+        val batch = source(builder = lenient).fetch()
+
+        assertEquals(2, batch.drafts.size)
+        assertTrue(batch.apiCalls > 9)
+    }
+
+    @Test
     fun `증분 출처로 표시된다`() {
         assertTrue(source().incremental)
     }
@@ -132,7 +154,10 @@ class SubsidySourceTest {
         assertEquals("Subsidy response is not JSON", failure.message)
     }
 
-    private fun source(clock: Clock = CLOCK): SubsidySource {
+    private fun source(
+        clock: Clock = CLOCK,
+        builder: RestClient.Builder = this.builder,
+    ): SubsidySource {
         val settings = IngestionProperties.SourceSettings(true, BASE_URL, API_KEY, 1000)
         val properties =
             IngestionProperties(

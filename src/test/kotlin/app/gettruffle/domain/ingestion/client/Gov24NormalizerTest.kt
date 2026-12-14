@@ -112,6 +112,28 @@ class Gov24NormalizerTest {
         // No year anywhere: undated, not 2010-01-09 to 2011-05-18.
         assertPeriod(period("10. 1.(수) 09:00 ~ 11. 5.(수) 18:00"), null, null, rolling = false)
         assertPeriod(period("2026. 10. 1.(목) ~ 11. 5.(목) 18:00"), "2026-10-01", "2026-11-05", rolling = false)
+        assertPeriod(period("2026. 10. 1. ~ 11. 5. 18시까지"), "2026-10-01", "2026-11-05", rolling = false)
+        // Not 2011: the start says 2026, so the numbers are a month, a day and an hour.
+        assertPeriod(period("2026. 10. 1. ~ 11.05.18"), "2026-10-01", "2026-11-05", rolling = false)
+    }
+
+    @Test
+    fun `따옴표 없는 두 자리 연도도 시각이 아니면 연도로 읽는다`() {
+        fun period(text: String) = normalize(SAVINGS_ACCOUNT) { put("신청기한", text) }
+
+        assertPeriod(period("'25.12.22.~26.12.11."), "2025-12-22", "2026-12-11", rolling = false)
+        assertPeriod(period("25.12.22.~26.12.11."), "2025-12-22", "2026-12-11", rolling = false)
+        assertPeriod(period("2026.03.02 ~ 26.4.30"), "2026-03-02", "2026-04-30", rolling = false)
+    }
+
+    @Test
+    fun `연말에 시작해 새해에 끝나는 기간과 하루짜리 기간을 읽는다`() {
+        fun period(text: String) = normalize(SAVINGS_ACCOUNT) { put("신청기한", text) }
+
+        assertPeriod(period("2026.12.01.(화) ~ 01.15.(금) 18:00"), "2026-12-01", "2027-01-15", rolling = false)
+        assertPeriod(period("2026.12.31. 10:00~12.31. 18:00"), "2026-12-31", "2026-12-31", rolling = false)
+        // A spring start whose end without a year comes before it is a typo, dropped like other reversed ranges.
+        assertPeriod(period("2026. 3. 10. ~ 3. 2."), null, null, rolling = false)
     }
 
     @Test

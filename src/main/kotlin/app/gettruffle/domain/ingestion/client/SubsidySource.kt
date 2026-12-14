@@ -46,7 +46,7 @@ class SubsidySource(
         try {
             (today.year - 1..today.year + 1).forEach { year ->
                 (0L until LOOKBACK_DAYS).map { today.minusDays(it) }.forEach { day ->
-                    rows += fetchDay(year, day) { calls++ }
+                    rows += if (year < today.year) lateEdits(year, day) { calls++ } else fetchDay(year, day) { calls++ }
                 }
             }
         } catch (e: SourceFetchException) {
@@ -56,6 +56,21 @@ class SubsidySource(
         batch.rejectedIds.forEach { log.warn("Subsidy announcement rejected: externalId={}", it) }
         return SourceBatch(batch.drafts, batch.rejectedIds, calls, scanned = rows.size)
     }
+
+    // Last year only carries late edits (an extended deadline), so a day there that keeps failing or has too many pages
+    // is logged and skipped rather than holding back this year's announcements. A refused key is no year's own: it fails.
+    private fun lateEdits(
+        year: Int,
+        day: LocalDate,
+        onCall: () -> Unit,
+    ): List<JsonNode> =
+        try {
+            fetchDay(year, day, onCall)
+        } catch (e: SourceFetchException) {
+            if (!e.retryable && e.message != TOO_MANY_PAGES) throw e
+            log.warn("Subsidy skipped business year {} updated {}: {}", year, day, e.message)
+            emptyList()
+        }
 
     private fun fetchDay(
         year: Int,
@@ -73,7 +88,7 @@ class SubsidySource(
             rows += result.items
             if (result.items.size < settings.pageSize || page * settings.pageSize >= result.totalCount) return rows
             page++
-            if (page > settings.maxPages) throw SourceFetchException("Subsidy has too many pages")
+            if (page > settings.maxPages) throw SourceFetchException(TOO_MANY_PAGES)
         }
     }
 
@@ -117,5 +132,7 @@ class SubsidySource(
 
         // Today and the two days before, so one missed daily run leaves no gap.
         const val LOOKBACK_DAYS = 3L
+
+        private const val TOO_MANY_PAGES = "Subsidy has too many pages"
     }
 }
