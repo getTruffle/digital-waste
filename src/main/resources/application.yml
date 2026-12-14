@@ -132,12 +132,14 @@ app:
         effort: low
         # Calls run side by side, so a burst can meet the rate limit; the client waits as the API asks and tries again.
         max-retries: 2
-    # Sized for the first backlog of open announcements: a call is about 12k input and 1.5k output tokens, at most
-    # about $0.002 on Haiku 5.5, so a full day is at most about $6. The lease covers one call with its retries.
+    # A normal day brings tens to a few hundred new or changed announcements. A call is about 12k input and 1.5k
+    # output tokens, at most about $0.002 on Haiku 5.5, so a full day is at most about $1; the token cap sits above
+    # 500 calls so the call cap is the one that binds. A re-analysis after a prompt change needs a raised cap for a day.
+    # The lease covers one call with its retries.
     concurrency: 10
     lease: 10m
-    daily-calls: 3000
-    daily-tokens: 40000000
+    daily-calls: 500
+    daily-tokens: 7000000
     # v8 adopted 2026-12-14: v7 plus whether anyone applies at all and a kind for each extra condition.
     prompt-version: v8
   ingestion:
