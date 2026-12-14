@@ -206,6 +206,145 @@ class AnalysisWorkerTest : IntegrationTest() {
     }
 
     @Test
+    fun `키·결제 오류면 시도 횟수를 쓰지 않고 10분 쉬며 한 건으로만 확인하고 관리자에게 바로 한 번, 복구도 알린다`() {
+        val id = createAnnouncement(applyEndDate = TODAY.plusDays(1), bodyText = ANALYSIS_BODY)
+        repeat(2) { createAnnouncement(bodyText = ANALYSIS_BODY) }
+        fakeModel.responder = { throw LanguageModelException("Claude answered 401", unavailable = true) }
+        val watched = workerWith(properties)
+
+        assertEquals(3, watched.runOnce().claimed)
+
+        val row = analysis(id)
+        assertEquals("PENDING", row["status"])
+        assertEquals(0, row["attempts"])
+        assertEquals("MODEL_UNAVAILABLE", row["failure_reason"])
+        val alert = mailer.sentTo(OPS).single()
+        assertEquals("[Truffle 운영] 분석 모델을 쓸 수 없음", alert.subject)
+        assertTrue("오류: Claude answered 401" in alert.text)
+        clock.advance(Duration.ofMinutes(5))
+        assertEquals(0, watched.runOnce().claimed)
+
+        clock.advance(Duration.ofMinutes(6))
+        assertEquals(1, watched.runOnce().claimed)
+        assertEquals(0, analysis(id)["attempts"])
+        assertEquals(1, mailer.sentTo(OPS).size)
+
+        fakeModel.reset()
+        clock.advance(Duration.ofMinutes(11))
+        assertEquals(AnalysisRun(0, 1, 1, 0, 0, false), watched.runOnce())
+        assertEquals("[Truffle 운영] 분석 호출 복구", mailer.sentTo(OPS).last().subject)
+        assertEquals(2, mailer.sentTo(OPS).size)
+        assertEquals(2, watched.runOnce().succeeded)
+    }
+
+    @Test
+    fun `바쁨 알림 뒤에 키 오류가 나면 쓸 수 없음도 따로 알린다`() {
+        createAnnouncement(bodyText = ANALYSIS_BODY)
+        fakeModel.responder = { throw LanguageModelException("Claude answered 429", busy = true) }
+        val watched = workerWith(properties)
+        repeat(17) {
+            watched.runOnce()
+            clock.advance(Duration.ofMinutes(2))
+        }
+        assertEquals(listOf("[Truffle 운영] 분석 호출이 30분 넘게 막힘"), mailer.sentTo(OPS).map { it.subject })
+
+        fakeModel.responder = { throw LanguageModelException("Claude answered 401", unavailable = true) }
+        watched.runOnce()
+
+        assertEquals("[Truffle 운영] 분석 모델을 쓸 수 없음", mailer.sentTo(OPS).last().subject)
+        assertEquals(2, mailer.sentTo(OPS).size)
+    }
+
+    @Test
+    fun `바쁨 응답이 30분 넘게 이어지면 한 번만 알린다`() {
+        createAnnouncement(bodyText = ANALYSIS_BODY)
+        fakeModel.responder = { throw LanguageModelException("Claude answered 429", busy = true) }
+        val watched = workerWith(properties)
+
+        repeat(15) {
+            watched.runOnce()
+            clock.advance(Duration.ofMinutes(2))
+        }
+        assertTrue(mailer.sentTo(OPS).isEmpty())
+
+        watched.runOnce()
+        watched.runOnce()
+        clock.advance(Duration.ofMinutes(2))
+        watched.runOnce()
+
+        val alert = mailer.sentTo(OPS).single()
+        assertEquals("[Truffle 운영] 분석 호출이 30분 넘게 막힘", alert.subject)
+        assertTrue("오류: Claude answered 429" in alert.text)
+    }
+
+    @Test
+    fun `몇 시간 떨어진 두 번의 바쁨 응답은 30분 넘게 막힌 것으로 알리지 않는다`() {
+        createAnnouncement(bodyText = ANALYSIS_BODY)
+        fakeModel.responder = { throw LanguageModelException("Claude answered 429", busy = true) }
+        val watched = workerWith(properties)
+
+        watched.runOnce()
+        clock.advance(Duration.ofHours(3))
+        watched.runOnce()
+
+        assertTrue(mailer.sentTo(OPS).isEmpty())
+    }
+
+    @Test
+    fun `바쁨·쓸 수 없음 응답은 일일 호출 수에 넣지 않고 서버 오류는 넣는다`() {
+        createAnnouncement(bodyText = ANALYSIS_BODY)
+        val watched = workerWith(properties)
+        fakeModel.responder = { throw LanguageModelException("Claude answered 529", busy = true) }
+        watched.runOnce()
+        clock.advance(Duration.ofMinutes(2))
+        fakeModel.responder = { throw LanguageModelException("Claude answered 401", unavailable = true) }
+        watched.runOnce()
+
+        assertEquals(0, usage.today()?.calls)
+
+        clock.advance(Duration.ofMinutes(11))
+        fakeModel.responder = { throw LanguageModelException("Claude answered 500") }
+        watched.runOnce()
+        assertEquals(1, usage.today()?.calls)
+    }
+
+    @Test
+    fun `모델 호출 오류로 시도 횟수를 다 쓴 실패는 관리자에게 한 시간에 한 번 알린다`() {
+        val first = createAnnouncement(bodyText = ANALYSIS_BODY)
+        fakeModel.responder = { throw LanguageModelException("Claude answered 500") }
+        val watched = workerWith(properties)
+
+        repeat(properties.maxAttempts) {
+            watched.runOnce()
+            clock.advance(Duration.ofMinutes(10))
+        }
+
+        assertEquals("FAILED", analysis(first)["status"])
+        val alert = mailer.sentTo(OPS).single()
+        assertEquals("[Truffle 운영] 분석 실패: 모델 호출 오류", alert.subject)
+        assertTrue("1건이 모델 호출 오류로" in alert.text)
+        assertTrue("오류: Claude answered 500" in alert.text)
+
+        val second = createAnnouncement(bodyText = ANALYSIS_BODY)
+        repeat(properties.maxAttempts) {
+            watched.runOnce()
+            clock.advance(Duration.ofMinutes(5))
+        }
+        assertEquals("FAILED", analysis(second)["status"])
+        assertEquals(1, mailer.sentTo(OPS).size)
+
+        // The held-back failure is counted in the next alert.
+        clock.advance(Duration.ofHours(1))
+        val third = createAnnouncement(bodyText = ANALYSIS_BODY)
+        repeat(properties.maxAttempts) {
+            watched.runOnce()
+            clock.advance(Duration.ofMinutes(10))
+        }
+        assertEquals("FAILED", analysis(third)["status"])
+        assertTrue("2건이 모델 호출 오류로" in mailer.sentTo(OPS).last().text)
+    }
+
+    @Test
     fun `lease가 지난 실행은 다시 점유하고 마지막 시도였으면 FAILED로 끝낸다`() {
         val resumed = createAnnouncement(bodyText = ANALYSIS_BODY)
         val exhausted = createAnnouncement(bodyText = ANALYSIS_BODY)
@@ -375,5 +514,6 @@ class AnalysisWorkerTest : IntegrationTest() {
     private companion object {
         // DEFAULT_NOW is 2026-12-14T00:00Z, which is the 14th in Seoul.
         val TODAY: LocalDate = LocalDate.parse("2026-12-14")
+        const val OPS = "ops@gettruffle.app"
     }
 }

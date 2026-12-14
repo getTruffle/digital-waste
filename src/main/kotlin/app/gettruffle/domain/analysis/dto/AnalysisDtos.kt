@@ -19,6 +19,7 @@ enum class AnalysisStatus {
 enum class AnalysisFailureReason {
     MODEL_ERROR,
     MODEL_BUSY,
+    MODEL_UNAVAILABLE,
     INVALID_OUTPUT,
     LEASE_EXPIRED,
     ;

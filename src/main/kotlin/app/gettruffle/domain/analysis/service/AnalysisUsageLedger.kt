@@ -7,8 +7,10 @@ import org.hibernate.id.uuid.UuidVersion7Strategy
 import org.springframework.stereotype.Service
 import org.springframework.transaction.annotation.Transactional
 import java.time.Clock
+import java.time.LocalDate
 
-// Daily LLM budget per Seoul day. A call is counted before it is made, so a crash mid-call still spends it.
+// Daily LLM budget per Seoul day. A call is counted before it is made, so a crash mid-call still spends it; a refusal
+// the provider does not bill is taken off again.
 @Service
 class AnalysisUsageLedger(
     private val usage: AnalysisUsageRepository,
@@ -27,23 +29,32 @@ class AnalysisUsageLedger(
         return (dailyCalls - today.calls).coerceAtLeast(0)
     }
 
+    // Returns the Seoul day it counted on, so a refusal can be taken off that same day.
     @Transactional
-    fun recordCall() = add(calls = 1, inputTokens = 0, outputTokens = 0)
+    fun recordCall(): LocalDate = clock.todayInSeoul().also { add(it, calls = 1, inputTokens = 0, outputTokens = 0) }
+
+    // A provider refusal (rate limit, overload, revoked key) is not billed, so the probes made while it lasts do not
+    // fill the day's call cap.
+    @Transactional
+    fun forgetCall(day: LocalDate) {
+        usage.forgetCall(day)
+    }
 
     @Transactional
     fun recordTokens(
         inputTokens: Int,
         outputTokens: Int,
-    ) = add(calls = 0, inputTokens = inputTokens, outputTokens = outputTokens)
+    ) = add(clock.todayInSeoul(), calls = 0, inputTokens = inputTokens, outputTokens = outputTokens)
 
     private fun add(
+        day: LocalDate,
         calls: Int,
         inputTokens: Int,
         outputTokens: Int,
     ) {
         usage.add(
             id = UuidVersion7Strategy.INSTANCE.generateUuid(null),
-            usageDate = clock.todayInSeoul(),
+            usageDate = day,
             calls = calls,
             inputTokens = inputTokens,
             outputTokens = outputTokens,
