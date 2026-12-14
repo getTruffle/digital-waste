@@ -99,6 +99,15 @@ class MemberFitTest {
         // Moving one's resident registration is not "before registering a business".
         val movedIn = OtherCondition("재학", "주민등록 전입 후 대학에 재학 중인 학생", null, OtherCategory.STUDENT)
         assertEquals(emptyList(), MemberFit.unmet(listOf(movedIn), thirdYear))
+        // A limit on those already receiving benefits is not settled by being a job seeker.
+        val limited =
+            OtherCondition("취업 상태", "실업급여 수급 중인 자는 참여 제한", null, OtherCategory.EMPLOYMENT)
+        assertEquals(listOf(OtherCategory.EMPLOYMENT), MemberFit.unmet(listOf(limited), seeker))
+        // Nor is it a sign that an employed member is someone else.
+        val employed = ApplicantProfile(statuses = setOf(MemberStatus.EMPLOYED))
+        assertEquals(0, MemberFit.penalty(candidate("청년 면접비 지원"), analyzed(limited), employed))
+        val unemployedOnly = OtherCondition("취업 상태", "미취업 청년(재직자 제외)", null, OtherCategory.EMPLOYMENT)
+        assertEquals(1, MemberFit.penalty(candidate("청년 면접비 지원"), analyzed(unemployedOnly), employed))
     }
 
     @Test
@@ -109,6 +118,17 @@ class MemberFitTest {
 
         assertEquals(1, MemberFit.penalty(candidate("청년 도전 지원"), analyzed(discouraged), seeker))
         assertEquals(0, MemberFit.penalty(candidate("청년 도전 지원"), analyzed(unemployedOnly), seeker))
+    }
+
+    @Test
+    fun `가구·환경·소재는 업종 뜻일 때만 업종 신호다`() {
+        val itMember = ApplicantProfile(industry = Industry.IT_SOFTWARE)
+        listOf("1인가구 월세 지원", "다자녀 가구 교육비", "보행환경 개선 공모", "서울 소재 대학생 장학금").forEach {
+            assertEquals(0, MemberFit.penalty(candidate(it), null, itMember), it)
+        }
+        listOf("가구산업 박람회 참가 지원", "친환경 기술 사업화", "첨단소재 부품 개발").forEach {
+            assertEquals(1, MemberFit.penalty(candidate(it), null, itMember), it)
+        }
     }
 
     private fun analyzed(vararg others: OtherCondition) =

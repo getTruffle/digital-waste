@@ -181,8 +181,8 @@ class Feeds(
         val ORDER: Comparator<Judged> =
             compareBy<Judged> { it.result.verdict == Verdict.INELIGIBLE }
                 .thenBy { !it.applicable }
-                .thenBy { it.misfit }
                 .thenBy { !it.interestMatch }
+                .thenBy { it.misfit }
                 .thenBy { !it.nearby }
                 .thenBy { VERDICT_RANK.getValue(it.result.verdict) }
                 .thenBy { it.candidate.applyEndDate ?: LocalDate.MAX }

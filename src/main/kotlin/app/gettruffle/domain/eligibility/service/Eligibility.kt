@@ -33,7 +33,9 @@ object Eligibility {
     //   region for a member who may run a business elsewhere and a job-seeker answer next to an employed one are checks.
     // 9 (2026-12-14): "running a business" includes the status answer, a region whose quote names an office or company
     //   counts as a business location whatever its basis, and a dropped condition of no core kind is no check.
-    const val VERSION = 9
+    // 10 (2026-12-15): a member's status does not settle a requirement that limits taking part or names a benefit
+    //   received (unemployment benefit), so such a condition stays a check for a job seeker.
+    const val VERSION = 10
 
     private val RESIDENCE_WORDS = Regex("거주|주민등록|주소|전입")
     private val LOCATION_WORDS = Regex("사업장|소재|사무소|본점|본사|법인")

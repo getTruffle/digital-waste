@@ -315,6 +315,20 @@ class FeedApiTest : IntegrationTest() {
     }
 
     @Test
+    fun `관심 분야가 맞는 공고는 업종 같은 다른 대상 신호가 있어도 관심 없는 공고보다 먼저다`() {
+        val userId = member()
+        jdbc.update("update app_user set industry = 'IT_SOFTWARE' where id = ?", userId)
+        val otherIndustry = createAnnouncement(title = "자동차 부품 기업 융자")
+        profile(otherIndustry, interestFields = listOf("loan"))
+        val unrelated = createAnnouncement(title = "청년 월세 지원")
+        profile(unrelated, interestFields = listOf("housing"))
+
+        mockMvc.get("/api/v1/me/feed") { with(asUser(userId)) }.andExpect {
+            jsonPath("$.items[*].announcement.id") { value(contains("$otherIndustry", "$unrelated")) }
+        }
+    }
+
+    @Test
     fun `출처 체크 항목만으로는 불가가 되지 않는다`() {
         val userId = member()
         val id = createAnnouncement()
