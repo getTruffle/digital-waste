@@ -89,6 +89,24 @@ class MemberFitTest {
         assertEquals(0, MemberFit.penalty(candidate("청년 월세 지원", Source.GOV24), null, noPlan))
     }
 
+    @Test
+    fun `특정 집단 공고, 다른 업종 전시회, 고등학생에게 박사 장학금은 뒤로 미는 신호다`() {
+        val member = ApplicantProfile(statuses = setOf(MemberStatus.EMPLOYED), industry = Industry.TOURISM)
+        assertEquals(1, MemberFit.penalty(candidate("군인 금연 지원"), null, member))
+        assertEquals(1, MemberFit.penalty(candidate("Startup Korea Special Visa"), null, member))
+        assertEquals(1, MemberFit.penalty(candidate("상하이 미용 전시회 한국관 참가기업 모집"), null, member))
+        assertEquals(1, MemberFit.penalty(candidate("두바이 가구 수출컨소시엄"), null, member))
+        assertEquals(1, MemberFit.penalty(candidate("스포츠산업 창업 프로그램"), null, member))
+        assertEquals(0, MemberFit.penalty(candidate("제주 관광 스타트업 지원"), null, member))
+
+        val highSchooler = ApplicantProfile(schoolLevel = SchoolLevel.HIGH_SCHOOL)
+        assertEquals(
+            1,
+            MemberFit.penalty(candidate("해외박사 장학생", Source.KOSAF_SCHOLARSHIP, "o:재단|해외박사 장학생"), null, highSchooler),
+        )
+        assertEquals(1, MemberFit.penalty(candidate("포스트닥 장학 프로그램"), null, highSchooler))
+    }
+
     private fun candidate(
         title: String,
         source: Source = Source.BIZINFO,

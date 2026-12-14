@@ -21,7 +21,7 @@ object MemberFit {
     private val WORKING = Regex("재직|근로자|직장인")
     private val SERVING = Regex("복무\\s*중|현역|장병|군인")
     private val REGISTERED = Regex("사업자\\s*등록|사업\\s*운영|사업자")
-    private val GRADUATE_WORDS = Regex("대학원")
+    private val GRADUATE_WORDS = Regex("대학원|박사|석사|포스트닥|박사후")
     private val HIGH_SCHOOL_WORDS = Regex("고등학|고교")
     private val UNIVERSITY_WORDS = Regex("대학(?!원)")
 
@@ -36,7 +36,7 @@ object MemberFit {
     // Title words that tie a programme to an industry; an empty match says nothing.
     private val INDUSTRY_WORDS =
         mapOf(
-            Industry.MANUFACTURING to Regex("제조|기계|금형|부품|소재|뿌리산업|공장"),
+            Industry.MANUFACTURING to Regex("제조|기계|금형|부품|소재|뿌리산업|공장|가구|인테리어|반도체|석유화학|조선|자동차|금속"),
             Industry.IT_SOFTWARE to Regex("SW|소프트웨어|인공지능|AI|데이터|ICT|디지털|플랫폼|앱|사이버보안|클라우드"),
             Industry.FOOD to Regex("식품|외식|음식|푸드|급식"),
             Industry.TOURISM to Regex("관광|여행|숙박|마이스|MICE"),
@@ -44,9 +44,20 @@ object MemberFit {
             Industry.CONTENT to Regex("콘텐츠|게임|웹툰|영상|방송|음악|공연|출판|캐릭터"),
             Industry.COMMERCE to Regex("유통|커머스|쇼핑|상점가|전통시장|입점"),
             Industry.BIO_HEALTH to Regex("바이오|의료|헬스|제약|의약|화장품|헬스케어"),
-            Industry.ENERGY_ENVIRONMENT to Regex("에너지|환경|탄소|ESG|수소|재생|기후|자원순환"),
-            Industry.FASHION_BEAUTY to Regex("패션|뷰티|의류|섬유|봉제"),
+            Industry.ENERGY_ENVIRONMENT to Regex("에너지|환경|탄소|ESG|수소|재생|기후|자원순환|석유|광물|자원개발"),
+            Industry.FASHION_BEAUTY to Regex("패션|뷰티|의류|섬유|봉제|미용|헤어|네일|화장품"),
+            // Fields no member industry names (sports): still a sign the programme is for someone else.
+            Industry.OTHER to Regex("스포츠|체육|레저"),
         )
+
+    // Groups a member is unlikely to be in by default and cannot tell us about. Shared with EligibilityInputs, which
+    // makes them a check; here they only move an announcement down.
+    val TARGET_GROUP =
+        Regex(
+            "전역예정|군인|장병|신혼부부|예비부부|외국인|귀화|북한이탈|탈북|장애인|다문화|한부모|조손|" +
+                "자립준비|보호종료|가정위탁|임산부|난임|신생아|국가유공|보훈|가족돌봄|경계선|해외취업|비자|(?i:visa)",
+        )
+    private val GROUP_KINDS = setOf(OtherCategory.SPECIAL_GROUP, OtherCategory.FARMING)
 
     // Core requirements the member's answers do not settle; these keep a verdict at "check needed".
     fun unmet(
@@ -71,7 +82,15 @@ object MemberFit {
                 industries(candidate.title).let { it.isNotEmpty() && mine !in it }
             } == true
         val notFounding = profile.stage == StartupStage.NONE && forFounders(candidate, analyzed)
-        return statusConflicts + listOf(school, industry, notFounding).count { it }
+        // A group the member did not say they belong to (soldiers, farmers, care leavers) is probably someone else's.
+        val group =
+            TARGET_GROUP.containsMatchIn(candidate.title) ||
+                others.any { it.resolvedCategory() in GROUP_KINDS } ||
+                (
+                    MemberStatus.MILITARY !in profile.statuses &&
+                        others.any { it.resolvedCategory() == OtherCategory.MILITARY }
+                )
+        return statusConflicts + listOf(school, industry, notFounding, group).count { it }
     }
 
     fun industries(title: String): Set<Industry> = INDUSTRY_WORDS.filterValues { it.containsMatchIn(title) }.keys
@@ -150,6 +169,12 @@ object MemberFit {
             candidate.source == Source.KOSAF_SCHOLARSHIP &&
                 candidate.externalId.startsWith(Source.SCHOLARSHIP_HIGH_SCHOOL_PREFIX) -> {
                 SchoolLevel.HIGH_SCHOOL
+            }
+
+            // Study abroad is for university students and graduates; the title tells which, else it is university.
+            candidate.source == Source.KOSAF_SCHOLARSHIP &&
+                candidate.externalId.startsWith(Source.SCHOLARSHIP_OVERSEAS_PREFIX) -> {
+                level(candidate.title)?.takeIf { it != SchoolLevel.HIGH_SCHOOL } ?: SchoolLevel.UNIVERSITY
             }
 
             else -> {

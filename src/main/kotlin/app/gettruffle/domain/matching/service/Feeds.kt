@@ -1,11 +1,13 @@
 package app.gettruffle.domain.matching.service
 
 import app.gettruffle.domain.analysis.service.AnalysisConditions
+import app.gettruffle.domain.announcement.dto.AnnouncementKind
 import app.gettruffle.domain.announcement.dto.MatchingCandidate
 import app.gettruffle.domain.announcement.dto.Place
 import app.gettruffle.domain.announcement.service.Announcements
 import app.gettruffle.domain.eligibility.dto.ApplicantProfile
 import app.gettruffle.domain.eligibility.dto.EligibilityResult
+import app.gettruffle.domain.eligibility.dto.InterestField
 import app.gettruffle.domain.eligibility.dto.Region
 import app.gettruffle.domain.eligibility.dto.Verdict
 import app.gettruffle.domain.matching.dto.FeedItemResponse
@@ -57,7 +59,7 @@ class Feeds(
                     Judged(
                         it,
                         inputs.evaluate(it, analyzed[it.id], profile),
-                        it.interestFields.any(interests::contains),
+                        interested(it, interests),
                         nearby(it, member.region),
                         analyzed[it.id]?.applicable != false,
                         MemberFit.penalty(it, analyzed[it.id], profile),
@@ -121,6 +123,18 @@ class Feeds(
             !duplicate
         }
     }
+
+    // An event matches only a member who asked for events: its business field (management, export) would otherwise put
+    // seminars at the top of every job seeker's and founder's feed.
+    private fun interested(
+        candidate: MatchingCandidate,
+        interests: Set<String>,
+    ): Boolean =
+        if (candidate.kind == AnnouncementKind.EVENT) {
+            InterestField.EVENT_NETWORK.json() in interests
+        } else {
+            candidate.interestFields.any(interests::contains)
+        }
 
     private fun ProfileResponse.toApplicant() =
         ApplicantProfile(ageBand, region, startupStage, statuses.toSet(), schoolLevel, industry)
