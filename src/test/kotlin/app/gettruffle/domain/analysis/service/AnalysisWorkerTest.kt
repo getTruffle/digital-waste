@@ -278,6 +278,37 @@ class AnalysisWorkerTest : IntegrationTest() {
     }
 
     @Test
+    fun `몇 시간 떨어진 두 번의 바쁨 응답은 30분 넘게 막힌 것으로 알리지 않는다`() {
+        createAnnouncement(bodyText = ANALYSIS_BODY)
+        fakeModel.responder = { throw LanguageModelException("Claude answered 429", busy = true) }
+        val watched = workerWith(properties)
+
+        watched.runOnce()
+        clock.advance(Duration.ofHours(3))
+        watched.runOnce()
+
+        assertTrue(mailer.sentTo(OPS).isEmpty())
+    }
+
+    @Test
+    fun `바쁨·쓸 수 없음 응답은 일일 호출 수에 넣지 않고 서버 오류는 넣는다`() {
+        createAnnouncement(bodyText = ANALYSIS_BODY)
+        val watched = workerWith(properties)
+        fakeModel.responder = { throw LanguageModelException("Claude answered 529", busy = true) }
+        watched.runOnce()
+        clock.advance(Duration.ofMinutes(2))
+        fakeModel.responder = { throw LanguageModelException("Claude answered 401", unavailable = true) }
+        watched.runOnce()
+
+        assertEquals(0, usage.today()?.calls)
+
+        clock.advance(Duration.ofMinutes(11))
+        fakeModel.responder = { throw LanguageModelException("Claude answered 500") }
+        watched.runOnce()
+        assertEquals(1, usage.today()?.calls)
+    }
+
+    @Test
     fun `모델 호출 오류로 시도 횟수를 다 쓴 실패는 관리자에게 한 시간에 한 번 알린다`() {
         val first = createAnnouncement(bodyText = ANALYSIS_BODY)
         fakeModel.responder = { throw LanguageModelException("Claude answered 500") }
@@ -301,6 +332,16 @@ class AnalysisWorkerTest : IntegrationTest() {
         }
         assertEquals("FAILED", analysis(second)["status"])
         assertEquals(1, mailer.sentTo(OPS).size)
+
+        // The held-back failure is counted in the next alert.
+        clock.advance(Duration.ofHours(1))
+        val third = createAnnouncement(bodyText = ANALYSIS_BODY)
+        repeat(properties.maxAttempts) {
+            watched.runOnce()
+            clock.advance(Duration.ofMinutes(10))
+        }
+        assertEquals("FAILED", analysis(third)["status"])
+        assertTrue("2건이 모델 호출 오류로" in mailer.sentTo(OPS).last().text)
     }
 
     @Test

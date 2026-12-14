@@ -50,8 +50,16 @@ class AnalysisWorker(
     @Volatile
     private var alertedBusy = false
 
+    // The last busy or unavailable answer; trouble seen again after a long quiet spell (an empty queue) is a new episode.
+    @Volatile
+    private var lastTroubleAt: Instant? = null
+
     @Volatile
     private var modelErrorAlertedAt: Instant? = null
+
+    // Attempts used up by model errors since the last alert, so a held-back alert still reports them.
+    @Volatile
+    private var modelErrorsSinceAlert = 0
 
     fun runOnce(): AnalysisRun {
         val version = properties.promptVersion
@@ -100,7 +108,7 @@ class AnalysisWorker(
         val succeeded = results.any { it.status == AnalysisStatus.SUCCEEDED }
         when {
             unavailable != null -> {
-                val since = troubleSince ?: now.also { troubleSince = it }
+                val since = troubleStart(now)
                 if (!alertedUnavailable) {
                     alertedUnavailable = true
                     alertTrouble(unavailable, since, unavailable = true)
@@ -108,7 +116,7 @@ class AnalysisWorker(
             }
 
             busy != null && !succeeded -> {
-                val since = troubleSince ?: now.also { troubleSince = it }
+                val since = troubleStart(now)
                 if (!alertedBusy && !Duration.between(since, now).minus(BUSY_ALERT_AFTER).isNegative) {
                     alertedBusy = true
                     alertTrouble(busy, since, unavailable = false)
@@ -118,6 +126,7 @@ class AnalysisWorker(
             succeeded -> {
                 troubleSince?.let { since -> if (alertedUnavailable || alertedBusy) alertRecovered(since) }
                 troubleSince = null
+                lastTroubleAt = null
                 alertedUnavailable = false
                 alertedBusy = false
             }
@@ -125,6 +134,16 @@ class AnalysisWorker(
         val exhausted =
             results.filter { it.status == AnalysisStatus.FAILED && it.reason == AnalysisFailureReason.MODEL_ERROR }
         if (exhausted.isNotEmpty()) alertModelErrors(exhausted)
+    }
+
+    private fun troubleStart(now: Instant): Instant {
+        if (lastTroubleAt?.let { Duration.between(it, now) > TROUBLE_GAP } == true) {
+            troubleSince = null
+            alertedUnavailable = false
+            alertedBusy = false
+        }
+        lastTroubleAt = now
+        return troubleSince ?: now.also { troubleSince = it }
     }
 
     // Runs on its own virtual thread; the usage ledger and the queue update one row each, so calls do not collide.
@@ -136,7 +155,7 @@ class AnalysisWorker(
     ): Processed {
         // A deleted announcement takes its analysis rows with it, so there is nothing left to record.
         val input = inputs[item.announcementId] ?: return Processed(null)
-        if (metered) usage.recordCall()
+        val countedOn = if (metered) usage.recordCall() else null
         return when (val outcome = call.run(input, version)) {
             is CallOutcome.Succeeded -> {
                 if (metered) usage.recordTokens(outcome.response.inputTokens, outcome.response.outputTokens)
@@ -146,6 +165,7 @@ class AnalysisWorker(
             is CallOutcome.Failed if outcome.reason in GIVEN_BACK -> {
                 val pause = if (outcome.reason == AnalysisFailureReason.MODEL_BUSY) BUSY_PAUSE else UNAVAILABLE_PAUSE
                 pauseUntil(clock.instant().plus(pause))
+                countedOn?.let { usage.forgetCall(it) }
                 log.warn("Analysis provider {}, pausing: analysis={} error={}", outcome.reason, item.id, outcome.error)
                 val status = AnalysisStatus.PENDING.takeIf { queue.release(item, outcome, pause) }
                 Processed(status, outcome.reason, outcome.error)
@@ -221,13 +241,16 @@ class AnalysisWorker(
     // gone nothing retries it, so operators hear of it, at most once an hour.
     private fun alertModelErrors(exhausted: List<Processed>) {
         val now = clock.instant()
+        modelErrorsSinceAlert += exhausted.size
         if (modelErrorAlertedAt?.plus(MODEL_ERROR_ALERT_EVERY)?.isAfter(now) == true) return
         modelErrorAlertedAt = now
+        val count = modelErrorsSinceAlert
+        modelErrorsSinceAlert = 0
         adminMail.send(
             "분석 실패: 모델 호출 오류",
             """
             단계: 분석
-            결과: ${exhausted.size}건이 모델 호출 오류로 시도 횟수를 다 써 실패로 끝남 (자동으로 다시 시도하지 않음)
+            결과: ${count}건이 모델 호출 오류로 시도 횟수를 다 써 실패로 끝남 (지난 알림 뒤 합계, 자동으로 다시 시도하지 않음)
             오류: ${exhausted.first().error}
             확인: 제공자 장애 공지, announcement_analysis의 status = 'FAILED' and failure_reason = 'MODEL_ERROR'
             시각: $now
@@ -269,6 +292,9 @@ class AnalysisWorker(
         // Nothing fixes a revoked key or an empty balance by itself; a probe every ten minutes notices the fix.
         val UNAVAILABLE_PAUSE: Duration = Duration.ofMinutes(10)
         val BUSY_ALERT_AFTER: Duration = Duration.ofMinutes(30)
+
+        // Longer than any pause between probes, so only a spell with no claims at all ends an episode this way.
+        val TROUBLE_GAP: Duration = Duration.ofMinutes(30)
         val MODEL_ERROR_ALERT_EVERY: Duration = Duration.ofHours(1)
         val GIVEN_BACK = setOf(AnalysisFailureReason.MODEL_BUSY, AnalysisFailureReason.MODEL_UNAVAILABLE)
     }
