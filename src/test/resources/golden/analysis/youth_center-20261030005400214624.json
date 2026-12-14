@@ -1,0 +1,73 @@
+{
+  "id": "youth_center-20261030005400214624",
+  "why": "온통청년 경기도형 창업특화주택(예비~7년 미만 구간)",
+  "reviewed": true,
+  "labeledBy": "ai-review",
+  "input": {
+    "source": "YOUTH_CENTER",
+    "externalId": "20261030005400214624",
+    "title": "경기도형 창업특화주택 조성 및 운영",
+    "organization": "경기도 경기주택도시공사",
+    "category": "창업",
+    "applyStartDate": null,
+    "applyEndDate": null,
+    "rolling": true,
+    "bodyText": "[정책 설명]\n청년 창업 활성화 지원을 위해 경기도형 창업특화주택(특화형 매입임대주택) 내\n창업공간(공유오피스)을 조성·운영하여 청년 창업가 지역 정착 유도\n\n[지원 내용]\n- 공유오피스 운영\n- 창업지원프로그램 운영(KPI 컨설팅, IR 피칭 교육 등)\n\n[추가 신청 자격]\n도 내 창업인 및 예비창업인\n- (초기육성형) 창업 3년 미만(예비 포함)\n- (성장도약형) 창업 3년 이상 ~ 7년 미만\n※ 세부 입주기준은 '26년 중 수립 예정\n\n[기타]\n위 내용은 사업 안내를 위함으로, 사업 기간 및 제출 서류 등은 반드시 사업 추진 기관의 상세 공고를 확인하시길 바랍니다.",
+    "sourceHints": {
+      "jobCd": "0013010",
+      "sbizCd": "0014010",
+      "aplyYmd": "",
+      "lclsfNm": "일자리",
+      "mclsfNm": "창업",
+      "regions": [
+        "경기도"
+      ],
+      "schoolCd": "0049010",
+      "mrgSttsCd": "0055003",
+      "earnMaxAmt": "0",
+      "earnMinAmt": "0",
+      "plcyKywdNm": "벤처,맞춤형상담서비스,교육지원",
+      "aplyPrdSeCd": "0057002",
+      "bizPrdEtcCn": "2026년 4월 ~",
+      "earnCndSeCd": "0043001",
+      "plcyMajorCd": "0011009",
+      "bizPrdEndYmd": "",
+      "operInstCdNm": "",
+      "bizPrdBgngYmd": "",
+      "schemaVersion": 1,
+      "plcyPvsnMthdCd": "0042013",
+      "sprtTrgtMaxAge": "0",
+      "sprtTrgtMinAge": "0",
+      "sprvsnInstCdNm": "경기주택도시공사",
+      "pvsnInstGroupCd": "0054002",
+      "sprtTrgtAgeLmtYn": "Y",
+      "rgtrHghrkInstCdNm": "경기도"
+    }
+  },
+  "expected": {
+    "age": {
+      "status": "not_mentioned"
+    },
+    "region": {
+      "status": "specified",
+      "regions": [
+        "gyeonggi"
+      ],
+      "basis": "unspecified"
+    },
+    "stage": {
+      "status": "specified",
+      "allowed": [
+        "pre_founding",
+        "under_1_year",
+        "years_1_to_3",
+        "years_3_to_7"
+      ]
+    },
+    "newLoan": false,
+    "applicantType": "individual",
+    "hasAmount": false,
+    "deadline": null,
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] \"도 내 창업인 및 예비창업인 - (초기육성형) 창업 3년 미만(예비 포함) - (성장도약형) 창업 3년 이상 ~ 7년 미만\". 지역은 경기도 내(거주·사업장 구분 없음), 단계는 예비~7년 미만. 나이 문장 없음(출처 나이 0~0). 공유오피스·프로그램이라 금액 없음. \"세부 입주기준은 '26년 중 수립 예정\"은 others."
+  }
+}

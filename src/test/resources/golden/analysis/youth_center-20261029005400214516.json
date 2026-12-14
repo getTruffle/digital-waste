@@ -1,0 +1,69 @@
+{
+  "id": "youth_center-20261029005400214516",
+  "why": "온통청년 포항 일자리 공감 페이(청년 채용 기업 + 청년 근로자)",
+  "reviewed": true,
+  "labeledBy": "ai-review",
+  "input": {
+    "source": "YOUTH_CENTER",
+    "externalId": "20261029005400214516",
+    "title": "일자리 공감 페이(Pay) 지원 사업",
+    "organization": "경상북도 포항시",
+    "category": "취업",
+    "applyStartDate": null,
+    "applyEndDate": null,
+    "rolling": true,
+    "bodyText": "[정책 설명]\n대기업-중소기업 임금격차 해소 지원으로 중소기업 인력난 해소 및 청년 취업 유도\n\n[지원 내용]\nㅇ (목적) 대기업과 중소기업의 임금격차 해소 지원으로 중소기업의 인력난 해소 및 청년층 취업 유도\nㅇ (대상) 관내 거주 청년(만18세~39세)을 신규채용하는 포항시 소재 근로자 5인 이상 500인 이하 중소기업\nㅇ (주요내용) 청년 근로자 : 임금격차지원금(월 50만원), 일자리 창출 중소기업 : 채용지원금(인원수에 따라 차등) 지급\nㅇ (전달체계) 경상북도경제진흥원 위탁",
+    "sourceHints": {
+      "jobCd": "0013001",
+      "sbizCd": "0014010",
+      "aplyYmd": "",
+      "lclsfNm": "일자리",
+      "mclsfNm": "취업",
+      "regions": [
+        "경상북도"
+      ],
+      "schoolCd": "0049010",
+      "mrgSttsCd": "0055003",
+      "earnMaxAmt": "0",
+      "earnMinAmt": "0",
+      "plcyKywdNm": "중소기업",
+      "aplyPrdSeCd": "0057002",
+      "bizPrdEtcCn": "",
+      "earnCndSeCd": "0043001",
+      "plcyMajorCd": "0011009",
+      "bizPrdEndYmd": "20261231",
+      "operInstCdNm": "",
+      "bizPrdBgngYmd": "20260101",
+      "schemaVersion": 1,
+      "plcyPvsnMthdCd": "0042006",
+      "sprtTrgtMaxAge": "39",
+      "sprtTrgtMinAge": "18",
+      "sprvsnInstCdNm": "경상북도 포항시",
+      "pvsnInstGroupCd": "0054002",
+      "sprtTrgtAgeLmtYn": "N",
+      "rgtrHghrkInstCdNm": "경상북도"
+    }
+  },
+  "expected": {
+    "age": {
+      "status": "specified",
+      "minAge": 18,
+      "maxAge": 39
+    },
+    "region": {
+      "status": "specified",
+      "regions": [
+        "gyeongbuk"
+      ],
+      "basis": "residence"
+    },
+    "stage": {
+      "status": "not_mentioned"
+    },
+    "newLoan": false,
+    "applicantType": "both",
+    "hasAmount": true,
+    "deadline": null,
+    "notes": "[검토 확정 2026-12-14: 소유자 위임으로 AI가 원문 대조] \"(대상) 관내 거주 청년(만18세~39세)을 신규채용하는 포항시 소재 근로자 5인 이상 500인 이하 중소기업\". 청년 근로자의 나이 18~39, 거주는 포항시 관내라 경북(시 단위). 청년 근로자에게 \"임금격차지원금(월 50만원)\", 기업에 \"채용지원금\"이라 개인·기업 모두. 대출 없음, 마감일 없음."
+  }
+}
