@@ -149,6 +149,8 @@ interface MatchingRow {
     fun getConditions(): String?
 
     fun getApplicable(): Boolean?
+
+    fun getExternalId(): String
 }
 
 // One announcement as matching sees it. Profile-derived values are null until the common-format copy exists.
@@ -168,4 +170,5 @@ data class MatchingCandidate(
     val regions: List<String> = emptyList(),
     val audience: Set<Audience> = emptySet(),
     val applicable: Boolean = true,
+    val externalId: String = "",
 )

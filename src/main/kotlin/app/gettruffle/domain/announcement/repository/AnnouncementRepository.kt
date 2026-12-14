@@ -24,7 +24,7 @@ private const val PROFILE_FILTER = """
 """
 
 private const val MATCHING_SELECT = """
-    select a.id as id, a.source as source, a.title as title, a.apply_end_date as applyEndDate, a.content_hash as contentHash,
+    select a.id as id, a.source as source, a.external_id as externalId, a.title as title, a.apply_end_date as applyEndDate, a.content_hash as contentHash,
            p.kind as kind, p.applicant_type as applicantType,
            array_to_string(p.interest_fields, ',') as interestFields,
            array_to_string(p.regions, ',') as regions,

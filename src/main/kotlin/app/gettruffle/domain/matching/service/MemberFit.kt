@@ -1,0 +1,162 @@
+package app.gettruffle.domain.matching.service
+
+import app.gettruffle.domain.analysis.dto.AnalyzedConditions
+import app.gettruffle.domain.announcement.dto.MatchingCandidate
+import app.gettruffle.domain.announcement.dto.Source
+import app.gettruffle.domain.eligibility.dto.ApplicantProfile
+import app.gettruffle.domain.eligibility.dto.ConditionStatus
+import app.gettruffle.domain.eligibility.dto.Industry
+import app.gettruffle.domain.eligibility.dto.MemberStatus
+import app.gettruffle.domain.eligibility.dto.OtherCategory
+import app.gettruffle.domain.eligibility.dto.OtherCondition
+import app.gettruffle.domain.eligibility.dto.SchoolLevel
+import app.gettruffle.domain.eligibility.dto.StartupStage
+
+// What a member told us beyond age, province and stage (status, school level, industry). It settles core requirements
+// those answers confirm and counts signs that an announcement is meant for someone else, to order the feed. Word
+// matching is never proof, so it never makes anything ineligible.
+object MemberFit {
+    private val SEEKING = Regex("미취업|구직|실업|취업\\s*준비|구직\\s*단념")
+    private val WORKING = Regex("재직|근로자|직장인|고용보험")
+    private val GRADUATE_WORDS = Regex("대학원")
+    private val HIGH_SCHOOL_WORDS = Regex("고등|고교")
+    private val UNIVERSITY_WORDS = Regex("대학(?!원)")
+    private const val KOSAF_UNIVERSITY = "u:"
+    private const val KOSAF_HIGH_SCHOOL = "h:"
+    private val STARTUP_FIELDS = setOf("commercialization", "facility_incubation", "r_and_d")
+
+    // Title words that tie a programme to an industry; an empty match says nothing.
+    private val INDUSTRY_WORDS =
+        mapOf(
+            Industry.MANUFACTURING to Regex("제조|기계|금형|부품|소재|뿌리산업|공장"),
+            Industry.IT_SOFTWARE to Regex("SW|소프트웨어|인공지능|AI|데이터|ICT|디지털|플랫폼|앱|사이버보안|클라우드"),
+            Industry.FOOD to Regex("식품|외식|음식|푸드|급식"),
+            Industry.TOURISM to Regex("관광|여행|숙박|마이스|MICE"),
+            Industry.AGRICULTURE to Regex("농업|농가|농촌|어업|어촌|수산|축산|임업|임산물|농지|귀농|귀어"),
+            Industry.CONTENT to Regex("콘텐츠|게임|웹툰|영상|방송|음악|공연|출판|캐릭터"),
+            Industry.COMMERCE to Regex("유통|커머스|쇼핑|상점가|전통시장|입점"),
+            Industry.BIO_HEALTH to Regex("바이오|의료|헬스|제약|의약|화장품|헬스케어"),
+            Industry.ENERGY_ENVIRONMENT to Regex("에너지|환경|탄소|ESG|수소|재생|기후|자원순환"),
+            Industry.FASHION_BEAUTY to Regex("패션|뷰티|의류|섬유|봉제"),
+        )
+
+    // Core requirements the member's answers do not settle; these keep a verdict at "check needed".
+    fun unmet(
+        others: List<OtherCondition>,
+        profile: ApplicantProfile,
+    ): List<OtherCategory> =
+        others
+            .filter { it.resolvedCategory() != OtherCategory.OTHER && !met(it, profile) }
+            .map { it.resolvedCategory() }
+
+    // Signs, among what the member answered, that the announcement is for someone else. Lower comes first in a feed.
+    fun penalty(
+        candidate: MatchingCandidate,
+        analyzed: AnalyzedConditions?,
+        profile: ApplicantProfile,
+    ): Int {
+        val others = analyzed?.conditions?.others.orEmpty()
+        val statusConflicts = if (profile.statuses.isEmpty()) 0 else others.count { conflicts(it, profile) }
+        val school = profile.schoolLevel?.let { level -> schoolLevel(candidate)?.let { it != level } } == true
+        val industry =
+            profile.industry?.takeIf { it != Industry.OTHER }?.let { mine ->
+                industries(candidate.title).let { it.isNotEmpty() && mine !in it }
+            } == true
+        val notFounding = profile.stage == StartupStage.NONE && forFounders(candidate, analyzed)
+        return statusConflicts + listOf(school, industry, notFounding).count { it }
+    }
+
+    fun industries(title: String): Set<Industry> = INDUSTRY_WORDS.filterValues { it.containsMatchIn(title) }.keys
+
+    private fun met(
+        other: OtherCondition,
+        profile: ApplicantProfile,
+    ): Boolean {
+        val text = "${other.label} ${other.description}"
+        val statuses = profile.statuses
+        return when (other.resolvedCategory()) {
+            OtherCategory.MILITARY -> {
+                MemberStatus.MILITARY in statuses
+            }
+
+            OtherCategory.EMPLOYMENT -> {
+                (SEEKING.containsMatchIn(text) && MemberStatus.JOB_SEEKING in statuses) ||
+                    (WORKING.containsMatchIn(text) && MemberStatus.EMPLOYED in statuses)
+            }
+
+            OtherCategory.STUDENT -> {
+                MemberStatus.STUDENT in statuses && level(text).let { it == null || it == profile.schoolLevel }
+            }
+
+            OtherCategory.BUSINESS -> {
+                MemberStatus.BUSINESS_OWNER in statuses || profile.stage in StartupStage.FOUNDED
+            }
+
+            else -> {
+                false
+            }
+        }
+    }
+
+    private fun conflicts(
+        other: OtherCondition,
+        profile: ApplicantProfile,
+    ): Boolean {
+        val text = "${other.label} ${other.description}"
+        val statuses = profile.statuses
+        return when (other.resolvedCategory()) {
+            OtherCategory.MILITARY -> {
+                MemberStatus.MILITARY !in statuses
+            }
+
+            OtherCategory.EMPLOYMENT -> {
+                (SEEKING.containsMatchIn(text) && MemberStatus.JOB_SEEKING !in statuses) ||
+                    (WORKING.containsMatchIn(text) && MemberStatus.EMPLOYED !in statuses)
+            }
+
+            OtherCategory.STUDENT -> {
+                MemberStatus.STUDENT !in statuses
+            }
+
+            OtherCategory.BUSINESS -> {
+                MemberStatus.BUSINESS_OWNER !in statuses && profile.stage !in StartupStage.FOUNDED
+            }
+
+            else -> {
+                false
+            }
+        }
+    }
+
+    // Scholarship sets name their school level in the id; other titles may say it in words.
+    private fun schoolLevel(candidate: MatchingCandidate): SchoolLevel? =
+        when {
+            candidate.source == Source.KOSAF_SCHOLARSHIP && candidate.externalId.startsWith(KOSAF_UNIVERSITY) -> {
+                SchoolLevel.UNIVERSITY
+            }
+
+            candidate.source == Source.KOSAF_SCHOLARSHIP && candidate.externalId.startsWith(KOSAF_HIGH_SCHOOL) -> {
+                SchoolLevel.HIGH_SCHOOL
+            }
+
+            else -> {
+                level(candidate.title)
+            }
+        }
+
+    private fun level(text: String): SchoolLevel? =
+        when {
+            GRADUATE_WORDS.containsMatchIn(text) -> SchoolLevel.GRADUATE
+            HIGH_SCHOOL_WORDS.containsMatchIn(text) -> SchoolLevel.HIGH_SCHOOL
+            UNIVERSITY_WORDS.containsMatchIn(text) -> SchoolLevel.UNIVERSITY
+            else -> null
+        }
+
+    private fun forFounders(
+        candidate: MatchingCandidate,
+        analyzed: AnalyzedConditions?,
+    ): Boolean =
+        candidate.source == Source.K_STARTUP ||
+            candidate.interestFields.any { it in STARTUP_FIELDS } ||
+            analyzed?.conditions?.stage?.status == ConditionStatus.SPECIFIED
+}

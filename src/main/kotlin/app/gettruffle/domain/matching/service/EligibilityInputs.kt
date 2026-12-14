@@ -44,13 +44,8 @@ class EligibilityInputs(
                     (listOfNotNull(TARGET_GROUP.find(candidate.title)?.value) + candidate.audience.map { it.label })
                         .joinToString(", ")
                         .ifEmpty { null },
-                requirements =
-                    text
-                        ?.conditions
-                        ?.others
-                        .orEmpty()
-                        .map { it.resolvedCategory() }
-                        .filter { it != OtherCategory.OTHER },
+                // Core requirements the member's answers settle (a job seeker for "unemployed youth") drop out.
+                requirements = MemberFit.unmet(text?.conditions?.others.orEmpty(), profile),
                 maybeNotApplicable = text?.applicable == false,
             )
         return Eligibility.evaluate(text?.conditions, sourceConditions(candidate), profile, flags)

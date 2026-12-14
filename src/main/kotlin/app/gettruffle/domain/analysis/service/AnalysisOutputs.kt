@@ -30,6 +30,9 @@ class InvalidAnalysisOutput(
 // rather than guessed. Values of conditions that are not SPECIFIED are dropped. The reply must be in the schema
 // version of the prompt that asked for it; version 1 has no attributes, which then read as unknown.
 object AnalysisOutputs {
+    // A member answer, never a stage an announcement allows.
+    private val FOUNDING_STAGES = StartupStage.entries.filter { it != StartupStage.NONE }
+
     private const val ATTRIBUTES_SINCE = 2
     private const val MAX_AGE = 100
     private const val SUMMARY_CHARS = 200
@@ -154,7 +157,7 @@ object AnalysisOutputs {
         }
         return StageCondition(
             status = status,
-            allowed = enums(node.path("allowed"), StartupStage.entries, StartupStage::json, "stage.allowed"),
+            allowed = enums(node.path("allowed"), FOUNDING_STAGES, StartupStage::json, "stage.allowed"),
             evidence = text(node, "evidence", TEXT_CHARS, "stage.evidence"),
             provenance = Provenance.LLM,
         )

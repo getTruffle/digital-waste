@@ -184,6 +184,7 @@ class Announcements(
                     .toSet(),
             sourceConditions = getConditions(),
             applicable = getApplicable() ?: true,
+            externalId = getExternalId(),
             summaryHidden = source in properties.summaryHiddenSources,
         )
     }

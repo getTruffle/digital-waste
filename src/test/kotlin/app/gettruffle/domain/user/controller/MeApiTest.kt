@@ -74,6 +74,26 @@ class MeApiTest : IntegrationTest() {
     }
 
     @Test
+    fun `현재 상태·학교급·업종과 창업 계획 없음은 선택으로 저장하고 돌려준다`() {
+        val userId = createUser()
+
+        updateProfile(
+            userId,
+            """{"ageBand":"age_20_24","region":"busan","startupStage":"none","interests":[],"statuses":["student","job_seeking","student"],"schoolLevel":"university","industry":"it_software"}""",
+        ).andExpect {
+            status { isOk() }
+            jsonPath("$.startupStage") { value("none") }
+            jsonPath("$.statuses") { value(contains("student", "job_seeking")) }
+            jsonPath("$.schoolLevel") { value("university") }
+            jsonPath("$.industry") { value("it_software") }
+        }
+        updateProfile(userId, """{"ageBand":null,"region":null,"startupStage":null,"interests":[]}""").andExpect {
+            jsonPath("$.statuses.length()") { value(0) }
+            jsonPath("$.schoolLevel") { value(null) }
+        }
+    }
+
+    @Test
     fun `프로필에 정해진 값 밖의 항목이나 모르는 필드를 보내면 400이다`() {
         val userId = createUser()
 
