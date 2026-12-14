@@ -25,7 +25,9 @@ object Gov24Normalizer {
     private const val HINTS_SCHEMA_VERSION = 1
     private const val RANGE = "~"
     private val WEEKDAY = Regex("""\s*\([월화수목금토일]\)""")
-    private val LEADING_FULL = Regex("""^['’‘]?(\d{4}|\d{2})\.\s*(\d{1,2})\.\s*(\d{1,2})\.?""")
+
+    // A two-digit year needs its apostrophe: without it "04.24. 18:00" is a month, a day and a time, not 2004.
+    private val LEADING_FULL = Regex("""^(?:(\d{4})|['’‘](\d{2}))\.\s*(\d{1,2})\.\s*(\d{1,2})\.?""")
     private val LEADING_MONTH_DAY = Regex("""^(\d{1,2})\.\s*(\d{1,2})\.?(?!\d)""")
     private const val CENTURY = 2000
 
@@ -129,9 +131,9 @@ object Gov24Normalizer {
         start: LocalDate?,
     ): LocalDate? {
         LEADING_FULL.find(raw)?.let { m ->
-            val (year, month, day) = m.destructured
-            val fullYear = if (year.length == 2) CENTURY + year.toInt() else year.toInt()
-            return date(fullYear, month.toInt(), day.toInt())
+            val (fullYear, shortYear, month, day) = m.destructured
+            val year = if (fullYear.isNotEmpty()) fullYear.toInt() else CENTURY + shortYear.toInt()
+            return date(year, month.toInt(), day.toInt())
         }
         if (start == null) return null
         val m = LEADING_MONTH_DAY.find(raw) ?: return null

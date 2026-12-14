@@ -104,6 +104,17 @@ class Gov24NormalizerTest {
     }
 
     @Test
+    fun `따옴표 없는 두 자리 숫자로 시작하는 월·일과 시각은 연도로 읽지 않는다`() {
+        fun period(text: String) = normalize(SAVINGS_ACCOUNT) { put("신청기한", text) }
+
+        // Service 626000000618 (2026-12): the end's "04.24. 18" was read as the year 2004 and dropped.
+        assertPeriod(period("2026.04.06.(월) 10:00~04.24.(금) 18:00"), "2026-04-06", "2026-04-24", rolling = false)
+        // No year anywhere: undated, not 2010-01-09 to 2011-05-18.
+        assertPeriod(period("10. 1.(수) 09:00 ~ 11. 5.(수) 18:00"), null, null, rolling = false)
+        assertPeriod(period("2026. 10. 1.(목) ~ 11. 5.(목) 18:00"), "2026-10-01", "2026-11-05", rolling = false)
+    }
+
+    @Test
     fun `서비스ID가 없으면 실패이고 공식 호스트가 아닌 링크는 규칙으로 만든다`() {
         assertFailsWith<IllegalArgumentException> { normalize(YOUTH_STARTUP_FUND) { put("서비스ID", " ") } }
 
