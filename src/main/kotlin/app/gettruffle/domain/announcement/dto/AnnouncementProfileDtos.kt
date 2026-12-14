@@ -40,6 +40,23 @@ enum class PeriodType {
     fun json(): String = name.lowercase()
 }
 
+// Who a source's structured fields say the announcement is for, beyond what the member profile can confirm: a school
+// level or an employment status. Matching turns each into a "check needed" reason.
+enum class Audience(
+    val label: String,
+) {
+    SCHOOL("학력·재학 조건"),
+    EMPLOYMENT("취업 상태 조건"),
+    ;
+
+    @JsonValue
+    fun json(): String = name.lowercase()
+
+    companion object {
+        fun parse(raw: String): Audience? = entries.firstOrNull { it.json() == raw.trim() }
+    }
+}
+
 // DATASET: the source has no page per announcement and the link opens the dataset it came from.
 enum class LinkKind {
     ANNOUNCEMENT,
@@ -158,6 +175,7 @@ data class ProfileDraft(
     val regions: List<String>,
     val conditions: Map<String, Any?>,
     val sections: List<Section>,
+    val audience: List<String> = emptyList(),
 )
 
 // Public list filters on the common-format copy: values within one filter are alternatives, filters combine. Interest

@@ -2,9 +2,11 @@ package app.gettruffle.domain.analysis.service
 
 import app.gettruffle.domain.announcement.dto.AnnouncementKind
 import app.gettruffle.domain.announcement.dto.ApplicantType
+import app.gettruffle.domain.announcement.dto.Audience
 import app.gettruffle.domain.announcement.dto.Place
 import app.gettruffle.domain.announcement.dto.PlaceBasis
 import app.gettruffle.domain.announcement.dto.ProfileInput
+import app.gettruffle.domain.eligibility.dto.AgeCondition
 import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
 import app.gettruffle.domain.eligibility.dto.InterestField
@@ -12,12 +14,17 @@ import app.gettruffle.domain.eligibility.dto.Provenance
 import app.gettruffle.domain.eligibility.dto.Region
 import app.gettruffle.domain.eligibility.dto.RegionCondition
 
-// Target ages are not mapped: the age-limit flag and the numbers often disagree ("Y" with 15~40, "N" with 0~0), so
-// they stay in the hints for the text analysis. The district codes become the places the policy covers and a source
+// Target ages become a source age condition from the numbers alone: the age-limit flag often disagrees with them
+// ("Y" with 15~40), and the engine uses a source age only when the text states none, so a wrong pair can at worst make
+// a policy a check. The district codes become the places the policy covers and a source
 // region condition, so a policy whose text names no region does not read as open to every province.
 object YouthCenterProfile : SourceProfile {
     private const val STARTUP = "창업"
     private val COMMA = Regex(",")
+    private const val ANY_SCHOOL = "0049010"
+    private const val ANY_JOB = "0013010"
+    private const val FOUNDER = "0013006"
+    private const val MAX_AGE = 100
     private const val LOCAL_GOVERNMENT = "0054002"
     private val DISTRICT = Regex(".+[시군구]")
     private val FIELDS =
@@ -55,33 +62,54 @@ object YouthCenterProfile : SourceProfile {
         return SourceProfiles.places(SourceProfiles.hintList(input, "regions"), PlaceBasis.COVERAGE)
     }
 
-    override fun conditions(input: ProfileInput): ExtractedConditions {
+    override fun conditions(input: ProfileInput) = ExtractedConditions(age = age(input), region = region(input))
+
+    // School level and employment status the member profile cannot confirm; "no limit" is its own code. A policy
+    // for (prospective) founders only is left alone, since founders are what the startup stage already describes.
+    override fun audience(input: ProfileInput): Set<Audience> {
+        val schools = SourceProfiles.tokens(SourceProfiles.hint(input, "schoolCd"), COMMA)
+        val jobs = SourceProfiles.tokens(SourceProfiles.hint(input, "jobCd"), COMMA)
+        return setOfNotNull(
+            Audience.SCHOOL.takeIf { schools.isNotEmpty() && ANY_SCHOOL !in schools },
+            Audience.EMPLOYMENT.takeIf { jobs.isNotEmpty() && ANY_JOB !in jobs && jobs.any { it != FOUNDER } },
+        )
+    }
+
+    private fun age(input: ProfileInput): AgeCondition? {
+        val min = SourceProfiles.hint(input, "sprtTrgtMinAge")?.toIntOrNull()?.takeIf { it in 1 until MAX_AGE }
+        val max = SourceProfiles.hint(input, "sprtTrgtMaxAge")?.toIntOrNull()?.takeIf { it in 1 until MAX_AGE }
+        if (min == null && max == null) return null
+        if (min != null && max != null && min > max) return null
+        return AgeCondition(
+            ConditionStatus.SPECIFIED,
+            minAge = min,
+            maxAge = max,
+            evidence = "온통청년 지원 대상 나이: ${min ?: ""}~${max ?: ""}세",
+            provenance = Provenance.SOURCE,
+        )
+    }
+
+    private fun region(input: ProfileInput): RegionCondition? {
         localAgency(input)?.let { agency ->
-            return ExtractedConditions(
-                region =
-                    RegionCondition(
-                        ConditionStatus.SPECIFIED,
-                        listOf(agency.region),
-                        subRegionOnly = agency.district,
-                        evidence = "온통청년 지자체 정책(지역 코드 전국): ${input.organization}",
-                        provenance = Provenance.SOURCE,
-                    ),
+            return RegionCondition(
+                ConditionStatus.SPECIFIED,
+                listOf(agency.region),
+                subRegionOnly = agency.district,
+                evidence = "온통청년 지자체 정책(지역 코드 전국): ${input.organization}",
+                provenance = Provenance.SOURCE,
             )
         }
         val names = SourceProfiles.hintList(input, "regions")
         val regions = names.mapNotNull { Region.parse(it) }.distinct()
-        if (Region.NATIONWIDE in names || regions.isEmpty()) return ExtractedConditions()
+        if (Region.NATIONWIDE in names || regions.isEmpty()) return null
         val partial = SourceProfiles.hintList(input, "partialRegions").isNotEmpty()
         val scope = if (partial) " (일부 시·군·구)" else ""
-        return ExtractedConditions(
-            region =
-                RegionCondition(
-                    ConditionStatus.SPECIFIED,
-                    regions,
-                    subRegionOnly = partial,
-                    evidence = "온통청년 지역 코드: ${names.joinToString(", ")}$scope",
-                    provenance = Provenance.SOURCE,
-                ),
+        return RegionCondition(
+            ConditionStatus.SPECIFIED,
+            regions,
+            subRegionOnly = partial,
+            evidence = "온통청년 지역 코드: ${names.joinToString(", ")}$scope",
+            provenance = Provenance.SOURCE,
         )
     }
 

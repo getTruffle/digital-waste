@@ -3,6 +3,7 @@ package app.gettruffle.domain.matching.service
 import app.gettruffle.domain.analysis.dto.AnalyzedConditions
 import app.gettruffle.domain.announcement.dto.AnnouncementKind
 import app.gettruffle.domain.announcement.dto.ApplicantType
+import app.gettruffle.domain.announcement.dto.Audience
 import app.gettruffle.domain.announcement.dto.MatchingCandidate
 import app.gettruffle.domain.announcement.dto.Source
 import app.gettruffle.domain.eligibility.dto.AgeBand
@@ -160,5 +161,24 @@ class EligibilityInputsTest {
 
         assertEquals(Verdict.NEEDS_CHECK, result.verdict)
         assertEquals(ConditionResult.UNKNOWN, result.reasons.single { it.condition == ConditionKey.STUDENT }.result)
+    }
+
+    @Test
+    fun `출처가 학력이나 취업 상태를 정해 둔 공고는 대상 확인이 붙는다`() {
+        val analyzed = AnalyzedConditions(hash, notLimited, truncated = false, organizationOnly = false)
+        val students = candidate.copy(title = "CAMPUS Asia-한중일/AIMS", audience = setOf(Audience.SCHOOL))
+
+        val result = inputs.evaluate(students, analyzed, member)
+
+        assertEquals(Verdict.NEEDS_CHECK, result.verdict)
+        assertTrue("학력·재학 조건" in result.reasons.single { it.condition == ConditionKey.TARGET_GROUP }.message)
+        val both =
+            inputs.evaluate(
+                candidate.copy(title = "경계선지능청년지원", audience = setOf(Audience.EMPLOYMENT)),
+                analyzed,
+                member,
+            )
+        assertTrue("경계선" in both.reasons.single { it.condition == ConditionKey.TARGET_GROUP }.message)
+        assertTrue("취업 상태 조건" in both.reasons.single { it.condition == ConditionKey.TARGET_GROUP }.message)
     }
 }

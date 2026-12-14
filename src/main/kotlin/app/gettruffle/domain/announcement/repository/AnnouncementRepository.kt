@@ -28,6 +28,8 @@ private const val MATCHING_SELECT = """
            p.kind as kind, p.applicant_type as applicantType,
            array_to_string(p.interest_fields, ',') as interestFields,
            array_to_string(p.regions, ',') as regions,
+           array_to_string(array(select jsonb_array_elements_text(coalesce(p.document -> 'audience', '[]'::jsonb))), ',')
+               as audience,
            cast(p.document -> 'conditions' as text) as conditions
     from announcement a
     left join announcement_profile p on p.announcement_id = a.id

@@ -2,6 +2,7 @@ package app.gettruffle.domain.analysis.service
 
 import app.gettruffle.domain.announcement.dto.AnnouncementKind
 import app.gettruffle.domain.announcement.dto.ApplicantType
+import app.gettruffle.domain.announcement.dto.Audience
 import app.gettruffle.domain.announcement.dto.LinkKind
 import app.gettruffle.domain.announcement.dto.PeriodType
 import app.gettruffle.domain.announcement.dto.Place
@@ -31,11 +32,13 @@ interface SourceProfile {
     fun loan(input: ProfileInput): Boolean = false
 
     fun conditions(input: ProfileInput): ExtractedConditions = ExtractedConditions()
+
+    fun audience(input: ProfileInput): Set<Audience> = emptySet()
 }
 
 object SourceProfiles {
     // Bump when any mapping or the stored shape changes; every stored copy is then rebuilt from the original.
-    const val VERSION = 10
+    const val VERSION = 11
     const val NATIONWIDE = Place.NATIONWIDE
 
     // Applying leads to new borrowing: a loan, a guarantee-backed loan or a loan with subsidised interest (local
@@ -74,6 +77,7 @@ object SourceProfiles {
             regions = places.filter { it.basis in FILTER_BASES }.map { it.region }.distinct(),
             conditions = json.convertValue(profile.conditions(input), MAP),
             sections = ProfileSections.of(input.bodyText),
+            audience = profile.audience(input).sortedBy { it.ordinal }.map { it.json() },
         )
     }
 
