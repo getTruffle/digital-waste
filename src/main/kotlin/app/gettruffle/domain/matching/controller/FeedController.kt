@@ -25,7 +25,7 @@ class FeedController(
     fun feed(
         @AuthenticationPrincipal user: AuthenticatedUser,
         @RequestParam(required = false) verdict: Verdict?,
-        @RequestParam(defaultValue = "0") @Min(0) page: Int,
+        @RequestParam(defaultValue = "0") @Min(0) @Max(PageResponse.MAX_PAGE) page: Int,
         @RequestParam(defaultValue = "20") @Min(1) @Max(100) size: Int,
     ): PageResponse<FeedItemResponse> = feeds.feed(user.id, verdict, page, size)
 

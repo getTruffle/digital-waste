@@ -21,6 +21,18 @@ class BookmarkApiTest : IntegrationTest() {
     }
 
     @Test
+    fun `범위 밖 페이지는 400이다`() {
+        val userId = createUser()
+
+        mockMvc.get("/api/v1/me/bookmarks?page=21474837&size=100") { with(asUser(userId)) }.andExpect {
+            status { isBadRequest() }
+            jsonPath("$.code") { value("INVALID_INPUT") }
+        }
+        mockMvc.get("/api/v1/me/bookmarks?page=10001") { with(asUser(userId)) }.andExpect { status { isBadRequest() } }
+        mockMvc.get("/api/v1/me/bookmarks?page=10000&size=100") { with(asUser(userId)) }.andExpect { status { isOk() } }
+    }
+
+    @Test
     fun `공고를 저장하면 204이고 다시 저장해도 하나이며 목록은 최근 저장순으로 공고 요약과 함께 준다`() {
         val userId = createUser()
         val first = createAnnouncement(title = "먼저 저장")

@@ -10,6 +10,9 @@ data class PageResponse<T : Any>(
     val totalPages: Int,
 ) {
     companion object {
+        // Keeps page × size (size at most 100) far below Int.MAX_VALUE, where offsets overflow; 1M items is plenty.
+        const val MAX_PAGE = 10_000L
+
         fun <S : Any, T : Any> of(
             page: Page<S>,
             transform: (S) -> T,

@@ -26,7 +26,7 @@ class BookmarkController(
     @GetMapping
     fun list(
         @AuthenticationPrincipal user: AuthenticatedUser,
-        @RequestParam(defaultValue = "0") @Min(0) page: Int,
+        @RequestParam(defaultValue = "0") @Min(0) @Max(PageResponse.MAX_PAGE) page: Int,
         @RequestParam(defaultValue = "20") @Min(1) @Max(100) size: Int,
     ): PageResponse<BookmarkResponse> = saved.page(user.id, page, size)
 

@@ -35,7 +35,7 @@ class AnnouncementController(
             String,
         >?,
         @RequestParam(required = false) @Size(max = 30) region: String?,
-        @RequestParam(defaultValue = "0") @Min(0) page: Int,
+        @RequestParam(defaultValue = "0") @Min(0) @Max(PageResponse.MAX_PAGE) page: Int,
         @RequestParam(defaultValue = "20") @Min(1) @Max(100) size: Int,
     ): ResponseEntity<PageResponse<AnnouncementSummaryResponse>> {
         val filter = AnnouncementFilter(kind.orEmpty().toSet(), interestField.orEmpty().toSet(), region)
