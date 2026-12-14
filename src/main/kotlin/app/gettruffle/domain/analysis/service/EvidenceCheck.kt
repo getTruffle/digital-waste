@@ -59,7 +59,7 @@ object EvidenceCheck {
     private val AGE_NUMBER = Regex("(?<!\\d)(\\d{1,3})\\s*세")
 
     // One or two digits only, so four-digit calendar years are not read as business ages.
-    private val YEAR_COUNT = Regex("(?<![\\d.])(\\d{1,2})\\s*년")
+    private val YEAR_COUNT = Regex("(?<![\\d.'’‘])(\\d{1,2})\\s*년")
     private const val UNDER = "미만"
     private const val OVER = "초과"
 

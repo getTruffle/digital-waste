@@ -5,6 +5,7 @@ import app.gettruffle.domain.announcement.dto.ApplicantType
 import app.gettruffle.domain.announcement.dto.Place
 import app.gettruffle.domain.announcement.dto.PlaceBasis
 import app.gettruffle.domain.announcement.dto.ProfileInput
+import app.gettruffle.domain.eligibility.dto.AgeCondition
 import app.gettruffle.domain.eligibility.dto.ConditionStatus
 import app.gettruffle.domain.eligibility.dto.ExtractedConditions
 import app.gettruffle.domain.eligibility.dto.InterestField
@@ -12,14 +13,19 @@ import app.gettruffle.domain.eligibility.dto.Provenance
 import app.gettruffle.domain.eligibility.dto.Region
 import app.gettruffle.domain.eligibility.dto.RegionCondition
 
-// Target ages (JA0110~JA0111) are not mapped: 0~120 is the portal's default rather than a statement, and narrower
-// ages lose exceptions the text carries. They stay in the hints for the text analysis. A local agency's own province
-// becomes a source region condition: its services are mostly for its residents even when the text does not say so.
+// Target ages (JA0110~JA0111) become a source age condition unless they are the portal's default (0 and 120, no
+// limit); the engine uses it only when the text states no age, so exceptions the text carries still win. A local
+// agency's own province becomes a source region condition: its services are mostly for its residents even when the
+// text does not say so.
 object Gov24Profile : SourceProfile {
     private val USER_SEPARATOR = Regex("""\|\|""")
     private val INDIVIDUALS = setOf("개인", "가구")
     private val ORGANIZATIONS = setOf("소상공인", "법인/시설/단체")
     private const val DISTRICT_AGENCY = "시군구"
+    private const val SUPPORT_CONDITIONS = "지원조건"
+    private const val MIN_AGE = "JA0110"
+    private const val MAX_AGE = "JA0111"
+    private const val NO_LIMIT = 120
     private val LOCAL_AGENCIES = setOf(DISTRICT_AGENCY, "광역시도")
     private const val LOAN_SUPPORT = "융자"
     private const val STARTUP_WORD = "창업"
@@ -74,19 +80,41 @@ object Gov24Profile : SourceProfile {
 
     override fun loan(input: ProfileInput) = SourceProfiles.hint(input, "지원유형")?.contains(LOAN_SUPPORT) == true
 
-    override fun conditions(input: ProfileInput): ExtractedConditions {
+    override fun conditions(input: ProfileInput) = ExtractedConditions(age = age(input), region = region(input))
+
+    private fun region(input: ProfileInput): RegionCondition? {
         val type = SourceProfiles.hint(input, "소관기관유형")
-        if (type !in LOCAL_AGENCIES) return ExtractedConditions()
-        val region = Region.leading(input.organization) ?: return ExtractedConditions()
-        return ExtractedConditions(
-            region =
-                RegionCondition(
-                    ConditionStatus.SPECIFIED,
-                    listOf(region),
-                    subRegionOnly = type == DISTRICT_AGENCY,
-                    evidence = "보조금24 소관기관($type): ${input.organization}",
-                    provenance = Provenance.SOURCE,
-                ),
+        if (type !in LOCAL_AGENCIES) return null
+        val region = Region.leading(input.organization) ?: return null
+        return RegionCondition(
+            ConditionStatus.SPECIFIED,
+            listOf(region),
+            subRegionOnly = type == DISTRICT_AGENCY,
+            evidence = "보조금24 소관기관($type): ${input.organization}",
+            provenance = Provenance.SOURCE,
+        )
+    }
+
+    // The portal sends ages as JSON numbers; a string is accepted in case that changes.
+    private fun number(raw: Any?): Int? =
+        when (raw) {
+            is Number -> raw.toInt()
+            is String -> raw.trim().toIntOrNull()
+            else -> null
+        }
+
+    private fun age(input: ProfileInput): AgeCondition? {
+        val conditions = input.sourceHints[SUPPORT_CONDITIONS] as? Map<*, *> ?: return null
+        val min = number(conditions[MIN_AGE])?.takeIf { it in 1 until NO_LIMIT }
+        val max = number(conditions[MAX_AGE])?.takeIf { it in 1 until NO_LIMIT }
+        if (min == null && max == null) return null
+        if (min != null && max != null && min > max) return null
+        return AgeCondition(
+            ConditionStatus.SPECIFIED,
+            minAge = min,
+            maxAge = max,
+            evidence = "보조금24 지원 대상 나이: ${min ?: ""}~${max ?: ""}세",
+            provenance = Provenance.SOURCE,
         )
     }
 }

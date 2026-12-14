@@ -22,7 +22,8 @@ import app.gettruffle.domain.eligibility.dto.Verdict
 object Eligibility {
     // Bump on any rule change; stored with every verdict sent to a member.
     // 2 (2026-12-14): a source region counts only when the text names no region of its own.
-    const val VERSION = 2
+    // 3 (2026-12-14): the same for a source age; announcements for a specific group are a check.
+    const val VERSION = 3
 
     private val RESIDENCE_WORDS = Regex("거주|주민등록|주소|전입")
     private val LOCATION_WORDS = Regex("사업장|소재")
@@ -49,7 +50,7 @@ object Eligibility {
                     text?.age?.let {
                         age(it, profile, textFlags)
                     },
-                    source?.age?.let { age(it, profile, sourceFlags) },
+                    sourceAge(text, source)?.let { age(it, profile, sourceFlags) },
                 ),
                 combine(
                     ConditionKey.REGION,
@@ -65,6 +66,9 @@ object Eligibility {
         if (flags.organizationOnly) {
             reasons +=
                 unknown(ConditionKey.APPLICANT, "신청 주체: 사업자(개인사업자 포함)·기관이 신청하는 공고로 보임 → 확인 필요", null)
+        }
+        flags.targetGroup?.let { group ->
+            reasons += unknown(ConditionKey.TARGET_GROUP, "대상: '$group' 대상 공고로 보임 → 본인이 해당하는지 확인 필요", null)
         }
         if (flags.studentOnly) {
             reasons += unknown(ConditionKey.STUDENT, "학생 조건: 장학금은 학교·학년 조건을 원문에서 확인해야 함 → 확인 필요", null)
@@ -85,6 +89,12 @@ object Eligibility {
         text: ExtractedConditions?,
         source: ExtractedConditions?,
     ): RegionCondition? = source?.region?.takeIf { text?.region?.status != ConditionStatus.SPECIFIED }
+
+    // Same for a source age: a verified age in the text is the one that counts.
+    private fun sourceAge(
+        text: ExtractedConditions?,
+        source: ExtractedConditions?,
+    ): AgeCondition? = source?.age?.takeIf { text?.age?.status != ConditionStatus.SPECIFIED }
 
     // An UNKNOWN side wins (its reason says why); equal results keep the more specific reason; a real conflict
     // between MATCH and MISMATCH is UNKNOWN.

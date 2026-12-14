@@ -258,6 +258,29 @@ class EligibilityTest {
     }
 
     @Test
+    fun `출처 나이는 본문에 나이가 없을 때만 쓰여 범위 밖이면 확인 필요가 되고 본문의 검증된 나이는 그대로 둔다`() {
+        val sourceUpTo30 =
+            ExtractedConditions(
+                age = AgeCondition(ConditionStatus.SPECIFIED, 6, 30, "보조금24 지원 대상 나이: 6~30세", Provenance.SOURCE),
+            )
+        val forty = member.copy(ageBand = AgeBand.AGE_40_PLUS)
+
+        // The text says nothing about age: the source alone never rules out, but no longer reads as open.
+        assertEquals(UNKNOWN, Eligibility.evaluate(notLimited, sourceUpTo30, member).of(ConditionKey.AGE))
+        // The text says "39 or under": that verified limit decides even though the source says something else.
+        val sourceUpTo45 =
+            ExtractedConditions(
+                age = AgeCondition(ConditionStatus.SPECIFIED, 19, 45, "보조금24 지원 대상 나이: 19~45세", Provenance.SOURCE),
+            )
+        val upTo39 =
+            AgeCondition(ConditionStatus.SPECIFIED, maxAge = 39, evidence = "만 39세 이하", provenance = Provenance.LLM)
+        assertEquals(
+            MISMATCH,
+            Eligibility.evaluate(notLimited.copy(age = upTo39), sourceUpTo45, forty).of(ConditionKey.AGE),
+        )
+    }
+
+    @Test
     fun `판정 이유는 모호한 쪽의 이유를 쓰고 같은 결과면 출처의 구체적 조건을 쓴다`() {
         val ambiguous = notLimited.copy(stage = StageCondition(ConditionStatus.AMBIGUOUS, provenance = Provenance.LLM))
         val sourceMember =

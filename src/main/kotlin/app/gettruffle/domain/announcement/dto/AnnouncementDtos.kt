@@ -127,6 +127,8 @@ interface MatchingRow {
 
     fun getSource(): String
 
+    fun getTitle(): String
+
     fun getApplyEndDate(): LocalDate?
 
     fun getContentHash(): String
@@ -145,6 +147,7 @@ interface MatchingRow {
 data class MatchingCandidate(
     val id: UUID,
     val source: Source,
+    val title: String,
     val applyEndDate: LocalDate?,
     val contentHash: String,
     val kind: AnnouncementKind?,

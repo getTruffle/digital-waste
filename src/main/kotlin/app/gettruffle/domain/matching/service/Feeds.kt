@@ -29,7 +29,8 @@ class Feeds(
         val interestMatch: Boolean,
     )
 
-    // Every open announcement, ordered by verdict, then interest match, then nearest deadline (01).
+    // Every open announcement: ineligible ones last; before them, the member's interests first, then verdict, then
+    // the nearest deadline (01). An unrelated "eligible" no longer buries a relevant "check needed".
     fun feed(
         userId: UUID,
         verdict: Verdict?,
@@ -89,8 +90,9 @@ class Feeds(
     private companion object {
         val VERDICT_RANK = mapOf(Verdict.ELIGIBLE to 0, Verdict.NEEDS_CHECK to 1, Verdict.INELIGIBLE to 2)
         val ORDER: Comparator<Judged> =
-            compareBy<Judged> { VERDICT_RANK.getValue(it.result.verdict) }
+            compareBy<Judged> { it.result.verdict == Verdict.INELIGIBLE }
                 .thenBy { !it.interestMatch }
+                .thenBy { VERDICT_RANK.getValue(it.result.verdict) }
                 .thenBy { it.candidate.applyEndDate ?: LocalDate.MAX }
                 .thenBy { it.candidate.id }
     }

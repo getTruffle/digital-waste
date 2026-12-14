@@ -148,7 +148,7 @@ class AnalysisWorkerTest : IntegrationTest() {
     }
 
     @Test
-    fun `모델 호출이 실패하면 예외 종류만 남기고 다시 시도한다`() {
+    fun `모델 호출이 실패하면 우리가 만든 오류 문구(상태 코드)만 남기고 다시 시도한다`() {
         val id = createAnnouncement(bodyText = ANALYSIS_BODY)
         fakeModel.responder = { throw LanguageModelException("upstream 529") }
 
@@ -157,7 +157,7 @@ class AnalysisWorkerTest : IntegrationTest() {
         val row = analysis(id)
         assertEquals("PENDING", row["status"])
         assertEquals("MODEL_ERROR", row["failure_reason"])
-        assertEquals("LanguageModelException", row["last_error"])
+        assertEquals("upstream 529", row["last_error"])
         assertNull(row["model"])
     }
 
