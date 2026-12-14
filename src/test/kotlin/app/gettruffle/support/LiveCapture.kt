@@ -13,6 +13,8 @@ import kotlin.test.assertFalse
 class LiveCapture(
     baseUrl: String,
     private val directory: Path,
+    // data.go.kr calls the key serviceKey; other providers name it differently.
+    private val keyParam: String = "serviceKey",
 ) {
     private val log = LoggerFactory.getLogger(javaClass)
     private val client = RestClient.builder().baseUrl(baseUrl).build()
@@ -33,7 +35,7 @@ class LiveCapture(
                 .get()
                 .uri { builder ->
                     builder.path(operation)
-                    serviceKey?.let { builder.queryParam("serviceKey", "{serviceKey}") }
+                    serviceKey?.let { builder.queryParam(keyParam, "{serviceKey}") }
                     params.forEach { (key, value) -> builder.queryParam(key, value) }
                     builder.build(mapOf("serviceKey" to serviceKey))
                 }.exchange { _, response -> response.statusCode.value() to String(response.body.readAllBytes(), UTF_8) }
@@ -45,12 +47,19 @@ class LiveCapture(
     }
 
     companion object {
-        private val EMAIL_LOCAL_PART = Regex("""[A-Za-z0-9._%+-]+@(?=[A-Za-z0-9.-]+\.[A-Za-z]{2,})""")
+        // Not right after a backslash: in raw JSON "\nname@" the "n" belongs to the escape, and eating it breaks the file.
+        private val EMAIL_LOCAL_PART = Regex("""(?<!\\)[A-Za-z0-9._%+-]+@(?=[A-Za-z0-9.-]+\.[A-Za-z]{2,})""")
 
         // Bounded on both sides so digits inside URLs and ids are left alone.
         private val MOBILE_NUMBER = Contacts.MOBILE
 
+        // Officer name fields ("...PicNm") identify a person and are blanked outright.
+        private val OFFICER_NAME = Regex(""""(\w*PicNm)"\s*:\s*"[^"]*"""")
+
         fun mask(body: String): String =
-            MOBILE_NUMBER.replace(EMAIL_LOCAL_PART.replace(body, "masked@"), "010-0000-0000")
+            MOBILE_NUMBER.replace(
+                EMAIL_LOCAL_PART.replace(OFFICER_NAME.replace(body, "\"$1\":\"\""), "masked@"),
+                "010-0000-0000",
+            )
     }
 }

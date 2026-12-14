@@ -24,6 +24,7 @@ data class IngestionProperties(
         val bizinfoEvent: SourceSettings,
         val socialEnterprise: SourceSettings,
         val subsidy: SourceSettings,
+        val youthCenter: SourceSettings,
     )
 
     data class SourceSettings(
