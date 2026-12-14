@@ -36,14 +36,15 @@ class SubsidySource(
     override val incremental: Boolean = true
 
     // Owner decision (2026-12-13): no backfill. The feed holds every sub-project of a business year (212,451 rows for
-    // 2026) and announcements can only be filtered by their exact update day, so a run reads the last few days for this
-    // year and the next.
+    // 2026) and announcements can only be filtered by their exact update day, so a run reads the last few days for last
+    // year, this year and the next. Last year keeps updates to a running programme (an extended deadline) and the
+    // last days of December coming in after New Year.
     override fun fetch(): SourceBatch {
         var calls = 0
         val rows = mutableListOf<JsonNode>()
         val today = clock.todayInSeoul()
         try {
-            listOf(today.year, today.year + 1).forEach { year ->
+            (today.year - 1..today.year + 1).forEach { year ->
                 (0L until LOOKBACK_DAYS).map { today.minusDays(it) }.forEach { day ->
                     rows += fetchDay(year, day) { calls++ }
                 }

@@ -29,8 +29,8 @@ class SubsidySourceTest {
     private val server = MockRestServiceServer.bindTo(builder).build()
 
     @Test
-    fun `올해와 내년을 오늘부터 사흘 전까지 수정일로 조회해 범위 안 공고만 돌려준다`() {
-        listOf("2026", "2027").forEach { year ->
+    fun `작년·올해·내년을 오늘부터 사흘 전까지 수정일로 조회해 범위 안 공고만 돌려준다`() {
+        listOf("2025", "2026", "2027").forEach { year ->
             listOf("20261118", "20261117", "20261116").forEach { day ->
                 val body =
                     if (year == "2026" && day == "20261118") {
@@ -57,7 +57,27 @@ class SubsidySourceTest {
 
         server.verify()
         assertEquals(2, batch.drafts.size)
-        assertEquals(6, batch.apiCalls)
+        assertEquals(9, batch.apiCalls)
+    }
+
+    @Test
+    fun `새해 첫날에도 지난해 사업연도의 연말 수정분을 조회한다`() {
+        // 2027-01-01 01:00 in Seoul.
+        val newYear = Clock.fixed(Instant.parse("2026-12-31T16:00:00Z"), ZoneOffset.UTC)
+        listOf("2026", "2027", "2028").forEach { year ->
+            listOf("20270101", "20261231", "20261230").forEach { day ->
+                server
+                    .expect(requestTo(allOf(containsString("bsnsyear=$year&"), containsString("pblanc_updt_dt=$day"))))
+                    .andRespond(
+                        withSuccess(fixture("subsidy/updated-20261210-next-year.json"), MediaType.APPLICATION_JSON),
+                    )
+            }
+        }
+
+        val batch = source(newYear).fetch()
+
+        server.verify()
+        assertEquals(9, batch.apiCalls)
     }
 
     @Test
@@ -112,7 +132,7 @@ class SubsidySourceTest {
         assertEquals("Subsidy response is not JSON", failure.message)
     }
 
-    private fun source(): SubsidySource {
+    private fun source(clock: Clock = CLOCK): SubsidySource {
         val settings = IngestionProperties.SourceSettings(true, BASE_URL, API_KEY, 1000)
         val properties =
             IngestionProperties(
@@ -130,7 +150,7 @@ class SubsidySourceTest {
                         settings,
                     ),
             )
-        return SubsidySource(builder.build(), settings, IngestionClients.retryTemplate(properties), TEST_JSON, CLOCK)
+        return SubsidySource(builder.build(), settings, IngestionClients.retryTemplate(properties), TEST_JSON, clock)
     }
 
     private companion object {
