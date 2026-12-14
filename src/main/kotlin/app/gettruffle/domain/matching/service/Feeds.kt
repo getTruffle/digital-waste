@@ -51,7 +51,7 @@ class Feeds(
         val interests = member.interests.map { it.json() }.toSet()
         // A source rule that marks government-internal projects keeps them out; an analysis that thinks so only ranks
         // them last as a check, since its judgement is unverified.
-        val candidates = announcements.openForMatching().filter { it.applicable }
+        val candidates = announcements.openForMatching().filter { it.applicable && shown(it, interests) }
         val analyzed = analyses.current(candidates.map { it.id })
         val judged =
             candidates
@@ -124,6 +124,27 @@ class Feeds(
         }
     }
 
+    // Scholarships and events show only to a member who turned that interest on (owner decision 2026-12-15): for
+    // founders and job seekers they filled the top of the feed. A scholarship that also touches another interest the
+    // member chose stays.
+    private fun shown(
+        candidate: MatchingCandidate,
+        interests: Set<String>,
+    ): Boolean =
+        when {
+            candidate.kind == AnnouncementKind.EVENT -> {
+                InterestField.EVENT_NETWORK.json() in interests
+            }
+
+            candidate.kind == AnnouncementKind.SCHOLARSHIP || candidate.interestFields == SCHOLARSHIP_ONLY -> {
+                InterestField.SCHOLARSHIP.json() in interests
+            }
+
+            else -> {
+                true
+            }
+        }
+
     // An event matches only a member who asked for events: its business field (management, export) would otherwise put
     // seminars at the top of every job seeker's and founder's feed.
     private fun interested(
@@ -140,6 +161,7 @@ class Feeds(
         ApplicantProfile(ageBand, region, startupStage, statuses.toSet(), schoolLevel, industry)
 
     private companion object {
+        val SCHOLARSHIP_ONLY = listOf(InterestField.SCHOLARSHIP.json())
         val VERDICT_RANK = mapOf(Verdict.ELIGIBLE to 0, Verdict.NEEDS_CHECK to 1, Verdict.INELIGIBLE to 2)
         val SPACES = Regex("\\s+")
 
