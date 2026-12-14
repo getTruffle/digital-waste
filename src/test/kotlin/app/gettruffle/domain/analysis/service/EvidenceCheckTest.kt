@@ -194,6 +194,85 @@ class EvidenceCheckTest {
     }
 
     @Test
+    fun `예비창업자만 허용으로 뽑았는데 근거 뒤에 기창업 집단이나 업력이 이어지면 창업 단계를 모호함으로 바꾼다`() {
+        val joined = "$ANALYSIS_BODY\n\n○ 모집 대상: 경기도 내 예비창업자 및 스타트업 임직원"
+        val withYears = "$ANALYSIS_BODY\n\n지원 대상: 예비창업자 또는 창업 3년 이내 기업"
+        val preOnly = listOf("pre_founding")
+
+        assertEquals(listOf("stage"), EvidenceCheck.apply(stage(valid, preOnly, "경기도 내 예비창업자"), joined).failures)
+        assertEquals(listOf("stage"), EvidenceCheck.apply(stage(valid, preOnly, "지원 대상: 예비창업자"), withYears).failures)
+        val unregistered = "$ANALYSIS_BODY\n\n신청 자격: 사업자 등록(개인, 법인)이 없는 예비창업자"
+        assertEquals(
+            emptyList(),
+            EvidenceCheck.apply(stage(valid, preOnly, "사업자 등록(개인, 법인)이 없는 예비창업자"), unregistered).failures,
+        )
+    }
+
+    @Test
+    fun `소상공인이나 재창업자가 예비창업자와 함께 나오면 앞뒤 어느 쪽이든 예비창업자만 허용을 모호함으로 바꾼다`() {
+        val preOnly = listOf("pre_founding")
+        val after = "경기도 내 예비창업자 및 소상공인, 폐업자, 재창업자 등"
+        val before = "전남광주통합특별시 내 소상공인 및 예비창업자"
+
+        listOf(after, before).forEach { target ->
+            val body = "$ANALYSIS_BODY\n\n[지원 대상] $target"
+            assertEquals(listOf("stage"), EvidenceCheck.apply(stage(valid, preOnly, target), body).failures, target)
+        }
+    }
+
+    @Test
+    fun `같은 시도를 말하는 다른 줄에 재학이나 부모 같은 다른 길이 있으면 근거 줄이 달라도 지역을 모호함으로 바꾼다`() {
+        val purpose = "세종시 거주 다문화가정 또는 북한이탈주민 대상으로 장학금 지원"
+        val body =
+            "$ANALYSIS_BODY\n\n[서비스 목적]\n$purpose\n\n[특정 자격]\n" +
+                "○ 세종시 관내 대학교 재학생 또는 공고일 기준 1년 이상 세종시 계속 거주자 (부/모 또는 본인)"
+
+        assertEquals(listOf("region"), EvidenceCheck.apply(region(valid, Region.SEJONG, purpose), body).failures)
+        val plain = "$ANALYSIS_BODY\n\n[서비스 목적]\n$purpose\n\n[특정 자격]\n○ 공고일 기준 1년 이상 세종시 계속 거주자"
+        assertEquals(emptyList(), EvidenceCheck.apply(region(valid, Region.SEJONG, purpose), plain).failures)
+    }
+
+    @Test
+    fun `조사나 괄호가 낀 예비창업자 문구도 찾아 예비창업자를 뺀 창업 단계는 모호함으로 바꾼다`() {
+        val founded = listOf("under_1_year", "years_1_to_3")
+        val preparing = "$ANALYSIS_BODY\n\n사업 개시일로부터 3년 미만인 기업 및 창업을 준비 중인 자"
+        val planned = "$ANALYSIS_BODY\n\n창업(예정) 법인 또는 창업 3년 이내 법인"
+        val unregistered = "$ANALYSIS_BODY\n\n창업 3년 이내 기업 또는 사업자 등록을 하지 않은 자"
+
+        assertEquals(
+            listOf("stage"),
+            EvidenceCheck.apply(stage(valid, founded, "사업 개시일로부터 3년 미만인 기업 및 창업을 준비 중인 자"), preparing).failures,
+        )
+        assertEquals(
+            listOf("stage"),
+            EvidenceCheck.apply(stage(valid, founded, "창업(예정) 법인 또는 창업 3년 이내 법인"), planned).failures,
+        )
+        assertEquals(
+            listOf("stage"),
+            EvidenceCheck.apply(stage(valid, founded, "창업 3년 이내 기업 또는 사업자 등록을 하지 않은 자"), unregistered).failures,
+        )
+        val included = listOf("pre_founding", "under_1_year", "years_1_to_3")
+        assertEquals(
+            emptyList(),
+            EvidenceCheck.apply(stage(valid, included, "사업 개시일로부터 3년 미만인 기업 및 창업을 준비 중인 자"), preparing).failures,
+        )
+    }
+
+    @Test
+    fun `여러 사람 중 한 명만 채우거나 다른 기준으로 대신할 수 있는 나이는 모호함으로 바꾼다`() {
+        val coFounder = "$ANALYSIS_BODY\n\n대표자 또는 공동대표 중 1인이 만 39세 이하인 기업"
+        val alternative = "$ANALYSIS_BODY\n\n대표자가 만 39세 이하이거나 청년 고용 비율 50% 이상인 기업"
+
+        assertEquals(
+            listOf("age"),
+            EvidenceCheck.apply(age(valid, null, 39, "공동대표 중 1인이 만 39세 이하인 기업"), coFounder).failures,
+        )
+        assertEquals(listOf("age"), EvidenceCheck.apply(age(valid, null, 39, "대표자가 만 39세 이하"), alternative).failures)
+        val single = "$ANALYSIS_BODY\n\n대표자가 만 39세 이하인 기업"
+        assertEquals(emptyList(), EvidenceCheck.apply(age(valid, null, 39, "대표자가 만 39세 이하인 기업"), single).failures)
+    }
+
+    @Test
     fun `대출이라는 판단에 본문 근거가 없으면 모름으로 바꾼다`() {
         val claimed = valid.copy(attributes = valid.attributes.copy(newLoan = true, newLoanEvidence = "연 2% 저금리 융자 지원"))
 

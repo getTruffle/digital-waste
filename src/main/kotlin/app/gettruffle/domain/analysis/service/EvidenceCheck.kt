@@ -33,8 +33,29 @@ object EvidenceCheck {
     // Another person's address, a school, or a planned move can stand in for the applicant's own residence.
     private val SECOND_WAY = Regex("보호자|부모|친권자|배우자|가족|세대원|직계|재학|졸업|이전\\s*예정|설립\\s*예정|전입\\s*예정|이전\\s*[·/]\\s*설립")
 
-    // Pre-founding applicants may be included even when the quote does not say "pre-founding" outright.
-    private val PRE_FOUNDING_WORDS = Regex("예비|신규\\s*창업|창업\\s*예정|창업\\s*희망|창업\\s*준비")
+    // Pre-founding applicants may be included even when the quote does not say "pre-founding" outright: planned or
+    // hoped-for founding with or without a particle, "(planned)", "prospective", or no business registration yet.
+    private val PRE_FOUNDING_WORDS =
+        Regex(
+            "예비|예정자|미창업|신규\\s*창업|창업\\s*[을를]?\\s*(?:예정|희망|준비)|창업\\s*\\(\\s*예정\\s*\\)|" +
+                "사업자\\s*미등록|사업자\\s*등록\\s*(?:\\([^)]*\\))?\\s*[을를이]?\\s*(?:하지\\s*않|안\\s*한|없)",
+        )
+
+    private const val FOUNDED_WORDS = "(?:스타트업|기업|임직원|재직|기창업|재창업|폐업|소상공인|사업자)"
+
+    // A pre-founding-only answer is too narrow when founded applicants are listed with it, before or after
+    // ("and small business owners", "small business owners and pre-founders").
+    private val FOUNDED_GROUP =
+        Regex(
+            "(?:및|또는|이나|·|,|/)\\s*(?:[가-힣A-Za-z]+\\s*){0,2}?$FOUNDED_WORDS|$FOUNDED_WORDS\\s*(?:및|또는|이나|·|,|/)",
+        )
+
+    // A line elsewhere that names the same province can open a second way the quoted line does not show: a purpose
+    // line quoted while the target line reads "students there, or residents there".
+    private val ELSEWHERE_WAY = Regex("재학|재직|보호자|친권자|배우자|부\\s*/?\\s*모")
+
+    // An age that only one of several people must meet, or that another test can replace, is not the applicant's limit.
+    private val AGE_SECOND_WAY = Regex("공동\\s*대표|중\\s*1\\s*인|1\\s*인\\s*이상|최대\\s*주주|이거나")
     private val AGE_NUMBER = Regex("(?<!\\d)(\\d{1,3})\\s*세")
 
     // One or two digits only, so four-digit calendar years are not read as business ages.
@@ -111,6 +132,7 @@ object EvidenceCheck {
                 val around = window(it.evidence)
                 val wider =
                     EXCEPTION.containsMatchIn(around) ||
+                        AGE_SECOND_WAY.containsMatchIn(around) ||
                         AGE_NUMBER.findAll(around).any { m -> !inAgeRange(it, m, around) }
                 val backed =
                     limit(it.evidence) && !wider &&
@@ -126,9 +148,14 @@ object EvidenceCheck {
             conditions.region?.let {
                 val evidence = it.evidence.orEmpty()
                 val named = Region.entries.filter { region -> region.mentionedIn(evidence) }.toSet()
-                // Every listed province is named, no named province is left out, and nothing opens a second way.
+                // Every listed province is named, no named province is left out, and nothing opens a second way,
+                // whether next to the quote or on another line about the same province.
                 val around = window(it.evidence)
-                val wider = SECOND_WAY.containsMatchIn(around) || EXCEPTION.containsMatchIn(around)
+                val elsewhere =
+                    source.lines().any { line ->
+                        it.regions.any { region -> region.mentionedIn(line) } && ELSEWHERE_WAY.containsMatchIn(line)
+                    }
+                val wider = SECOND_WAY.containsMatchIn(around) || EXCEPTION.containsMatchIn(around) || elsewhere
                 val backed = limit(it.evidence) && named == it.regions.toSet() && !wider
                 if (it.status != ConditionStatus.SPECIFIED || backed) {
                     it
@@ -160,7 +187,11 @@ object EvidenceCheck {
                 val closed = StartupStage.OVER_7_YEARS !in founded && boundary != null
                 val longer =
                     closed && YEAR_COUNT.findAll(around).any { m -> m.groupValues[1].toInt() > checkNotNull(boundary) }
-                val wider = EXCEPTION.containsMatchIn(around) || longer
+                // Pre-founding alone has no business age to pin, so any founded group or business age nearby widens it.
+                val preFoundingOnly = it.allowed == listOf(StartupStage.PRE_FOUNDING)
+                val foundedToo =
+                    preFoundingOnly && (FOUNDED_GROUP.containsMatchIn(around) || YEAR_COUNT.containsMatchIn(around))
+                val wider = EXCEPTION.containsMatchIn(around) || longer || foundedToo
                 val backed =
                     limit(it.evidence) && !preFoundingMissed && !wider &&
                         (boundary == null || number(evidence, boundary))
